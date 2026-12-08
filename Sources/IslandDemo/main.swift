@@ -152,9 +152,11 @@ MainActor.assumeIsolated {
         let sampleMedia = NotchWidgetMediaState(
             active: true,
             isPlaying: true,
-            title: "Midnight City",
-            artist: "M83",
-            album: "Hurry Up, We're Dreaming",
+            trackID: "demo-track-1",
+            title: "Emagination (B - Side) (Remastered Edition)",
+            cleanTitle: "Emagination (B - Side)",
+            artist: "Miami Horror",
+            album: "Illumination",
             appName: "Spotify",
             bundleID: "com.spotify.client",
             duration: 243,
@@ -163,12 +165,21 @@ MainActor.assumeIsolated {
             playbackRate: 1.0,
             isShuffling: true,
             repeatMode: "all",
+            isFavorited: true,
+            isExplicit: true,
             artworkBase64: "",
             artworkColorHex: "#F43F5E",
             artworkSecondaryHex: "#8B5CF6",
             waveform: [0.38, 0.78, 0.94, 0.62, 0.44]
         )
-        let sampleEvents: [NotchWidgetCalendarEvent] = [
+        let dayFmt = DateFormatter()
+        dayFmt.dateFormat = "yyyy-MM-dd"
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let todayKey = dayFmt.string(from: today)
+        let d2 = dayFmt.string(from: cal.date(byAdding: .day, value: 2, to: today) ?? today)
+        let d5 = dayFmt.string(from: cal.date(byAdding: .day, value: 5, to: today) ?? today)
+        let sampleEvents: [NotchWidgetCalendarEvent] = notchWidgetKind == "weather" ? [] : [
             NotchWidgetCalendarEvent(
                 id: "ev-1",
                 title: "Design Sync",
@@ -185,26 +196,47 @@ MainActor.assumeIsolated {
                 startTime: now + 5400,
                 endTime: now + 7200,
                 calendarTitle: "Product",
-                colorHex: "#34D399"
+                colorHex: "#8DEB92"
             ),
         ]
+        let sampleWeather = NotchWidgetWeatherState(
+            available: true,
+            temperatureC: 14,
+            condition: "Partly Cloudy",
+            symbol: "cloud.sun.fill",
+            precipitationChance: 20,
+            locationName: "Finnøy",
+            isNight: false
+        )
+        let assetsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Friday/plugins/friday-notch-assets")
+        let airpodsVideo = assetsDir.appendingPathComponent("airpods-pro-2.mp4").path
         var demoNotchWidget = NotchWidgetState(
             enabled: true,
-            expanded: notchWidgetKind == "expanded",
-            expandedMode: options.notchWidgetMode,
+            expanded: notchWidgetKind == "expanded" || notchWidgetKind == "weather",
+            expandedMode: notchWidgetKind == "weather" ? .calendar : options.notchWidgetMode,
+            hudProgressStyle: notchWidgetKind == "glow" ? "glow" : "stylized",
             calendarAuthorized: true,
+            alwaysShowMonthView: true,
+            showWeatherOnEmptyDay: true,
             media: sampleMedia,
             battery: NotchWidgetBatteryState(percentage: 86, isCharging: true, isPluggedIn: true, isLowPower: false, hasBattery: true),
-            focus: NotchWidgetFocusState(active: notchWidgetKind == "focus", name: "Do Not Disturb", symbol: "moon.fill", colorHex: "#8B5CF6"),
-            events: sampleEvents
+            focus: NotchWidgetFocusState(active: notchWidgetKind == "focus", name: "Do Not Disturb", symbol: "moon.fill", colorHex: "#A855F7"),
+            weather: sampleWeather,
+            events: sampleEvents,
+            monthIndicators: [todayKey: ["#38BDF8", "#8DEB92"], d2: ["#FCD34D"], d5: ["#FB7185", "#A855F7"]]
         )
         switch notchWidgetKind {
-        case "hud", "volume":
-            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "volume", value: 0.72, muted: false, label: "Volume", icon: "speaker.wave.3.fill", sequence: 1)
+        case "hud", "volume", "glow":
+            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "volume", value: 0.72, muted: false, label: "Volume", icon: "speaker.wave.3.fill", edgeDirection: notchWidgetKind == "glow" ? 1 : 0, edgeStretch: notchWidgetKind == "glow" ? 0.6 : 0, sequence: 1)
         case "brightness":
             demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "brightness", value: 0.80, muted: false, label: "Display", icon: "sun.max.fill", sequence: 1)
         case "peek", "airpods":
-            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "bluetooth", title: "AirPods Pro", subtitle: "Audio Connected", icon: "airpodspro", colorHex: "#34D399", badgeText: "94%", batteryPercent: 94, sequence: 1)
+            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "bluetooth", title: "AirPods Pro", subtitle: "Audio Connected", icon: "airpodspro", colorHex: "#8DEB92", badgeText: "94%", batteryPercent: 94, videoPath: FileManager.default.fileExists(atPath: airpodsVideo) ? airpodsVideo : "", sequence: 1)
+        case "unlock", "lock":
+            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p3", kind: "lock", title: "Unlocked", subtitle: "Welcome back", icon: "lock.open.fill", colorHex: "#7DD3FC", isUnlocking: true, sequence: 1)
+        case "leave":
+            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p4", kind: "leave", title: "Time to Leave · Design Studio", subtitle: "14 min drive", icon: "car.fill", colorHex: "#FCD34D", badgeText: "14m", sequence: 1)
         case "event":
             demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p2", kind: "calendar", title: "Design Sync", subtitle: "In 5 min", icon: "calendar", colorHex: "#38BDF8", actionLabel: "Meet", actionURL: "https://meet.google.com/abc", sequence: 1)
         default:

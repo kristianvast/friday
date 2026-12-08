@@ -41,6 +41,7 @@ struct IslandRootView: View {
     let onCloseNotchWidget: () -> Void
     let onNotchWidgetModeSelected: (NotchWidgetExpandedMode) -> Void
     let onNotchWidgetAction: (String, [String: Any]) -> Void
+    let onArtworkHoverPeekChanged: (Bool) -> Void
 
     @AppStorage(GlassSettings.styleKey) private var glassStyleRaw = GlassSettings.defaultStyle.rawValue
     @AppStorage(GlassSettings.clarityKey) private var glassClarity = GlassSettings.defaultClarity
@@ -100,7 +101,8 @@ struct IslandRootView: View {
               !model.isAgentHome,
               !model.isOrb,
               let notchWidget = state.notchWidget,
-              notchWidget.enabled
+              notchWidget.enabled,
+              !notchWidget.isSuppressedByContext
         else { return nil }
         return notchWidget
     }
@@ -132,6 +134,10 @@ struct IslandRootView: View {
             }
             let boost = (state.notchWidget?.hud.value ?? 0.5) * 0.08
             return CGSize(width: 1.0 + boost * 0.5, height: 1.0 + boost)
+        case .hudEdgeLean:
+            return CGSize(width: 1.14, height: 0.92)
+        case .artworkPeekRead:
+            return CGSize(width: 1.04, height: 1.06)
         case .swipeDart:
             return CGSize(width: 1.10, height: 0.94)
         case .idle, .openingScanLeft, .openingScanRight, .tabGlance:
@@ -199,8 +205,12 @@ struct IslandRootView: View {
                 return CGPoint(x: 0.85, y: 0.72)
             case .hudGlance:
                 return CGPoint(x: 0.98, y: 0.0)
+            case .hudEdgeLean(let dir):
+                return CGPoint(x: dir, y: -0.15)
             case .peekReact:
                 return CGPoint(x: 0.55, y: 0.78)
+            case .artworkPeekRead:
+                return CGPoint(x: 0.30, y: 0.88)
             case .tabGlance(let mode):
                 switch mode {
                 case .nowPlaying: return CGPoint(x: -0.65, y: 0.68)
@@ -1075,25 +1085,35 @@ struct IslandRootView: View {
 
     private var hardwareNotchCompactContent: some View {
         let tuck = activeTuckRender
-        let notchW = model.screen.notchWidth
-        let notchH = notchHeight
+        let tunedW = model.screen.notchWidth + CGFloat(activeUnifiedNotchWidget?.notchAdjustedWidth ?? 0)
+        let tunedH = notchHeight + CGFloat(activeUnifiedNotchWidget?.notchAdjustedHeight ?? 0)
         let dropW = model.isTuckAnimating ? tuck.dropSize.width : layout.dropWidth
         let ear = model.isTuckAnimating ? tuck.earRadius : layout.earRadius
         let bodyW = max(0, dropW - ear * 2)
-        let wingW = max(0, (bodyW - notchW) * 0.5)
+        let wingW = max(0, (bodyW - tunedW) * 0.5)
+        let showingArtworkPeek = model.notchWidgetArtworkHoverPeek && (activeUnifiedNotchWidget?.showsMediaCompact == true)
 
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if wingW > 0.5 {
                     Color.clear
-                        .frame(width: wingW, height: notchH)
+                        .frame(width: wingW, height: tunedH)
                         .overlay {
                             HStack(spacing: 5) {
-                                if let notchWidget = activeUnifiedNotchWidget, notchWidget.nowPlayingEnabled && notchWidget.media.active {
-                                    NotchWidgetArtworkView(media: notchWidget.media, size: 17, cornerRadius: 4.5, showGlow: false)
+                                if let notchWidget = activeUnifiedNotchWidget, notchWidget.showsMediaCompact {
+                                    NotchWidgetArtworkView(
+                                        media: notchWidget.media,
+                                        size: showingArtworkPeek ? 22 : 19,
+                                        cornerRadius: 5,
+                                        showGlow: false,
+                                        allowFlip: !notchWidget.disableArtworkFlip,
+                                        reduceMotion: reduceMotion
+                                    )
+                                    .onHover { onArtworkHoverPeekChanged($0) }
+                                    .onTapGesture { onNotchWidgetAction("media_open", [:]) }
                                 }
                                 face()
-                                    .frame(width: (activeUnifiedNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: notchH)
+                                    .frame(width: (activeUnifiedNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: tunedH)
                                     .scaleEffect(model.isPointerOver ? 1.08 : 1.0)
                                     .scaleEffect(x: tuck.eyeScaleX, y: tuck.eyeScaleY)
                                     .offset(tuck.contentOffset)
@@ -1104,11 +1124,11 @@ struct IslandRootView: View {
                         .clipped()
                 }
 
-                Color.clear.frame(width: min(notchW, bodyW))
+                Color.clear.frame(width: min(tunedW, bodyW))
 
                 if wingW > 0.5 {
                     Color.clear
-                        .frame(width: wingW, height: notchH)
+                        .frame(width: wingW, height: tunedH)
                         .overlay {
                             trailingWing
                                 .opacity(tuck.contentOpacity)
@@ -1117,9 +1137,26 @@ struct IslandRootView: View {
                 }
             }
             .padding(.horizontal, ear)
-            .frame(height: notchH)
+            .frame(height: tunedH)
 
-            if state.phase == .error && model.showsBriefError && !trimmedError.isEmpty {
+            if showingArtworkPeek, let notchWidget = activeUnifiedNotchWidget {
+                let shownTitle = notchWidget.hideMediaTitleExtras ? notchWidget.media.cleanTitle : notchWidget.media.title
+                let marqueeLine = notchWidget.media.artist.isEmpty ? shownTitle : "\(shownTitle)  ∙  \(notchWidget.media.artist)"
+                HStack(spacing: 5) {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.65))
+                    NotchWidgetMarqueeText(
+                        text: marqueeLine,
+                        font: .system(size: 11.5, weight: .semibold),
+                        color: NotchWidgetPalette.stoneBrighter.opacity(0.88),
+                        reduceMotion: reduceMotion
+                    )
+                }
+                .padding(.horizontal, ear + 14)
+                .padding(.bottom, 7)
+                .transition(.opacity)
+            } else if state.phase == .error && model.showsBriefError && !trimmedError.isEmpty {
                 HStack(spacing: 5) {
                     Circle()
                         .fill(palette.accentError)
@@ -1194,22 +1231,16 @@ struct IslandRootView: View {
             } else if hasNudge {
                 NudgeDotView(reduceMotion: reduceMotion, palette: palette)
             } else if let notchWidget = activeUnifiedNotchWidget {
-                if notchWidget.focusEnabled && notchWidget.focus.active && (notchWidget.focusReplacesWaveform || !notchWidget.media.active) {
+                if notchWidget.focusEnabled && notchWidget.focus.active && (notchWidget.focusReplacesWaveform || !notchWidget.showsMediaCompact) {
                     Image(systemName: notchWidget.focus.symbol)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
-                } else if notchWidget.nowPlayingEnabled && notchWidget.media.active {
-                    if notchWidget.liveWaveform {
-                        NotchWidgetWaveformView(
-                            levels: notchWidget.media.waveform,
-                            playing: notchWidget.media.isPlaying,
-                            style: notchWidget.waveformStyle,
-                            primaryHex: notchWidget.media.artworkColorHex,
-                            secondaryHex: notchWidget.media.artworkSecondaryHex,
-                            height: 14,
-                            barWidth: 2.3,
-                            spacing: 1.8,
-                            reduceMotion: reduceMotion
+                } else if notchWidget.showsMediaCompact {
+                    if notchWidget.liveWaveform && !notchWidget.disableCompactWaveform {
+                        NotchWidgetInteractiveCompactWaveform(
+                            notchWidget: notchWidget,
+                            reduceMotion: reduceMotion,
+                            onTogglePlay: { onNotchWidgetAction("media_toggle", [:]) }
                         )
                     } else {
                         Image(systemName: notchWidget.media.isPlaying ? "music.note" : "pause.fill")

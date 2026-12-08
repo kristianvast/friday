@@ -71,6 +71,7 @@ final class IslandModel: ObservableObject {
     @Published var notchWidgetEyeAnimation: NotchWidgetEyeAnimationPhase = .idle
     @Published var notchWidgetContentShown: Bool = false
     @Published var notchWidgetEyeBounceTick: Int = 0
+    @Published var notchWidgetArtworkHoverPeek: Bool = false
 
     var isOrb: Bool { isDragging || isFlying }
     @Published var showsBriefError: Bool = false
@@ -293,9 +294,11 @@ struct IslandSurfaceLayout: Equatable {
         let outR: CGFloat
 
         let unifiedNotchWidget: NotchWidgetState? = {
-            guard isNotchEdge, state.phase == .idle, let a = state.notchWidget, a.enabled else { return nil }
+            guard isNotchEdge, state.phase == .idle, let a = state.notchWidget, a.enabled, !a.isSuppressedByContext else { return nil }
             return a
         }()
+        let tunedNotchW = screen.notchWidth + CGFloat(unifiedNotchWidget?.notchAdjustedWidth ?? 0)
+        let tunedNotchH = max(screen.notchHeight, 32) + CGFloat(unifiedNotchWidget?.notchAdjustedHeight ?? 0)
 
         if model.isAgentHome || model.isComposing {
             let bodyW = model.isAgentHome ? homeBodyW : bubbleColW
@@ -307,22 +310,23 @@ struct IslandSurfaceLayout: Equatable {
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetExpanded || notchWidget.showsExpanded {
             ear = 12
             outR = 24
-            let minSingle = max(416, (isHardwareNotch ? screen.notchWidth : 160) + 216)
-            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(496, minSingle + 70) : minSingle
+            let minSingle = max(436, (isHardwareNotch ? tunedNotchW : 160) + 228)
+            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(520, minSingle + 82) : minSingle
             dropW = min(screen.visibleFrame.width - 32, bodyW + ear * 2)
-            dropH = notchH + 152
+            let bodyH: CGFloat = (notchWidget.expandedMode == .calendar && notchWidget.alwaysShowMonthView) ? 178 : 164
+            dropH = tunedNotchH + bodyH
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetHUD || notchWidget.showsHUD {
             ear = 10
             outR = 14
-            let baseW = isHardwareNotch ? screen.notchWidth : 140
-            dropW = baseW + 206 + ear * 2
-            dropH = notchH
+            let baseW = isHardwareNotch ? tunedNotchW : 140
+            dropW = baseW + 220 + ear * 2
+            dropH = tunedNotchH
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetPeek || notchWidget.showsPeek {
             ear = 11
-            outR = 18
-            let baseW = isHardwareNotch ? max(screen.notchWidth + 156, 356) : 356
+            outR = 19
+            let baseW = isHardwareNotch ? max(tunedNotchW + 164, 368) : 368
             dropW = baseW + ear * 2
-            dropH = notchH + 50
+            dropH = tunedNotchH + 54
         } else if model.isHovered {
             ear = 10
             if isHardwareNotch {
@@ -348,9 +352,10 @@ struct IslandSurfaceLayout: Equatable {
                     dropH = notchH + 26
                     outR = 16
                 } else if let notchWidget = unifiedNotchWidget, notchWidget.hasCompactLiveActivity {
-                    dropW = screen.notchWidth + 124 + ear * 2
-                    dropH = notchH
-                    outR = 14
+                    let artworkPeek = model.notchWidgetArtworkHoverPeek && notchWidget.showsMediaCompact
+                    dropW = tunedNotchW + (artworkPeek ? 148 : 128) + ear * 2
+                    dropH = tunedNotchH + (artworkPeek ? 30 : 0)
+                    outR = artworkPeek ? 19 : 14
                 } else {
                     let extraW: CGFloat = state.phase == .acting ? 72 : 68
                     dropW = screen.notchWidth + extraW + ear * 2
@@ -842,6 +847,9 @@ public final class IslandController {
             },
             onNotchWidgetAction: { [weak self] action, payload in
                 self?.handleNotchWidgetAction(action, payload: payload)
+            },
+            onArtworkHoverPeekChanged: { [weak self] active in
+                self?.setArtworkHoverPeek(active)
             }
         )
         let hostingView = NSHostingView(rootView: rootView.onDrop(of: [.fileURL, .url], isTargeted: nil) { [weak state] providers in
@@ -1513,23 +1521,47 @@ public final class IslandController {
         state.performNotchWidgetAction(action, payload)
     }
 
+    private func setArtworkHoverPeek(_ active: Bool) {
+        guard let model, model.canvasMode == .compact else { return }
+        guard model.notchWidgetArtworkHoverPeek != active else { return }
+        model.notchWidgetArtworkHoverPeek = active
+        if active {
+            triggerNotchWidgetEyeAnimation(.artworkPeekRead, duration: 2.0)
+        } else if model.notchWidgetEyeAnimation == .artworkPeekRead {
+            model.notchWidgetEyeAnimation = .idle
+        }
+        relayout(animated: true)
+    }
+
     private func handleNotchWidgetScrollWheel(_ event: NSEvent) {
-        guard let state, let model, let notchWidget = state.notchWidget, notchWidget.enabled, notchWidget.swipeGestures else { return }
+        guard let state, let model, let notchWidget = state.notchWidget, notchWidget.enabled, !notchWidget.isSuppressedByContext else { return }
         guard model.placement.edge == .notch, state.phase == .idle, !model.isComposing, !model.isAgentHome, !model.isOrb else { return }
         guard event.momentumPhase == [] else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastSwipeAt > 0.32 else { return }
+        guard now - lastSwipeAt > 0.30 else { return }
 
-        let dy = event.scrollingDeltaY
-        let dx = event.scrollingDeltaX
+        let dirSign: CGFloat = notchWidget.naturalMovement ? 1.0 : -1.0
+        let dy = event.scrollingDeltaY * dirSign
+        let dx = event.scrollingDeltaX * dirSign
+
         if abs(dy) > 10 && abs(dy) > abs(dx) * 1.3 {
             lastSwipeAt = now
-            if dy < -10 && !notchWidget.expanded {
-                toggleNotchWidgetFromUI()
-            } else if dy > 10 && notchWidget.expanded {
-                collapseNotchWidget()
+            if dy < -10 {
+                if notchWidget.expanded && notchWidget.swipeToCycleActivity {
+                    let order = NotchWidgetExpandedMode.allCases
+                    let idx = order.firstIndex(of: notchWidget.expandedMode) ?? 0
+                    selectNotchWidgetMode(order[(idx + 1) % order.count])
+                } else if !notchWidget.expanded && notchWidget.swipeToToggle {
+                    toggleNotchWidgetFromUI()
+                }
+            } else if dy > 10 {
+                if notchWidget.showsPeek && notchWidget.swipeToDismiss {
+                    handleNotchWidgetAction("dismiss_peek", payload: [:])
+                } else if notchWidget.expanded && notchWidget.swipeToToggle {
+                    collapseNotchWidget()
+                }
             }
-        } else if abs(dx) > 12 && abs(dx) > abs(dy) * 1.4 && notchWidget.media.active {
+        } else if abs(dx) > 12 && abs(dx) > abs(dy) * 1.4 && notchWidget.swipeToSkip && notchWidget.media.active {
             lastSwipeAt = now
             let goNext = dx < 0
             triggerNotchWidgetEyeAnimation(.swipeDart(goNext ? 1.0 : -1.0), duration: 0.38)
@@ -1540,7 +1572,9 @@ public final class IslandController {
     private func handleNotchWidgetStateChanged(_ notchWidget: NotchWidgetState?, model: IslandModel, animated: Bool) {
         guard let state else { return }
         if self === Self.shared {
+            panel?.sharingType = (notchWidget?.enabled == true && notchWidget?.hideFromScreenCapture == true) ? .none : .readOnly
             NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge, screen: model.screen)
+            NotchWidgetLockScreenController.shared.sync(state: state)
         }
         guard model.placement.edge == .notch else {
             if model.canvasMode == .notchWidgetExpanded || model.canvasMode == .notchWidgetPeek || model.canvasMode == .notchWidgetHUD {
@@ -1561,11 +1595,12 @@ public final class IslandController {
         if nowExpanded && !lastNotchWidgetExpanded {
             model.isHovered = false
             model.hoverIconsShown = false
+            model.notchWidgetArtworkHoverPeek = false
             model.notchWidgetContentShown = false
             model.notchWidgetEyeBounceTick += 1
             runNotchWidgetOpenEyeChoreography(mode: mode)
             notchWidgetRevealTimer?.invalidate()
-            notchWidgetRevealTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: false) { [weak self] _ in
+            notchWidgetRevealTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: false) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.model?.notchWidgetContentShown = true
                 }
@@ -1577,8 +1612,12 @@ public final class IslandController {
             triggerNotchWidgetEyeAnimation(.closingBlink, duration: 0.22)
         } else if nowExpanded && mode != lastNotchWidgetMode {
             triggerNotchWidgetEyeAnimation(.tabGlance(mode), duration: 0.45)
-        } else if nowHUD && hudSeq != lastNotchWidgetHUDSeq {
-            triggerNotchWidgetEyeAnimation(.hudGlance, duration: 1.1)
+        } else if nowHUD && (hudSeq != lastNotchWidgetHUDSeq || (notchWidget?.hud.edgeStretch ?? 0) > 0.01) {
+            if let hud = notchWidget?.hud, hud.edgeStretch > 0.01, hud.edgeDirection != 0 {
+                triggerNotchWidgetEyeAnimation(.hudEdgeLean(CGFloat(hud.edgeDirection)), duration: 0.35)
+            } else {
+                triggerNotchWidgetEyeAnimation(.hudGlance, duration: 1.1)
+            }
         } else if nowPeek && peekSeq != lastNotchWidgetPeekSeq {
             model.notchWidgetEyeBounceTick += 1
             triggerNotchWidgetEyeAnimation(.peekReact, duration: 1.4)

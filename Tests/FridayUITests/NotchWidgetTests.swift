@@ -110,20 +110,31 @@ final class NotchWidgetTests: XCTestCase {
         state.notchWidget?.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "bluetooth", title: "AirPods Pro", sequence: 1)
         model.canvasMode = .notchWidgetPeek
         let peekLayout = IslandSurfaceLayout.resolve(state: state, model: model)
-        XCTAssertEqual(peekLayout.dropHeight, screen.notchHeight + 50)
+        XCTAssertEqual(peekLayout.dropHeight, screen.notchHeight + 54)
 
         state.notchWidget?.peek.active = false
         state.notchWidget?.expanded = true
         state.notchWidget?.expandedMode = .duo
         model.canvasMode = .notchWidgetExpanded
         let duoLayout = IslandSurfaceLayout.resolve(state: state, model: model)
-        XCTAssertEqual(duoLayout.dropHeight, screen.notchHeight + 152)
-        XCTAssertGreaterThan(duoLayout.dropWidth, 490)
+        XCTAssertEqual(duoLayout.dropHeight, screen.notchHeight + 164)
+        XCTAssertGreaterThan(duoLayout.dropWidth, 515)
 
         state.notchWidget?.expandedMode = .nowPlaying
         let musicLayout = IslandSurfaceLayout.resolve(state: state, model: model)
         XCTAssertLessThan(musicLayout.dropWidth, duoLayout.dropWidth)
 
+        state.notchWidget?.expandedMode = .calendar
+        state.notchWidget?.alwaysShowMonthView = true
+        let calLayout = IslandSurfaceLayout.resolve(state: state, model: model)
+        XCTAssertEqual(calLayout.dropHeight, screen.notchHeight + 178)
+
+        state.notchWidget?.hideWhileGaming = true
+        state.notchWidget?.isGaming = true
+        let gamingYield = IslandSurfaceLayout.resolve(state: state, model: model)
+        XCTAssertEqual(gamingYield.dropHeight, screen.notchHeight)
+
+        state.notchWidget?.isGaming = false
         state.phase = .listening
         let voiceYield = IslandSurfaceLayout.resolve(state: state, model: model)
         XCTAssertEqual(voiceYield.dropHeight, screen.notchHeight)

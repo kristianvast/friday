@@ -31,6 +31,7 @@ public final class NotchWidgetFallbackController {
 
         let targetFrame = computeFrame(notchWidget: notchWidget, screen: screen)
         if let panel {
+            panel.sharingType = notchWidget.hideFromScreenCapture ? .none : .readOnly
             if panel.frame != targetFrame {
                 panel.setFrame(targetFrame, display: true, animate: false)
             }
@@ -51,6 +52,7 @@ public final class NotchWidgetFallbackController {
             panel.ignoresMouseEvents = false
             panel.hidesOnDeactivate = false
             panel.isMovable = false
+            panel.sharingType = notchWidget.hideFromScreenCapture ? .none : .readOnly
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
 
             let host = NSHostingView(rootView: NotchWidgetFallbackRootView(model: model))
@@ -74,29 +76,29 @@ public final class NotchWidgetFallbackController {
     }
 
     private func computeFrame(notchWidget: NotchWidgetState, screen: ScreenMetrics) -> CGRect {
-        let notchW = screen.hasNotch ? screen.notchWidth : 170
-        let notchH = max(screen.notchHeight, 32)
+        let notchW = (screen.hasNotch ? screen.notchWidth : 170) + CGFloat(notchWidget.notchAdjustedWidth)
+        let notchH = max(screen.notchHeight, 32) + CGFloat(notchWidget.notchAdjustedHeight)
         let ear: CGFloat
         let dropW: CGFloat
         let dropH: CGFloat
 
         if notchWidget.showsExpanded {
             ear = 12
-            let minSingle = max(416, notchW + 216)
-            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(496, minSingle + 70) : minSingle
+            let minSingle = max(432, notchW + 224)
+            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(516, minSingle + 82) : minSingle
             dropW = bodyW + ear * 2
-            dropH = notchH + 152
+            dropH = notchH + (notchWidget.expandedMode == .calendar && notchWidget.alwaysShowMonthView ? 174 : 162)
         } else if notchWidget.showsPeek {
             ear = 11
-            dropW = max(notchW + 150, 344) + ear * 2
-            dropH = notchH + 50
+            dropW = max(notchW + 156, 356) + ear * 2
+            dropH = notchH + 54
         } else if notchWidget.showsHUD {
             ear = 10
-            dropW = notchW + 172 + ear * 2
+            dropW = notchW + 190 + ear * 2
             dropH = notchH
         } else {
             ear = 10
-            dropW = notchW + 84 + ear * 2
+            dropW = notchW + 90 + ear * 2
             dropH = notchH
         }
 
