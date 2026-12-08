@@ -266,6 +266,7 @@ final class Plugins: ObservableObject {
         PluginHost.providerLeases.remove(plugin.lease)
         Provider.shared.clearEndpoint(owner: plugin.lease)
         PluginHost.clearStatus(owner: plugin.lease)
+        PluginHost.clearNotchWidget(owner: plugin.lease)
         _ = Self.call(plugin.entry, ["op": "unload"])
     }
 

@@ -145,6 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Plugins.shared.start(deliver: { state.nudge = $0 })
         KeysBridge.shared.refreshIfLoaded()
         PokeyBridge.shared.refreshIfLoaded()
+        NotchWidgetBridge.shared.refreshIfLoaded()
+        state.performNotchWidgetAction = { action, payload in
+            var full = payload
+            full["action"] = action
+            Plugins.shared.notifyEvent("notch_action", payload: full)
+        }
         Updater.shared.start { [weak self] message in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive else { return }
             if state.nudge.isEmpty { state.nudge = message }
@@ -494,6 +500,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             PokeyBridge.shared.refreshIfLoaded()
             menu.addItem(pokeyMenuItem())
         }
+        if Plugins.shared.isLoaded("notch") {
+            NotchWidgetBridge.shared.refreshIfLoaded()
+            menu.addItem(notchWidgetMenuItem())
+        }
         menu.addItem(item("Stop Everything", symbol: "stop.circle", #selector(stopEverything), key: "\u{1b}", modifiers: [.control, .option]))
 
         let missing = Permissions.shared.missing
@@ -702,6 +712,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(mute)
         sub.addItem(.separator())
         sub.addItem(item("Test Poke", symbol: "hand.tap.fill", #selector(testPokeyPoke)))
+        root.submenu = sub
+        return root
+    }
+
+    @objc private func toggleNotchWidgetEnabled() { NotchWidgetBridge.shared.configure(["enabled": !NotchWidgetBridge.shared.enabled]) }
+    @objc private func toggleNotchWidgetExpand() { NotchWidgetBridge.shared.toggleExpand() }
+    @objc private func toggleNotchWidgetHUDs() { NotchWidgetBridge.shared.configure(["hud_enabled": !NotchWidgetBridge.shared.hudEnabled]) }
+    @objc private func toggleNotchWidgetWaveform() { NotchWidgetBridge.shared.configure(["live_waveform": !NotchWidgetBridge.shared.liveWaveform]) }
+    @objc private func toggleNotchWidgetHoverExpand() { NotchWidgetBridge.shared.configure(["expand_on_hover": !NotchWidgetBridge.shared.expandOnHover]) }
+    @objc private func selectNotchWidgetMode(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String else { return }
+        NotchWidgetBridge.shared.expandedMode = mode
+        NotchWidgetBridge.shared.configure(["expanded_mode": mode])
+    }
+    @objc private func previewNotchWidgetVolume() { NotchWidgetBridge.shared.previewHUD("volume", value: 0.75) }
+    @objc private func previewNotchWidgetBrightness() { NotchWidgetBridge.shared.previewHUD("brightness", value: 0.68) }
+    @objc private func previewNotchWidgetAirPods() { NotchWidgetBridge.shared.previewPeek("airpods") }
+    @objc private func previewNotchWidgetEvent() { NotchWidgetBridge.shared.previewPeek("event") }
+
+    private func notchWidgetMenuItem() -> NSMenuItem {
+        let notchWidget = NotchWidgetBridge.shared
+        let root = item(notchWidget.enabled ? "Friday Notch" : "Friday Notch (Paused)", symbol: "waveform", nil)
+        let sub = NSMenu(title: "Friday Notch")
+        let toggle = item(notchWidget.enabled ? "Active in Notch" : "Paused", symbol: notchWidget.enabled ? "sparkles" : "pause.circle", #selector(toggleNotchWidgetEnabled))
+        toggle.state = notchWidget.enabled ? .on : .off
+        sub.addItem(toggle)
+        sub.addItem(item(notchWidget.expanded ? "Collapse Notch" : "Expand Notch", symbol: notchWidget.expanded ? "chevron.up" : "chevron.down", #selector(toggleNotchWidgetExpand)))
+        sub.addItem(.separator())
+
+        let modeRoot = item("Expanded Layout", symbol: "rectangle.split.2x1", nil)
+        let modeMenu = NSMenu(title: "Expanded Layout")
+        for (value, label, sym) in [("duo", "Duo (Music + Calendar)", "rectangle.split.2x1"), ("nowPlaying", "Now Playing", "music.note"), ("calendar", "Calendar", "calendar")] {
+            let entry = item(label, symbol: sym, #selector(selectNotchWidgetMode(_:)))
+            entry.representedObject = value
+            entry.state = notchWidget.expandedMode == value ? .on : .off
+            modeMenu.addItem(entry)
+        }
+        modeRoot.submenu = modeMenu
+        sub.addItem(modeRoot)
+
+        let huds = item("Volume & Brightness HUDs", symbol: "speaker.wave.2", #selector(toggleNotchWidgetHUDs))
+        huds.state = notchWidget.hudEnabled ? .on : .off
+        sub.addItem(huds)
+        let wave = item("Live Waveform", symbol: "waveform", #selector(toggleNotchWidgetWaveform))
+        wave.state = notchWidget.liveWaveform ? .on : .off
+        sub.addItem(wave)
+        let hoverOpen = item("Expand on Hover", symbol: "cursorarrow.motionlines", #selector(toggleNotchWidgetHoverExpand))
+        hoverOpen.state = notchWidget.expandOnHover ? .on : .off
+        sub.addItem(hoverOpen)
+
+        sub.addItem(.separator())
+        let previewRoot = item("Preview", symbol: "play.fill", nil)
+        let previewMenu = NSMenu(title: "Preview")
+        previewMenu.addItem(item("Volume HUD", symbol: "speaker.wave.3", #selector(previewNotchWidgetVolume)))
+        previewMenu.addItem(item("Brightness HUD", symbol: "sun.max", #selector(previewNotchWidgetBrightness)))
+        previewMenu.addItem(item("AirPods Alert", symbol: "airpodspro", #selector(previewNotchWidgetAirPods)))
+        previewMenu.addItem(item("Upcoming Meeting", symbol: "calendar", #selector(previewNotchWidgetEvent)))
+        previewRoot.submenu = previewMenu
+        sub.addItem(previewRoot)
+
         root.submenu = sub
         return root
     }

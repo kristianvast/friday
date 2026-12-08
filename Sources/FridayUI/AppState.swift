@@ -395,7 +395,9 @@ public final class AppState: ObservableObject {
     /// Reply text is arriving, so the drop hides its working pill.
     @Published public var chatStreaming: Bool = false
     @Published public var chatAction: String = ""
+    @Published public var notchWidget: NotchWidgetState? = nil
     public var perform: (DropAction) -> Void = { _ in }
+    public var performNotchWidgetAction: (String, [String: Any]) -> Void = { _, _ in }
     public var sendChat: (String) -> Void = { _ in }
     public var sendChatMessage: ((String, [Data], [ChatFile]) -> Void)?
     public var captureScreenshot: @MainActor () async -> Data? = { nil }

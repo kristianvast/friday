@@ -20,9 +20,13 @@ enum PluginHost {
 
     @MainActor static var providerLeases = Set<String>()
     @MainActor private static var statusLease: String?
+    @MainActor private static var notchWidgetLease: String?
     @MainActor private static var phaseBefore: AgentPhase?
     @MainActor static func clearStatus(owner: String) {
         if statusLease == owner { statusLease = nil; AppState.shared.nudge = "" }
+    }
+    @MainActor static func clearNotchWidget(owner: String) {
+        if notchWidgetLease == owner { notchWidgetLease = nil; AppState.shared.notchWidget = nil }
     }
 
     static var desk: Desk {
@@ -121,6 +125,24 @@ enum PluginHost {
         case "account":
             guard let gateway = Config.gatewayURL, let token = try? await Account.shared.idToken() else { return ["error": "Sign in to Friday Cloud first."] }
             return ["gateway": gateway.absoluteString, "token": token]
+        case "notch":
+            let lease = (input["lease"] as? String) ?? ""
+            let clear = (input["clear"] as? Bool) ?? false
+            let stateJSON = input["state"] as? JSON
+            await MainActor.run {
+                if clear {
+                    if lease.isEmpty || notchWidgetLease == lease {
+                        notchWidgetLease = nil
+                        AppState.shared.notchWidget = nil
+                    }
+                    return
+                }
+                if let stateJSON {
+                    if !lease.isEmpty { notchWidgetLease = lease }
+                    AppState.shared.notchWidget = NotchWidgetState.from(stateJSON)
+                }
+            }
+            return ["ok": true]
         case "log":
             Log.write("extension: \(text)")
             return [:]

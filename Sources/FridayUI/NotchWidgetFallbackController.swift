@@ -1,0 +1,248 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+public final class NotchWidgetFallbackController {
+    public static let shared = NotchWidgetFallbackController()
+
+    private var panel: NSPanel?
+    private let model = NotchWidgetFallbackModel()
+
+    private init() {}
+
+    func sync(state: AppState, fridayEdge: DropEdge, screen: ScreenMetrics) {
+        let shouldShow: Bool
+        if let notchWidget = state.notchWidget,
+           notchWidget.enabled,
+           fridayEdge != .notch,
+           notchWidget.hasAnyActivePresentation {
+            shouldShow = true
+        } else {
+            shouldShow = false
+        }
+
+        model.state = state
+        model.screen = screen
+
+        guard shouldShow, let notchWidget = state.notchWidget else {
+            hide()
+            return
+        }
+
+        let targetFrame = computeFrame(notchWidget: notchWidget, screen: screen)
+        if let panel {
+            if panel.frame != targetFrame {
+                panel.setFrame(targetFrame, display: true, animate: false)
+            }
+            if !panel.isVisible {
+                panel.orderFrontRegardless()
+            }
+        } else {
+            let panel = NotchWidgetFallbackPanel(
+                contentRect: targetFrame,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 2)
+            panel.ignoresMouseEvents = false
+            panel.hidesOnDeactivate = false
+            panel.isMovable = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+
+            let host = NSHostingView(rootView: NotchWidgetFallbackRootView(model: model))
+            host.sizingOptions = []
+            host.autoresizingMask = [.width, .height]
+            host.wantsLayer = true
+            host.layer?.backgroundColor = NSColor.clear.cgColor
+            panel.contentView = host
+            panel.orderFrontRegardless()
+            self.panel = panel
+        }
+    }
+
+    public func hide() {
+        panel?.orderOut(nil)
+    }
+
+    public func remove() {
+        panel?.close()
+        panel = nil
+    }
+
+    private func computeFrame(notchWidget: NotchWidgetState, screen: ScreenMetrics) -> CGRect {
+        let notchW = screen.hasNotch ? screen.notchWidth : 170
+        let notchH = max(screen.notchHeight, 32)
+        let ear: CGFloat
+        let dropW: CGFloat
+        let dropH: CGFloat
+
+        if notchWidget.showsExpanded {
+            ear = 12
+            let minSingle = max(416, notchW + 216)
+            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(496, minSingle + 70) : minSingle
+            dropW = bodyW + ear * 2
+            dropH = notchH + 152
+        } else if notchWidget.showsPeek {
+            ear = 11
+            dropW = max(notchW + 150, 344) + ear * 2
+            dropH = notchH + 50
+        } else if notchWidget.showsHUD {
+            ear = 10
+            dropW = notchW + 172 + ear * 2
+            dropH = notchH
+        } else {
+            ear = 10
+            dropW = notchW + 84 + ear * 2
+            dropH = notchH
+        }
+
+        let x = round(screen.screenFrame.midX - dropW * 0.5)
+        let y = screen.screenFrame.maxY - dropH
+        return CGRect(x: x, y: y, width: dropW, height: dropH)
+    }
+}
+
+@MainActor
+private final class NotchWidgetFallbackModel: ObservableObject {
+    @Published var state: AppState = AppState.shared
+    @Published var screen: ScreenMetrics = .fallback
+}
+
+private final class NotchWidgetFallbackPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+private struct NotchWidgetFallbackRootView: View {
+    @ObservedObject var model: NotchWidgetFallbackModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let notchWidget = model.state.notchWidget, notchWidget.enabled {
+            let notchW = model.screen.hasNotch ? model.screen.notchWidth : 170
+            let notchH = max(model.screen.notchHeight, 32)
+            let ear: CGFloat = notchWidget.showsExpanded ? 12 : (notchWidget.showsPeek ? 11 : 10)
+            let outR: CGFloat = notchWidget.showsExpanded ? 24 : (notchWidget.showsPeek ? 18 : 14)
+            let shape = DockedDropShape(edge: .notch, earRadius: ear, outerCornerRadius: outR)
+            let contour = DockedDropContourShape(edge: .notch, earRadius: ear, outerCornerRadius: outR)
+
+            GeometryReader { geo in
+                ZStack {
+                    shape.fill(IslandTheme.Colors.surface)
+                    contour.stroke(IslandTheme.Colors.rimNeutral, lineWidth: 0.75)
+
+                    if notchWidget.showsExpanded {
+                        NotchWidgetExpandedContent(
+                            notchWidget: notchWidget,
+                            notchWidth: notchW,
+                            notchHeight: notchH,
+                            earRadius: ear,
+                            dropWidth: geo.size.width,
+                            showsFridayEyes: false,
+                            contentShown: true,
+                            reduceMotion: reduceMotion,
+                            onFaceClick: {},
+                            onClose: {
+                                model.state.performNotchWidgetAction("expand", ["open": false])
+                            },
+                            onSwitchMode: { mode in
+                                model.state.performNotchWidgetAction("set_mode", ["mode": mode.rawValue])
+                            },
+                            onAction: { action, payload in
+                                model.state.performNotchWidgetAction(action, payload)
+                            },
+                            faceView: { EmptyView() }
+                        )
+                    } else if notchWidget.showsPeek {
+                        NotchWidgetPeekContent(
+                            notchWidget: notchWidget,
+                            notchWidth: notchW,
+                            notchHeight: notchH,
+                            earRadius: ear,
+                            dropWidth: geo.size.width,
+                            showsFridayEyes: false,
+                            reduceMotion: reduceMotion,
+                            onTapBody: {
+                                model.state.performNotchWidgetAction("expand", ["open": true])
+                            },
+                            onDismiss: {
+                                model.state.performNotchWidgetAction("dismiss_peek", [:])
+                            },
+                            onAction: { action, payload in
+                                model.state.performNotchWidgetAction(action, payload)
+                            },
+                            faceView: { EmptyView() }
+                        )
+                    } else if notchWidget.showsHUD {
+                        NotchWidgetHUDContent(
+                            notchWidget: notchWidget,
+                            notchWidth: notchW,
+                            notchHeight: notchH,
+                            earRadius: ear,
+                            dropWidth: geo.size.width,
+                            showsFridayEyes: false,
+                            reduceMotion: reduceMotion,
+                            faceView: { EmptyView() }
+                        )
+                    } else {
+                        compactStandalone(notchWidget: notchWidget, notchW: notchW, notchH: notchH, ear: ear, dropW: geo.size.width)
+                    }
+                }
+                .clipShape(shape)
+            }
+        }
+    }
+
+    private func compactStandalone(notchWidget: NotchWidgetState, notchW: CGFloat, notchH: CGFloat, ear: CGFloat, dropW: CGFloat) -> some View {
+        let bodyW = max(0, dropW - ear * 2)
+        let wingW = max(0, (bodyW - notchW) * 0.5)
+        return HStack(spacing: 0) {
+            Color.clear
+                .frame(width: wingW, height: notchH)
+                .overlay {
+                    if notchWidget.nowPlayingEnabled && notchWidget.media.active {
+                        NotchWidgetArtworkView(media: notchWidget.media, size: 18, cornerRadius: 5, showGlow: false)
+                    } else if notchWidget.focusEnabled && notchWidget.focus.active {
+                        Image(systemName: notchWidget.focus.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                    }
+                }
+                .clipped()
+            Color.clear.frame(width: min(notchW, bodyW))
+            Color.clear
+                .frame(width: wingW, height: notchH)
+                .overlay {
+                    if notchWidget.nowPlayingEnabled && notchWidget.media.active && notchWidget.liveWaveform {
+                        NotchWidgetWaveformView(
+                            levels: notchWidget.media.waveform,
+                            playing: notchWidget.media.isPlaying,
+                            style: notchWidget.waveformStyle,
+                            primaryHex: notchWidget.media.artworkColorHex,
+                            secondaryHex: notchWidget.media.artworkSecondaryHex,
+                            height: 14,
+                            barWidth: 2.3,
+                            spacing: 1.8,
+                            reduceMotion: reduceMotion
+                        )
+                    } else if notchWidget.focusEnabled && notchWidget.focus.active {
+                        Image(systemName: notchWidget.focus.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                    }
+                }
+                .clipped()
+        }
+        .padding(.horizontal, ear)
+        .frame(height: notchH)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.state.performNotchWidgetAction("expand", ["open": true])
+        }
+    }
+}

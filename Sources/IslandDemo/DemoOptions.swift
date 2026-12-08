@@ -70,9 +70,11 @@ struct DemoOptions {
     var avatar: EyeAvatar?
     var eyeColor: EyeColor?
     var mood: FaceMood?
+    var notchWidgetDemo: String?
+    var notchWidgetMode: NotchWidgetExpandedMode = .duo
 
     var holdsStaticState: Bool {
-        fixedPhase != nil || edge != nil || hover || compose || animateHoverDelay != nil || animateComposeDelay != nil || nudge || agentNotice || agentQuestion || agentLongQuestion || agentFinished || agentShortFinished || agents || agentHome || agentHomeEmpty || agentLaunch || agentLaunchNotify || agentOpen != nil || zoo || micClosed || cursor || ink != nil || demoThrow || demoHoop || fridayOnboarding
+        fixedPhase != nil || edge != nil || hover || compose || animateHoverDelay != nil || animateComposeDelay != nil || nudge || agentNotice || agentQuestion || agentLongQuestion || agentFinished || agentShortFinished || agents || agentHome || agentHomeEmpty || agentLaunch || agentLaunchNotify || agentOpen != nil || zoo || micClosed || cursor || ink != nil || demoThrow || demoHoop || fridayOnboarding || notchWidgetDemo != nil
     }
 
     static func parse(arguments: [String]) -> DemoOptions {
@@ -289,6 +291,16 @@ struct DemoOptions {
             case "--error":
                 if let val = next {
                     opts.errorOverride = val
+                    i += 1
+                }
+            case "--notch-widget":
+                if let val = next {
+                    opts.notchWidgetDemo = val.lowercased()
+                    i += 1
+                }
+            case "--notch-widget-mode":
+                if let val = next, let mode = NotchWidgetExpandedMode(rawValue: val) {
+                    opts.notchWidgetMode = mode
                     i += 1
                 }
             default:

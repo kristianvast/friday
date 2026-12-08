@@ -37,6 +37,10 @@ struct IslandRootView: View {
     let onPromptDismiss: (String) -> Void
     let onPromptDismissAll: () -> Void
     let onPromptLeaveUnread: (() -> Void)?
+    let onToggleNotchWidget: () -> Void
+    let onCloseNotchWidget: () -> Void
+    let onNotchWidgetModeSelected: (NotchWidgetExpandedMode) -> Void
+    let onNotchWidgetAction: (String, [String: Any]) -> Void
 
     @AppStorage(GlassSettings.styleKey) private var glassStyleRaw = GlassSettings.defaultStyle.rawValue
     @AppStorage(GlassSettings.clarityKey) private var glassClarity = GlassSettings.defaultClarity
@@ -89,6 +93,70 @@ struct IslandRootView: View {
         state.nudge.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var activeUnifiedNotchWidget: NotchWidgetState? {
+        guard layout.isHardwareNotch || layout.isFakeNotch,
+              state.phase == .idle,
+              !model.isComposing,
+              !model.isAgentHome,
+              !model.isOrb,
+              let notchWidget = state.notchWidget,
+              notchWidget.enabled
+        else { return nil }
+        return notchWidget
+    }
+
+    private var notchWidgetEyeCheer: Bool {
+        switch model.notchWidgetEyeAnimation {
+        case .openingPop:
+            return true
+        case .peekReact:
+            let kind = state.notchWidget?.peek.kind ?? ""
+            return kind == "bluetooth" || kind == "battery" || kind == "lock" || kind == "media"
+        default:
+            return false
+        }
+    }
+
+    private var notchWidgetEyeScale: CGSize {
+        guard !reduceMotion else { return CGSize(width: 1, height: 1) }
+        switch model.notchWidgetEyeAnimation {
+        case .openingPop:
+            return CGSize(width: 1.12, height: 1.18)
+        case .closingBlink:
+            return CGSize(width: 1.06, height: 0.24)
+        case .peekReact:
+            return CGSize(width: 1.08, height: 1.12)
+        case .hudGlance:
+            if state.notchWidget?.hud.muted == true {
+                return CGSize(width: 1.04, height: 0.80)
+            }
+            let boost = (state.notchWidget?.hud.value ?? 0.5) * 0.08
+            return CGSize(width: 1.0 + boost * 0.5, height: 1.0 + boost)
+        case .swipeDart:
+            return CGSize(width: 1.10, height: 0.94)
+        case .idle, .openingScanLeft, .openingScanRight, .tabGlance:
+            if let notchWidget = activeUnifiedNotchWidget, notchWidget.nowPlayingEnabled && notchWidget.media.active && notchWidget.media.isPlaying {
+                let pulse = CGFloat(notchWidget.media.waveformEnergy) * 0.06
+                return CGSize(width: 1.0 + pulse * 0.4, height: 1.0 + pulse)
+            }
+            return CGSize(width: 1, height: 1)
+        }
+    }
+
+    private var notchWidgetEyeOffsetY: CGFloat {
+        guard !reduceMotion else { return 0 }
+        switch model.notchWidgetEyeAnimation {
+        case .openingPop: return -2.0
+        case .peekReact: return -1.5
+        case .idle:
+            if let notchWidget = activeUnifiedNotchWidget, notchWidget.nowPlayingEnabled && notchWidget.media.active && notchWidget.media.isPlaying {
+                return -CGFloat(notchWidget.media.waveformEnergy) * 1.4
+            }
+            return 0
+        default: return 0
+        }
+    }
+
     private var faceInputs: FaceInputs {
         FaceInputs(
             phase: state.phase.facePhase,
@@ -97,8 +165,8 @@ struct IslandRootView: View {
             outLevel: state.outLevel,
             dragging: model.isDragging,
             travel: model.travel,
-            awake: model.isPointerOver || model.isHovered || model.isComposing || model.isAgentHome || model.isFlying || model.noticeGlanceStage != .none || (model.isTuckAnimating && !model.tuckHiding),
-            cheer: model.throwCheer
+            awake: model.isPointerOver || model.isHovered || model.isComposing || model.isAgentHome || model.isFlying || model.noticeGlanceStage != .none || (model.isTuckAnimating && !model.tuckHiding) || model.canvasMode == .notchWidgetExpanded || model.canvasMode == .notchWidgetPeek || model.canvasMode == .notchWidgetHUD,
+            cheer: model.throwCheer || notchWidgetEyeCheer
         )
     }
 
@@ -117,9 +185,32 @@ struct IslandRootView: View {
         let glanceStage = model.noticeGlanceStage
         let isNotch = layout.isHardwareNotch
         let tuckGaze = model.tuckGaze
+        let notchWidgetEyeAnim = model.notchWidgetEyeAnimation
         let gaze: (CGRect) -> CGPoint = { local in
             if let tuckGaze {
                 return tuckGaze
+            }
+            switch notchWidgetEyeAnim {
+            case .openingPop:
+                return CGPoint(x: 0.25, y: 0.35)
+            case .openingScanLeft:
+                return CGPoint(x: -0.75, y: 0.72)
+            case .openingScanRight:
+                return CGPoint(x: 0.85, y: 0.72)
+            case .hudGlance:
+                return CGPoint(x: 0.98, y: 0.0)
+            case .peekReact:
+                return CGPoint(x: 0.55, y: 0.78)
+            case .tabGlance(let mode):
+                switch mode {
+                case .nowPlaying: return CGPoint(x: -0.65, y: 0.68)
+                case .calendar: return CGPoint(x: 0.78, y: 0.68)
+                case .duo: return CGPoint(x: 0.15, y: 0.72)
+                }
+            case .swipeDart(let dir):
+                return CGPoint(x: dir, y: 0.0)
+            case .idle, .closingBlink:
+                break
             }
             switch glanceStage {
             case .dotFirst, .dotSecond:
@@ -128,11 +219,19 @@ struct IslandRootView: View {
                 return IslandPointerGaze.vector(for: local)
             }
         }
-        if let agent = state.prompts.first(where: \.isAgentPrompt) {
-            AgentFaceView(look: AgentEyeLook.derive(from: agent.agentKey), inputs: faceInputs, reduceMotion: reduceMotion, gaze: gaze)
-        } else {
-            FridayFace(inputs: faceInputs, isLight: false, reduceMotion: reduceMotion, gaze: gaze)
+        let scale = notchWidgetEyeScale
+        let offY = notchWidgetEyeOffsetY
+        Group {
+            if let agent = state.prompts.first(where: \.isAgentPrompt) {
+                AgentFaceView(look: AgentEyeLook.derive(from: agent.agentKey), inputs: faceInputs, reduceMotion: reduceMotion, gaze: gaze)
+            } else {
+                FridayFace(inputs: faceInputs, isLight: false, reduceMotion: reduceMotion, gaze: gaze)
+            }
         }
+        .scaleEffect(x: scale.width, y: scale.height)
+        .offset(y: offY)
+        .animation(reduceMotion ? .linear(duration: 0.08) : .spring(duration: 0.28, bounce: 0.38), value: model.notchWidgetEyeAnimation)
+        .animation(reduceMotion ? .linear(duration: 0.08) : .spring(duration: 0.22, bounce: 0.2), value: scale.height)
     }
 
     private var showsMeter: Bool {
@@ -161,6 +260,14 @@ struct IslandRootView: View {
         }
         if hasNudge {
             return palette.accentNudge
+        }
+        if let notchWidget = activeUnifiedNotchWidget {
+            if notchWidget.showsPeek {
+                return Color(notchWidgetHex: notchWidget.peek.colorHex)
+            }
+            if (notchWidget.showsExpanded || notchWidget.hasCompactLiveActivity) && notchWidget.media.active {
+                return Color(notchWidgetHex: notchWidget.media.artworkColorHex)
+            }
         }
         return .clear
     }
@@ -464,6 +571,50 @@ struct IslandRootView: View {
             agentHomeContent
         } else if model.isComposing {
             composeContent
+        } else if let notchWidget = activeUnifiedNotchWidget, model.canvasMode == .notchWidgetExpanded || notchWidget.showsExpanded {
+            NotchWidgetExpandedContent(
+                notchWidget: notchWidget,
+                notchWidth: layout.isHardwareNotch ? model.screen.notchWidth : 140,
+                notchHeight: notchHeight,
+                earRadius: layout.earRadius,
+                dropWidth: layout.dropWidth,
+                showsFridayEyes: true,
+                contentShown: model.notchWidgetContentShown,
+                reduceMotion: reduceMotion,
+                onFaceClick: {
+                    onCloseNotchWidget()
+                    onFaceClick()
+                },
+                onClose: onCloseNotchWidget,
+                onSwitchMode: onNotchWidgetModeSelected,
+                onAction: onNotchWidgetAction,
+                faceView: { face() }
+            )
+        } else if let notchWidget = activeUnifiedNotchWidget, model.canvasMode == .notchWidgetHUD || notchWidget.showsHUD {
+            NotchWidgetHUDContent(
+                notchWidget: notchWidget,
+                notchWidth: layout.isHardwareNotch ? model.screen.notchWidth : 140,
+                notchHeight: notchHeight,
+                earRadius: layout.earRadius,
+                dropWidth: layout.dropWidth,
+                showsFridayEyes: true,
+                reduceMotion: reduceMotion,
+                faceView: { face() }
+            )
+        } else if let notchWidget = activeUnifiedNotchWidget, model.canvasMode == .notchWidgetPeek || notchWidget.showsPeek {
+            NotchWidgetPeekContent(
+                notchWidget: notchWidget,
+                notchWidth: layout.isHardwareNotch ? model.screen.notchWidth : 140,
+                notchHeight: notchHeight,
+                earRadius: layout.earRadius,
+                dropWidth: layout.dropWidth,
+                showsFridayEyes: true,
+                reduceMotion: reduceMotion,
+                onTapBody: onToggleNotchWidget,
+                onDismiss: { onNotchWidgetAction("dismiss_peek", [:]) },
+                onAction: onNotchWidgetAction,
+                faceView: { face() }
+            )
         } else if model.isHovered {
             hoverContent
         } else if layout.isHardwareNotch {
@@ -688,6 +839,23 @@ struct IslandRootView: View {
                 HStack(spacing: 2) {
                     ForEach(DropAction.allCases, id: \.self) { action in
                         hoverIconButton(for: action)
+                    }
+                    if activeUnifiedNotchWidget != nil {
+                        Button {
+                            onToggleNotchWidget()
+                        } label: {
+                            RoundedRectangle(cornerRadius: IslandTheme.Radius.button, style: .continuous)
+                                .fill(Color.clear)
+                                .frame(width: IslandTheme.Size.hoverButton, height: IslandTheme.Size.hoverButton)
+                                .overlay(
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(IslandTheme.Colors.hoverIcon)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(model.hoverIconsShown ? 1 : 0)
+                        .help("Open Friday Notch")
                     }
                 }
                 .frame(width: wingW, height: notchH, alignment: .center)
@@ -920,13 +1088,18 @@ struct IslandRootView: View {
                     Color.clear
                         .frame(width: wingW, height: notchH)
                         .overlay {
-                            face()
-                                .frame(width: 34, height: notchH)
-                                .scaleEffect(model.isPointerOver ? 1.08 : 1.0)
-                                .scaleEffect(x: tuck.eyeScaleX, y: tuck.eyeScaleY)
-                                .offset(tuck.contentOffset)
-                                .opacity(tuck.contentOpacity)
-                                .animation(.spring(duration: 0.3, bounce: 0.2), value: model.isPointerOver)
+                            HStack(spacing: 5) {
+                                if let notchWidget = activeUnifiedNotchWidget, notchWidget.nowPlayingEnabled && notchWidget.media.active {
+                                    NotchWidgetArtworkView(media: notchWidget.media, size: 17, cornerRadius: 4.5, showGlow: false)
+                                }
+                                face()
+                                    .frame(width: (activeUnifiedNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: notchH)
+                                    .scaleEffect(model.isPointerOver ? 1.08 : 1.0)
+                                    .scaleEffect(x: tuck.eyeScaleX, y: tuck.eyeScaleY)
+                                    .offset(tuck.contentOffset)
+                                    .opacity(tuck.contentOpacity)
+                                    .animation(.spring(duration: 0.3, bounce: 0.2), value: model.isPointerOver)
+                            }
                         }
                         .clipped()
                 }
@@ -1020,6 +1193,30 @@ struct IslandRootView: View {
                 )
             } else if hasNudge {
                 NudgeDotView(reduceMotion: reduceMotion, palette: palette)
+            } else if let notchWidget = activeUnifiedNotchWidget {
+                if notchWidget.focusEnabled && notchWidget.focus.active && (notchWidget.focusReplacesWaveform || !notchWidget.media.active) {
+                    Image(systemName: notchWidget.focus.symbol)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                } else if notchWidget.nowPlayingEnabled && notchWidget.media.active {
+                    if notchWidget.liveWaveform {
+                        NotchWidgetWaveformView(
+                            levels: notchWidget.media.waveform,
+                            playing: notchWidget.media.isPlaying,
+                            style: notchWidget.waveformStyle,
+                            primaryHex: notchWidget.media.artworkColorHex,
+                            secondaryHex: notchWidget.media.artworkSecondaryHex,
+                            height: 14,
+                            barWidth: 2.3,
+                            spacing: 1.8,
+                            reduceMotion: reduceMotion
+                        )
+                    } else {
+                        Image(systemName: notchWidget.media.isPlaying ? "music.note" : "pause.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(notchWidgetHex: notchWidget.media.artworkColorHex))
+                    }
+                }
             }
         case .connecting, .listening, .thinking, .speaking:
             meter()

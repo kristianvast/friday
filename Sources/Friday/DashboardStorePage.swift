@@ -103,7 +103,7 @@ struct StorePage: View {
         if let instructions = listing.instructions, !instructions.isEmpty { lines.append("Tells Friday: \(instructions)") }
         if listing.tick == true { lines.append("Runs in the background and can show notes.") }
         if let uses = listing.uses, !uses.isEmpty {
-            let plain = ["provider": "route Friday to a model on this Mac", "screen": "see your screen", "input": "use your mouse and keyboard", "model": "call Friday's model", "voice": "speak through Friday", "tasks": "read and run Friday's hand-offs", "account": "use your Friday Cloud sign-in"]
+            let plain = ["provider": "route Friday to a model on this Mac", "screen": "see your screen", "input": "use your mouse and keyboard", "model": "call Friday's model", "voice": "speak through Friday", "tasks": "read and run Friday's hand-offs", "account": "use your Friday Cloud sign-in", "notch": "show Live Activities and HUDs in Friday's notch"]
             lines.append("It can " + uses.map { plain[$0] ?? $0 }.joined(separator: ", ") + ".")
         }
         return lines.joined(separator: "\n\n")
@@ -192,6 +192,9 @@ struct StorePage: View {
             }
             if item.listing.id == "clip-ring" && item.enabled && problem == nil {
                 ClipRingInstalledControls()
+            }
+            if item.listing.id == "notch" && item.enabled && problem == nil {
+                NotchWidgetInstalledControls()
             }
         }
         .padding(.vertical, 1)

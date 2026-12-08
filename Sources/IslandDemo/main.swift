@@ -147,6 +147,73 @@ MainActor.assumeIsolated {
         state.nudge = "Gate changed to B14 for your 3:20 PM flight."
     }
 
+    if let notchWidgetKind = options.notchWidgetDemo {
+        let now = Date().timeIntervalSince1970
+        let sampleMedia = NotchWidgetMediaState(
+            active: true,
+            isPlaying: true,
+            title: "Midnight City",
+            artist: "M83",
+            album: "Hurry Up, We're Dreaming",
+            appName: "Spotify",
+            bundleID: "com.spotify.client",
+            duration: 243,
+            elapsed: 98,
+            elapsedTimestamp: now,
+            playbackRate: 1.0,
+            isShuffling: true,
+            repeatMode: "all",
+            artworkBase64: "",
+            artworkColorHex: "#F43F5E",
+            artworkSecondaryHex: "#8B5CF6",
+            waveform: [0.38, 0.78, 0.94, 0.62, 0.44]
+        )
+        let sampleEvents: [NotchWidgetCalendarEvent] = [
+            NotchWidgetCalendarEvent(
+                id: "ev-1",
+                title: "Design Sync",
+                startTime: now + 300,
+                endTime: now + 2100,
+                calendarTitle: "Work",
+                colorHex: "#38BDF8",
+                meetingURL: "https://meet.google.com/abc-defg-hij",
+                meetingLabel: "Meet"
+            ),
+            NotchWidgetCalendarEvent(
+                id: "ev-2",
+                title: "Friday Ship Review",
+                startTime: now + 5400,
+                endTime: now + 7200,
+                calendarTitle: "Product",
+                colorHex: "#34D399"
+            ),
+        ]
+        var demoNotchWidget = NotchWidgetState(
+            enabled: true,
+            expanded: notchWidgetKind == "expanded",
+            expandedMode: options.notchWidgetMode,
+            calendarAuthorized: true,
+            media: sampleMedia,
+            battery: NotchWidgetBatteryState(percentage: 86, isCharging: true, isPluggedIn: true, isLowPower: false, hasBattery: true),
+            focus: NotchWidgetFocusState(active: notchWidgetKind == "focus", name: "Do Not Disturb", symbol: "moon.fill", colorHex: "#8B5CF6"),
+            events: sampleEvents
+        )
+        switch notchWidgetKind {
+        case "hud", "volume":
+            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "volume", value: 0.72, muted: false, label: "Volume", icon: "speaker.wave.3.fill", sequence: 1)
+        case "brightness":
+            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "brightness", value: 0.80, muted: false, label: "Display", icon: "sun.max.fill", sequence: 1)
+        case "peek", "airpods":
+            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "bluetooth", title: "AirPods Pro", subtitle: "Audio Connected", icon: "airpodspro", colorHex: "#34D399", badgeText: "94%", batteryPercent: 94, sequence: 1)
+        case "event":
+            demoNotchWidget.peek = NotchWidgetPeekState(active: true, id: "p2", kind: "calendar", title: "Design Sync", subtitle: "In 5 min", icon: "calendar", colorHex: "#38BDF8", actionLabel: "Meet", actionURL: "https://meet.google.com/abc", sequence: 1)
+        default:
+            break
+        }
+        state.phase = .idle
+        IslandController.shared.setForcedNotchWidget(demoNotchWidget)
+    }
+
     let sampleQuestionItem = IslandPromptItem(
         id: "demo-q-1",
         kind: .agentQuestion,
