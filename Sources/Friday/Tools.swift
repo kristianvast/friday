@@ -131,7 +131,7 @@ enum Tools {
         case "show_screen": return Screen.show(Int(number("screen")))
         case "run_shell": return await offMain { computer.shell(text("command")) }
         case "draw": return await Lessons.shared.draw(request: text("request"), speak: false)
-        case "hand_off_task": return await Subagents.shared.handOff(goal: text("goal"), folder: text("folder"), agent: text("agent"), casual: text("kind") == "casual", newProject: text("new_project"), screenshot: arguments["screenshot"] as? Bool ?? false)
+        case "hand_off_task": return await Subagents.shared.handOff(goal: text("goal"), folder: text("folder"), agent: text("agent"), casual: text("kind") == "casual", newProject: text("new_project"), screenshot: arguments["screenshot"] as? Bool ?? false, draft: arguments["draft"] as? Bool ?? false)
         case "list_projects":
             switch await Subagents.shared.projects() {
             case .failure(let error):
