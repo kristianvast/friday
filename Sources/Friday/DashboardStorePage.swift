@@ -158,30 +158,35 @@ struct StorePage: View {
     private func installedRow(_ item: Plugins.Installed) -> some View {
         let problem = plugins.problems[item.listing.id]
         let color = problem != nil ? FridayStyle.statusError : item.enabled ? FridayStyle.statusOK : FridayStyle.statusMuted
-        return HStack(spacing: FridayStyle.Space.md) {
-            StatusDot(color: color)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: FridayStyle.Space.sm) {
-                    Text(item.listing.name).font(.body.weight(.medium))
-                    Text(item.listing.version).font(.caption).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: FridayStyle.Space.sm) {
+            HStack(spacing: FridayStyle.Space.md) {
+                StatusDot(color: color)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: FridayStyle.Space.sm) {
+                        Text(item.listing.name).font(.body.weight(.medium))
+                        Text(item.listing.version).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(problem ?? item.listing.summary)
+                        .font(.caption)
+                        .foregroundStyle(problem != nil ? FridayStyle.statusError : .secondary)
+                        .lineLimit(2)
                 }
-                Text(problem ?? item.listing.summary)
-                    .font(.caption)
-                    .foregroundStyle(problem != nil ? FridayStyle.statusError : .secondary)
-                    .lineLimit(2)
+                Spacer()
+                Toggle("", isOn: Binding(get: { item.enabled }, set: { plugins.setEnabled(item.listing.id, $0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Button {
+                    plugins.uninstall(item.listing.id)
+                } label: {
+                    Image(systemName: "trash").font(.caption).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Remove \(item.listing.name)")
             }
-            Spacer()
-            Toggle("", isOn: Binding(get: { item.enabled }, set: { plugins.setEnabled(item.listing.id, $0) }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            Button {
-                plugins.uninstall(item.listing.id)
-            } label: {
-                Image(systemName: "trash").font(.caption).foregroundStyle(.secondary)
+            if item.listing.id == "friday-keys" && item.enabled && problem == nil {
+                KeysInstalledControls()
             }
-            .buttonStyle(.plain)
-            .help("Remove \(item.listing.name)")
         }
         .padding(.vertical, 1)
     }

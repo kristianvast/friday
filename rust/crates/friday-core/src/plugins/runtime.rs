@@ -101,6 +101,16 @@ pub(super) fn stop(loaded: &[Arc<LoadedPlugin>], services: &Arc<dyn HostServices
     }
 }
 
+pub(super) fn notify_event(loaded: &[Arc<LoadedPlugin>], name: &str, payload: &Value) {
+    for plugin in loaded {
+        let _reply = plugin.library.call(&json!({
+            "op": "event",
+            "name": name,
+            "payload": payload,
+        }));
+    }
+}
+
 pub(super) fn tick_due(
     loaded_before: &[Arc<LoadedPlugin>],
     current_loaded: impl Fn() -> Vec<Arc<LoadedPlugin>>,

@@ -37,4 +37,8 @@ pub trait Plugin: Send + Sync {
     fn turn(&self, _arguments: &[String], _folder: &str) -> serde_json::Value {
         serde_json::json!({ "error": "This extension does not support turn." })
     }
+
+    fn event(&self, _name: &str, _payload: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({})
+    }
 }

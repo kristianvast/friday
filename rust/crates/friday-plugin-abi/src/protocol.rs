@@ -30,6 +30,11 @@ pub enum PluginRequest {
         #[serde(default)]
         folder: String,
     },
+    Event {
+        name: String,
+        #[serde(default = "default_empty_object")]
+        payload: Value,
+    },
 }
 
 const fn default_friday_version() -> u32 {

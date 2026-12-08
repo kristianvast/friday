@@ -202,6 +202,7 @@ pub unsafe fn dispatch_plugin_call(plugin: &dyn Plugin, request: *const c_char) 
             PluginRequest::Stop { reason } => plugin.stop(&reason),
             PluginRequest::Unload => plugin.unload(),
             PluginRequest::Turn { arguments, folder } => plugin.turn(&arguments, &folder),
+            PluginRequest::Event { name, payload } => plugin.event(&name, payload),
         }
     }));
     let reply = match outcome {

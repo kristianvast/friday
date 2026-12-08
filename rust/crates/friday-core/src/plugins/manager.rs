@@ -271,6 +271,10 @@ impl PluginManager {
         runtime::stop(&self.loaded_snapshot(), &self.services, reason);
     }
 
+    pub fn notify_event(&self, name: &str, payload: &Value) {
+        runtime::notify_event(&self.loaded_snapshot(), name, payload);
+    }
+
     pub fn tick_due(&self) -> Vec<String> {
         let loaded = self.loaded_snapshot();
         runtime::tick_due(

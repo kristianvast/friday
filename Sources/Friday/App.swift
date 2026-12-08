@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         chatChanged(open: FridayAgents.runningApp != nil)
         agent.state.$phase.sink { [weak self] phase in
             self?.statusItem.button?.image = Self.eyes(awake: phase != .idle)
+            Plugins.shared.notifyEvent("voice_state", payload: ["active": phase != .idle || Meeting.shared.isRecording, "phase": "\(phase)"])
         }.store(in: &watches)
 
         TalkKey.install(ready: {
@@ -142,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Proactive.shared.start(deliver: { state.nudge = $0 })
         Meeting.shared.start(state: state)
         Plugins.shared.start(deliver: { state.nudge = $0 })
+        KeysBridge.shared.refreshIfLoaded()
         Updater.shared.start { [weak self] message in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive else { return }
             if state.nudge.isEmpty { state.nudge = message }
@@ -483,6 +485,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let video = item("Hide Eyes During Full-Screen Video", symbol: "eye.slash", #selector(toggleHideDuringVideo))
         video.state = FaceSettings.hidesDuringVideo ? .on : .off
         menu.addItem(video)
+        if Plugins.shared.isLoaded("friday-keys") {
+            KeysBridge.shared.refreshIfLoaded()
+            menu.addItem(keysMenuItem())
+        }
         menu.addItem(item("Stop Everything", symbol: "stop.circle", #selector(stopEverything), key: "\u{1b}", modifiers: [.control, .option]))
 
         let missing = Permissions.shared.missing
@@ -546,9 +552,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleConversation() { agent.toggle() }
     @objc private func toggleWakeWord() { Config.wakeWord.toggle() }
-    @objc private func toggleMeetingNotes() { Meeting.shared.toggle() }
+    @objc private func toggleMeetingNotes() {
+        Meeting.shared.toggle()
+        Plugins.shared.notifyEvent("voice_state", payload: ["active": agent.state.phase != .idle || Meeting.shared.isRecording, "phase": "\(agent.state.phase)"])
+    }
     @objc private func toggleHideDuringVideo() {
         FaceSettings.hidesDuringVideo.toggle()
+    }
+    @objc private func toggleKeysEnabled() { KeysBridge.shared.configure(["enabled": !KeysBridge.shared.enabled]) }
+    @objc private func toggleKeysMouse() { KeysBridge.shared.configure(["mouse_clicks": !KeysBridge.shared.mouseClicks]) }
+    @objc private func toggleKeysHaptics() { KeysBridge.shared.configure(["scroll_haptics": !KeysBridge.shared.scrollHaptics]) }
+    @objc private func previewKeysSwitch() { KeysBridge.shared.preview(KeysBridge.shared.activeSwitch) }
+    @objc private func selectKeysSwitch(_ sender: NSMenuItem) {
+        guard let slug = sender.representedObject as? String else { return }
+        KeysBridge.shared.activeSwitch = slug
+        KeysBridge.shared.configure(["switch": slug])
+        KeysBridge.shared.preview(slug)
+    }
+    @objc private func selectKeysVolume(_ sender: NSMenuItem) {
+        guard let volume = sender.representedObject as? Double else { return }
+        KeysBridge.shared.volume = volume
+        KeysBridge.shared.configure(["volume": volume])
+    }
+
+    private func keysMenuItem() -> NSMenuItem {
+        let friday-keys = KeysBridge.shared
+        let root = item(friday-keys.sleeping ? "Friday Keys (Sleeping)" : "Friday Keys", symbol: "keyboard", nil)
+        let sub = NSMenu(title: "Friday Keys")
+        let toggle = item(friday-keys.enabled ? "Sound On" : "Sound Off", symbol: friday-keys.enabled ? "speaker.wave.2" : "speaker.slash", #selector(toggleKeysEnabled))
+        toggle.state = friday-keys.enabled ? .on : .off
+        sub.addItem(toggle)
+        if friday-keys.sleeping && !friday-keys.sleepReason.isEmpty {
+            let note = item("Sleeping: \(friday-keys.sleepReason)", symbol: "moon.zzz", nil)
+            note.isEnabled = false
+            sub.addItem(note)
+        }
+        sub.addItem(.separator())
+        let switchRoot = item("Switch", symbol: "square.grid.2x2", nil)
+        let switchMenu = NSMenu(title: "Switch")
+        for option in friday-keys.switches {
+            let entry = item(option.displayName, symbol: "button.horizontal", #selector(selectKeysSwitch(_:)))
+            entry.representedObject = option.slug
+            entry.state = option.slug == friday-keys.activeSwitch ? .on : .off
+            switchMenu.addItem(entry)
+        }
+        switchRoot.submenu = switchMenu
+        sub.addItem(switchRoot)
+        let volRoot = item("Volume (\(Int((friday-keys.volume * 100).rounded()))%)", symbol: "speaker.wave.1", nil)
+        let volMenu = NSMenu(title: "Volume")
+        for pct in [25, 50, 75, 100] {
+            let entry = item("\(pct)%", symbol: "speaker.wave.2", #selector(selectKeysVolume(_:)))
+            entry.representedObject = Double(pct) / 100.0
+            entry.state = abs(friday-keys.volume - Double(pct) / 100.0) < 0.08 ? .on : .off
+            volMenu.addItem(entry)
+        }
+        volRoot.submenu = volMenu
+        sub.addItem(volRoot)
+        sub.addItem(.separator())
+        let mouse = item("Mouse Clicks", symbol: "computermouse", #selector(toggleKeysMouse))
+        mouse.state = friday-keys.mouseClicks ? .on : .off
+        sub.addItem(mouse)
+        let haptics = item("Scroll Haptics", symbol: "hand.tap", #selector(toggleKeysHaptics))
+        haptics.state = friday-keys.scrollHaptics ? .on : .off
+        sub.addItem(haptics)
+        sub.addItem(.separator())
+        sub.addItem(item("Preview Switch", symbol: "play.fill", #selector(previewKeysSwitch)))
+        root.submenu = sub
+        return root
     }
     @objc private func stopEverything() { agent.stopEverything() }
     @objc private func restartFromMenu() { restart() }

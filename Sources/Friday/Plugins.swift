@@ -124,6 +124,21 @@ final class Plugins: ObservableObject {
         return await Self.offMain { Self.call(plugin.entry, ["op": "turn", "arguments": arguments, "folder": folder]) }
     }
 
+    nonisolated func isLoaded(_ id: String) -> Bool {
+        snapshot.get().contains { $0.id == id }
+    }
+
+    nonisolated func notifyEvent(_ name: String, payload: JSON = [:]) {
+        let targets = snapshot.get()
+        guard !targets.isEmpty else { return }
+        let request: JSON = ["op": "event", "name": name, "payload": payload]
+        DispatchQueue.global(qos: .utility).async {
+            for plugin in targets {
+                _ = Self.call(plugin.entry, request)
+            }
+        }
+    }
+
     nonisolated func stop(_ reason: String) async {
         let users = snapshot.get().filter { !$0.uses.isEmpty }
         guard !users.isEmpty else { return }
@@ -222,11 +237,14 @@ final class Plugins: ObservableObject {
             catch { problems[item.listing.id] = Self.message(error) }
         }
         snapshot.set(loaded)
-        for plugin in loaded where plugin.uses.contains("provider") && !previous.contains(where: { $0.lease == plugin.lease }) {
-            PluginHost.providerLeases.insert(plugin.lease)
+        for plugin in loaded where !previous.contains(where: { $0.lease == plugin.lease }) {
+            let isProvider = plugin.uses.contains("provider")
+            if isProvider { PluginHost.providerLeases.insert(plugin.lease) }
             let reply = Self.call(plugin.entry, ["op": "load", "lease": plugin.lease])
-            if let note = reply["note"] as? String { deliver?(note) }
-            problems[plugin.id] = reply["error"] as? String
+            if let note = reply["note"] as? String, !note.isEmpty { deliver?(note) }
+            if let error = reply["error"] as? String, isProvider || error.lowercased() != "unknown op" {
+                problems[plugin.id] = error
+            }
         }
         self.problems = problems
         timers.forEach { $0.invalidate() }

@@ -131,7 +131,7 @@ pub(super) fn reload_plugins(
     }
     let mut next_loaded = Vec::new();
     let mut problems = BTreeMap::new();
-    let mut newly_loaded_providers = Vec::new();
+    let mut newly_loaded = Vec::new();
     for item in &enabled {
         if let Some(existing) = previous
             .iter()
@@ -143,9 +143,7 @@ pub(super) fn reload_plugins(
         match load_one(home, services, &item.listing) {
             Ok(plugin) => {
                 let plugin = Arc::new(plugin);
-                if plugin.uses.contains("provider") {
-                    newly_loaded_providers.push(Arc::clone(&plugin));
-                }
+                newly_loaded.push(Arc::clone(&plugin));
                 next_loaded.push(plugin);
             }
             Err(err) => {
@@ -157,7 +155,7 @@ pub(super) fn reload_plugins(
         let mut guard = state.lock().unwrap_or_else(PoisonError::into_inner);
         guard.loaded = next_loaded;
     }
-    for plugin in newly_loaded_providers {
+    for plugin in newly_loaded {
         let reply = plugin.library.call(&json!({
             "op": "load",
             "lease": plugin.lease,
@@ -167,7 +165,9 @@ pub(super) fn reload_plugins(
         {
             services.deliver_note(note);
         }
-        if let Some(error) = reply.get("error").and_then(Value::as_str) {
+        if let Some(error) = reply.get("error").and_then(Value::as_str)
+            && (plugin.uses.contains("provider") || !error.eq_ignore_ascii_case("unknown op"))
+        {
             problems.insert(plugin.id.clone(), error.to_owned());
         }
     }
