@@ -98,17 +98,15 @@ pub(super) fn read_providers(path: &Path) -> Value {
 
 pub(super) fn check_key_permissions(user_home: &Path) -> bool {
     let path = key_file(user_home);
-    if !path.is_file() {
-        return false;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        fs::metadata(&path).is_ok_and(|meta| meta.permissions().mode() & 0o777 == 0o600)
+        fs::metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o777 == 0o600)
     }
     #[cfg(not(unix))]
     {
-        true
+        path.is_file()
     }
 }
 
