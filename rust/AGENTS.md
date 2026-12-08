@@ -22,6 +22,7 @@ rust/
 - Tauri on Windows: create windows and webviews on the main thread (`run_on_main_thread`) and only after `RunEvent::Ready`. Off the main thread `build()` returns `Ok` while the window is never created and the error is only logged. Each scratch `FRIDAY_HOME` gets its own WebView2 folder (`$FRIDAY_HOME/webview`), or an orphaned `msedgewebview2.exe` locks the shared one.
 - Tests that need built fixtures build them with `cargo build --message-format=json`; never derive paths from `current_exe()`.
 - Pinned TLS only for the sealed boxes; plain ws only to localhost.
+- Optimized QA builds use `--profile qa` (thin LTO, parallel codegen, binaries in `target/qa`); only shipped builds use `--release` (fat LTO, one codegen unit, many minutes of single-core linking on the VM).
 
 ## RELEASE KEY AND UPDATER
 - Ed25519 release key. Private half: login Keychain item `friday-release-ed25519` and the Actions secret `FRIDAY_RELEASE_SIGNING_KEY`. Public half: `installer/release-key.pub.pem`, copied into `installer/linux/install.sh` and embedded by `friday-updater/build.rs` (a test fails if they differ). Rotating means changing all three together.

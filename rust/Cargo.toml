@@ -48,3 +48,8 @@ lto = "fat"
 codegen-units = 1
 strip = "symbols"
 debug = "line-tables-only"
+
+[profile.qa]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
