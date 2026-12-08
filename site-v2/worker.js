@@ -1,6 +1,6 @@
 const firebase = "https://friday-voice-tvomt.firebaseapp.com";
 const gateway = "https://gateway.friday.vastveit.dev";
-const desktopRelease = "desktop-0.1.0-647";
+const desktopRelease = "desktop-0.1.1-660";
 const desktopReleaseBase = `https://github.com/kristianvast/friday/releases/download/${desktopRelease}`;
 
 const RELEASE_OS = new Set(["windows", "linux"]);
