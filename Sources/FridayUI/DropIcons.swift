@@ -7,6 +7,7 @@ enum DropIconKind: Equatable {
     case expand
     case sendArrow
     case close
+    case screenshot
 
     init(action: DropAction) {
         switch action {
@@ -77,6 +78,13 @@ struct DropIconShape: Shape {
             path.addLine(to: p(11.5, 11.5))
             path.move(to: p(11.5, 4.5))
             path.addLine(to: p(4.5, 11.5))
+
+        case .screenshot:
+            for corner in [[p(2.8, 5.6), p(2.8, 2.8), p(5.6, 2.8)], [p(10.4, 2.8), p(13.2, 2.8), p(13.2, 5.6)],
+                           [p(13.2, 10.4), p(13.2, 13.2), p(10.4, 13.2)], [p(5.6, 13.2), p(2.8, 13.2), p(2.8, 10.4)]] {
+                path.addLines(corner)
+            }
+            path.addEllipse(in: CGRect(origin: p(5.9, 5.9), size: CGSize(width: 4.2 * sx, height: 4.2 * sy)))
         }
         return path
     }

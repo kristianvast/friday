@@ -169,6 +169,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Chat.shared.send(text, images: images, files: files, fromIsland: true)
             }
         }
+        state.captureScreenshot = { [weak state] in
+            do {
+                return try await Screen.capture(maxWidth: 1920, quality: 0.8)
+            } catch {
+                state?.nudge = "Could not take a screenshot: \(error.localizedDescription)"
+                return nil
+            }
+        }
         state.refreshProjects = { [weak state] in
             Task { @MainActor in state?.projects = (try? await Subagents.shared.projects().get()) ?? [] }
         }

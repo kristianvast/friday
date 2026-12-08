@@ -398,6 +398,7 @@ public final class AppState: ObservableObject {
     public var perform: (DropAction) -> Void = { _ in }
     public var sendChat: (String) -> Void = { _ in }
     public var sendChatMessage: ((String, [Data], [ChatFile]) -> Void)?
+    public var captureScreenshot: @MainActor () async -> Data? = { nil }
     public var saveDropped: (URL) -> Void = { _ in }
     public var refreshProjects: () -> Void = {}
     public var createProject: (String) -> Void = { _ in }

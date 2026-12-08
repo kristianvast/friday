@@ -188,6 +188,9 @@ struct DropComposerBar: View {
                             }
                             projectButton
                             chatKindToggle
+                            if state.dropChatKind != nil {
+                                composerIconButton(kind: .screenshot, label: "Attach a screenshot", action: attachScreenshot)
+                            }
                             composerIconButton(
                                 kind: .expand,
                                 label: "Open Friday Agents Chat",
@@ -565,6 +568,15 @@ struct DropComposerBar: View {
             }
         }
         .help(label)
+    }
+
+    private func attachScreenshot() {
+        guard model.composeImages.count + model.composeFiles.count < DropClipboard.maxAttachments else { return }
+        Task { @MainActor in
+            guard let shot = await state.captureScreenshot() else { return }
+            model.composeImages.append(shot)
+            inputFocused = true
+        }
     }
 
     private func handleReturnKey() {
