@@ -144,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Meeting.shared.start(state: state)
         Plugins.shared.start(deliver: { state.nudge = $0 })
         KeysBridge.shared.refreshIfLoaded()
+        PokeyBridge.shared.refreshIfLoaded()
         Updater.shared.start { [weak self] message in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive else { return }
             if state.nudge.isEmpty { state.nudge = message }
@@ -489,6 +490,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             KeysBridge.shared.refreshIfLoaded()
             menu.addItem(keysMenuItem())
         }
+        if Plugins.shared.isLoaded("pokey") {
+            PokeyBridge.shared.refreshIfLoaded()
+            menu.addItem(pokeyMenuItem())
+        }
         menu.addItem(item("Stop Everything", symbol: "stop.circle", #selector(stopEverything), key: "\u{1b}", modifiers: [.control, .option]))
 
         let missing = Permissions.shared.missing
@@ -617,6 +622,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(haptics)
         sub.addItem(.separator())
         sub.addItem(item("Preview Switch", symbol: "play.fill", #selector(previewKeysSwitch)))
+        root.submenu = sub
+        return root
+    }
+
+    @objc private func togglePokeyEnabled() { PokeyBridge.shared.toggle(enabled: !PokeyBridge.shared.enabled) }
+    @objc private func togglePokeyPresentation() { PokeyBridge.shared.toggle(presentationMode: !PokeyBridge.shared.presentationMode) }
+    @objc private func togglePokeyFlashes() { PokeyBridge.shared.configure(["flashes": !PokeyBridge.shared.flashes]) }
+    @objc private func togglePokeyMuted() { PokeyBridge.shared.configure(["muted": !PokeyBridge.shared.muted]) }
+    @objc private func testPokeyPoke() { PokeyBridge.shared.testPoke() }
+    @objc private func selectPokeyStyle(_ sender: NSMenuItem) {
+        guard let style = sender.representedObject as? String else { return }
+        PokeyBridge.shared.style = style
+        PokeyBridge.shared.configure(["style": style])
+    }
+    @objc private func selectPokeySound(_ sender: NSMenuItem) {
+        guard let sound = sender.representedObject as? String else { return }
+        PokeyBridge.shared.sound = sound
+        PokeyBridge.shared.muted = (sound == "none")
+        PokeyBridge.shared.configure(["sound": sound, "muted": sound == "none"])
+    }
+    @objc private func selectPokeyMood(_ sender: NSMenuItem) {
+        guard let mood = sender.representedObject as? Double else { return }
+        PokeyBridge.shared.mood = mood
+        PokeyBridge.shared.configure(["mood": mood])
+    }
+
+    private func pokeyMenuItem() -> NSMenuItem {
+        let pokey = PokeyBridge.shared
+        let root = item(pokey.enabled ? "Pokey (On)" : "Pokey", symbol: "hand.point.up.left", nil)
+        let sub = NSMenu(title: "Pokey")
+        let toggle = item(pokey.enabled ? "Turn Pokey Off (\(pokey.toggleHotkey))" : "Turn Pokey On (\(pokey.toggleHotkey))", symbol: "hand.tap", #selector(togglePokeyEnabled))
+        toggle.state = pokey.enabled ? .on : .off
+        sub.addItem(toggle)
+        let pres = item("Presentation Mode (\(pokey.presentationHotkey))", symbol: "play.rectangle", #selector(togglePokeyPresentation))
+        pres.state = pokey.presentationMode ? .on : .off
+        sub.addItem(pres)
+        sub.addItem(.separator())
+
+        let styleRoot = item("Style", symbol: "sparkles", nil)
+        let styleMenu = NSMenu(title: "Style")
+        for opt in PokeyStyleOption.all {
+            let entry = item(opt.label, symbol: opt.symbol, #selector(selectPokeyStyle(_:)))
+            entry.representedObject = opt.id
+            entry.state = opt.id == pokey.style ? .on : .off
+            styleMenu.addItem(entry)
+        }
+        styleRoot.submenu = styleMenu
+        sub.addItem(styleRoot)
+
+        let moodRoot = item("Mood", symbol: "flame", nil)
+        let moodMenu = NSMenu(title: "Mood")
+        for (title, val) in [("Shy Finger", 0.1), ("Polite", 0.3), ("Playful", 0.55), ("Chaotic", 0.8), ("In Your Face", 1.0)] {
+            let entry = item(title, symbol: "dial.medium", #selector(selectPokeyMood(_:)))
+            entry.representedObject = val
+            entry.state = abs(pokey.mood - val) < 0.12 ? .on : .off
+            moodMenu.addItem(entry)
+        }
+        moodRoot.submenu = moodMenu
+        sub.addItem(moodRoot)
+
+        let soundRoot = item("Sound", symbol: "speaker.wave.2", nil)
+        let soundMenu = NSMenu(title: "Sound")
+        for s in PokeyBridge.sounds {
+            let entry = item(s.label, symbol: s.id == "none" ? "speaker.slash" : "speaker.wave.1", #selector(selectPokeySound(_:)))
+            entry.representedObject = s.id
+            entry.state = (!pokey.muted && pokey.sound == s.id) || (pokey.muted && s.id == "none") ? .on : .off
+            soundMenu.addItem(entry)
+        }
+        soundRoot.submenu = soundMenu
+        sub.addItem(soundRoot)
+
+        sub.addItem(.separator())
+        let flashes = item("Tap Flashes", symbol: "burst", #selector(togglePokeyFlashes))
+        flashes.state = pokey.flashes ? .on : .off
+        sub.addItem(flashes)
+        let mute = item("Mute Sound", symbol: "speaker.slash", #selector(togglePokeyMuted))
+        mute.state = pokey.muted ? .on : .off
+        sub.addItem(mute)
+        sub.addItem(.separator())
+        sub.addItem(item("Test Poke", symbol: "hand.tap.fill", #selector(testPokeyPoke)))
         root.submenu = sub
         return root
     }

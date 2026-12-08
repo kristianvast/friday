@@ -95,9 +95,13 @@ async fn extension_call_selftest(home: &FridayHome, settings: &Settings, args: &
                 .await
                 .is_some_and(|v| v.get("error").is_some()),
             "local-models" => manager.problems().is_empty(),
-            "pokey" => call_blocking(Arc::clone(&manager), "pokey_status", json!({}))
+            "pokey" => {
+                manager.notify_event("pokey_status", &json!({}));
+                manager.problems().is_empty() && manager.declarations(true).is_empty()
+            }
+            "daypad" => call_blocking(Arc::clone(&manager), "daypad_status", json!({}))
                 .await
-                .is_some_and(|v| v.get("ok") == Some(&json!(true))),
+                .is_some_and(|v| v.get("date").is_some() && v.get("agenda").is_some()),
             _ => false,
         };
         let _uninstalled = manager.uninstall(id);

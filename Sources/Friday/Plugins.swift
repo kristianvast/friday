@@ -128,6 +128,11 @@ final class Plugins: ObservableObject {
         snapshot.get().contains { $0.id == id }
     }
 
+    nonisolated func sendEvent(_ id: String, name: String, payload: JSON = [:]) async -> JSON? {
+        guard let plugin = snapshot.get().first(where: { $0.id == id }) else { return nil }
+        return await Self.offMain { Self.call(plugin.entry, ["op": "event", "name": name, "payload": payload]) }
+    }
+
     nonisolated func notifyEvent(_ name: String, payload: JSON = [:]) {
         let targets = snapshot.get()
         guard !targets.isEmpty else { return }

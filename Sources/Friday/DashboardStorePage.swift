@@ -187,6 +187,12 @@ struct StorePage: View {
             if item.listing.id == "friday-keys" && item.enabled && problem == nil {
                 KeysInstalledControls()
             }
+            if item.listing.id == "pokey" && item.enabled && problem == nil {
+                PokeyInstalledControls()
+            }
+            if item.listing.id == "clip-ring" && item.enabled && problem == nil {
+                ClipRingInstalledControls()
+            }
         }
         .padding(.vertical, 1)
     }
