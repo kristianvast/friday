@@ -1537,7 +1537,7 @@ dependencies = [
 
 [[package]]
 name = "friday-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "friday-core",
  "friday-platform",
@@ -1561,7 +1561,7 @@ dependencies = [
 
 [[package]]
 name = "friday-audio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cc",
  "cpal",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "friday-cloud"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "rcgen",
@@ -1591,7 +1591,7 @@ dependencies = [
 
 [[package]]
 name = "friday-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1637,14 +1637,14 @@ dependencies = [
 
 [[package]]
 name = "friday-platform"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "friday-platform-linux"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "friday-platform",
  "png 0.18.1",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "friday-platform-windows"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "friday-platform",
  "num-traits",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "friday-plugin-abi"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "libc",
  "serde",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "friday-setup"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "friday-setup-windows"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "fontdue",
  "sha2",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "friday-speech"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bzip2 0.6.1",
  "friday-audio",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "friday-updater"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "flate2",
