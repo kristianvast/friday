@@ -4,8 +4,8 @@
 #   FRIDAY_LINUX_HOST=<ssh host>      scripts/remote.sh linux   <work folder> '<command>'
 #   FRIDAY_WINDOWS_HOST=<user@host>   scripts/remote.sh windows <work folder> '<command>'
 # Linux works in ~/friday-qa/<work folder>, Windows in C:\friday\<work folder> (cmd syntax).
-# Windows commands run one at a time (C:\friday\build.lock) with line-table debug info: parallel
-# full-debug links on the small VM stall on its disk. Copies never keep modification times: a
+# Use the work folder `qa` so builds reuse its target/; only use another for isolated work.
+# Windows runs hold C:\friday\build.lock from the copy to the end and use line-table debug info. Copies never keep modification times: a
 # changed file arriving with an older time than the last build is skipped by cargo.
 set -euo pipefail
 
@@ -28,12 +28,6 @@ linux)
 windows)
   host=${FRIDAY_WINDOWS_HOST:?set FRIDAY_WINDOWS_HOST}
   ssh() { command ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"; }
-  COPYFILE_DISABLE=1 tar -C "$repo" --exclude rust/target --exclude node_modules \
-    -cf - rust Vendor/WebRTCAEC3 "$released" |
-    ssh "$host" "(if exist C:\\friday\\$workdir\\.incoming rmdir /s /q C:\\friday\\$workdir\\.incoming) & mkdir C:\\friday\\$workdir\\.incoming && tar -xmf - -C C:\\friday\\$workdir\\.incoming"
-  for part in rust Vendor\\WebRTCAEC3 FridayChat\\Sources\\FridayChat\\Released; do
-    ssh "$host" "robocopy C:\\friday\\$workdir\\.incoming\\$part C:\\friday\\$workdir\\$part /MIR /XD target node_modules /NFL /NDL /NJH /NJS /NP >nul & if errorlevel 8 (exit 1) else (exit 0)"
-  done
   lock='C:\friday\build.lock'
   until ssh "$host" "mkdir $lock" >/dev/null 2>&1; do
     since=$(ssh "$host" "type $lock\\since 2>nul" | tr -dc 0-9 || true)
@@ -45,6 +39,12 @@ windows)
   done
   trap 'ssh "$host" "rmdir /s /q $lock" >/dev/null 2>&1 || true' EXIT
   ssh "$host" "echo $(date +%s)> $lock\\since"
+  COPYFILE_DISABLE=1 tar -C "$repo" --exclude rust/target --exclude node_modules \
+    -cf - rust Vendor/WebRTCAEC3 "$released" |
+    ssh "$host" "(if exist C:\\friday\\$workdir\\.incoming rmdir /s /q C:\\friday\\$workdir\\.incoming) & mkdir C:\\friday\\$workdir\\.incoming && tar -xmf - -C C:\\friday\\$workdir\\.incoming"
+  for part in rust Vendor\\WebRTCAEC3 FridayChat\\Sources\\FridayChat\\Released; do
+    ssh "$host" "robocopy C:\\friday\\$workdir\\.incoming\\$part C:\\friday\\$workdir\\$part /MIR /XD target node_modules /NFL /NDL /NJH /NJS /NP >nul & if errorlevel 8 (exit 1) else (exit 0)"
+  done
   ssh "$host" "cd /d C:\\friday\\$workdir\\rust && set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& $command"
   ;;
 *)
