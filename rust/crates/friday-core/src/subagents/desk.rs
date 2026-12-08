@@ -120,6 +120,18 @@ impl FridayAgents {
             && (result.stderr.contains("No running") || result.stdout.contains("No running"))
     }
 
+    pub fn launch_app(&self, extra_args: &[String]) -> bool {
+        let Some((program, base_args)) = self.launch.split_first() else {
+            return false;
+        };
+        let mut args = Vec::with_capacity(base_args.len() + extra_args.len());
+        args.extend_from_slice(base_args);
+        args.extend_from_slice(extra_args);
+        let mut launch_env = self.env.clone();
+        launch_env.remove("ELECTRON_RUN_AS_NODE");
+        self.runner.spawn_detached(program, &args, &launch_env)
+    }
+
     pub async fn ready(&self) -> bool {
         let list = self
             .thread(
@@ -131,12 +143,7 @@ impl FridayAgents {
             return true;
         }
         Log::write("subagents: starting Friday Agents Chat");
-        let Some((program, args)) = self.launch.split_first() else {
-            return false;
-        };
-        let mut launch_env = self.env.clone();
-        launch_env.remove("ELECTRON_RUN_AS_NODE");
-        if !self.runner.spawn_detached(program, args, &launch_env) {
+        if !self.launch_app(&[]) {
             return false;
         }
         for _ in 0..self.ready_attempts {

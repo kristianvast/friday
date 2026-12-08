@@ -147,7 +147,7 @@ impl CommandRunner for MockDeskRunner {
     ) -> bool {
         let mut st = self.lock();
         if args.first().map(String::as_str) == Some("launch") {
-            st.calls.push("launch".to_owned());
+            st.calls.push(args.join(" "));
             st.down = false;
         }
         true

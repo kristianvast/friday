@@ -117,6 +117,16 @@ impl ConnectedServices {
             "hand_off_task" => {
                 let sa = self.subagents.as_ref()?;
                 let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+                let paths = args
+                    .get("files")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 Some(
                     sa.hand_off(HandOffInput {
                         goal: text("goal"),
@@ -129,6 +139,12 @@ impl ConnectedServices {
                             .get("screenshot")
                             .and_then(Value::as_bool)
                             .unwrap_or(false),
+                        paths,
+                        finder_selection: args
+                            .get("finder_selection")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        draft: args.get("draft").and_then(Value::as_bool).unwrap_or(false),
                     })
                     .await,
                 )

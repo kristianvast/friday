@@ -12,8 +12,13 @@ use super::context::title_from_goal;
 use super::desk::FridayAgents;
 use super::desk_locate::expand_tilde;
 use super::desk_parse::resolve_choice;
+use super::draft::{
+    FINDER_SELECTION_UNAVAILABLE, append_attached_files, normalize_and_validate_paths,
+};
 use super::runner::Subagents;
 use super::types::{HandOffInput, Job, Stage};
+
+pub use super::draft::build_draft_url;
 
 impl Subagents {
     pub async fn create_project(&self, name: &str) -> Result<String, String> {
@@ -50,6 +55,9 @@ impl Subagents {
     }
 
     pub async fn hand_off(self: &Arc<Self>, input: HandOffInput) -> Value {
+        if input.finder_selection {
+            return json!({ "error": FINDER_SELECTION_UNAVAILABLE });
+        }
         let goal = input.goal.trim().to_owned();
         if goal.is_empty() {
             return json!({ "error": "Say what the job is." });
@@ -78,6 +86,13 @@ impl Subagents {
                 "error": format!("No project folder at {folder}. Ask the user which project this is for.")
             });
         }
+        let attached = match normalize_and_validate_paths(&input.paths) {
+            Ok(paths) => paths,
+            Err(err) => return json!({ "error": err }),
+        };
+        if input.draft && input.runner.is_none() {
+            return self.open_draft(&goal, &folder, &agent, &attached);
+        }
         let has_desk_override = self.lock().desk_override.is_some();
         let desk = self.configured_desk();
         if input.runner.is_none() && !has_desk_override {
@@ -102,10 +117,11 @@ impl Subagents {
         self.refresh_head(&job_id);
         self.sync_zoo();
 
+        let launch_goal = append_attached_files(&goal, &attached);
         let mut arguments = [
             "start",
             &folder,
-            &goal,
+            &launch_goal,
             "--title",
             &title,
             "--generate-title",

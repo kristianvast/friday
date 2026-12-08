@@ -1,9 +1,5 @@
 use std::collections::BTreeMap;
-use std::fmt;
-use std::future::Future;
 use std::path::PathBuf;
-use std::pin::Pin;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,7 +7,10 @@ use serde_json::Value;
 use crate::agent_bridge::format::parse_questions;
 use crate::agent_bridge::types::{IslandPromptItem, PromptAnswer, PromptOption, PromptQuestion};
 
-pub type SubagentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub use super::ports::{
+    CommandRunner, ConsentPrompter, HeadObserver, PluginTurnRunner, SubagentFuture,
+    SubagentSummarizer,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -173,6 +172,10 @@ pub struct CheckProgress {
     pub closed: bool,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors hand_off_task tool boolean arguments"
+)]
 #[derive(Debug, Clone, Default)]
 pub struct HandOffInput {
     pub goal: String,
@@ -182,6 +185,9 @@ pub struct HandOffInput {
     pub runner: Option<String>,
     pub new_project: String,
     pub screenshot: bool,
+    pub paths: Vec<String>,
+    pub finder_selection: bool,
+    pub draft: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,40 +218,6 @@ pub struct CommandOutput {
     pub status: i32,
     pub stdout: String,
     pub stderr: String,
-}
-
-pub trait CommandRunner: Send + Sync + fmt::Debug {
-    fn run<'a>(
-        &'a self,
-        program: &'a str,
-        args: &'a [String],
-        env: &'a BTreeMap<String, String>,
-        timeout: Duration,
-    ) -> SubagentFuture<'a, CommandOutput>;
-
-    fn spawn_detached(
-        &self,
-        program: &str,
-        args: &[String],
-        env: &BTreeMap<String, String>,
-    ) -> bool;
-}
-
-pub trait SubagentSummarizer: Send + Sync + fmt::Debug {
-    fn summarize<'a>(&'a self, prompt: &'a str) -> SubagentFuture<'a, Option<String>>;
-}
-
-pub trait ConsentPrompter: Send + Sync + fmt::Debug {
-    fn ask<'a>(&'a self, question: &'a str, note: &'a str) -> SubagentFuture<'a, bool>;
-}
-
-pub trait PluginTurnRunner: Send + Sync + fmt::Debug {
-    fn turn(&self, runner: &str, arguments: &[String], folder: &str) -> Value;
-}
-
-pub trait HeadObserver: Send + Sync + fmt::Debug {
-    fn on_heads_changed(&self, heads: Vec<HeadSnapshot>, running: Vec<RunningAgentJob>);
-    fn on_problem(&self, message: &str);
 }
 
 #[derive(Debug, Clone)]

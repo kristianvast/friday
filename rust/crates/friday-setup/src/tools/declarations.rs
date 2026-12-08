@@ -417,7 +417,7 @@ pub fn hand_off(platform: Platform) -> Value {
     let p = platform.profile();
     json!({
         "name": "hand_off_task",
-        "description": "Start a coding job in a project as a thread in Friday Chat: kind casual runs on the Casual agent, kind complex on omo. The goal is sent to the agent as the user's request: give the whole job in the user's words, plus one line of context from the conversation that the agent needs (for example what Friday just tried and what came back). A second Friday on the screen edge brings its questions and results. It starts at once: call it only after the user said yes.",
+        "description": "Start a coding job in a project as a thread in Friday Chat: kind casual runs on the Casual agent, kind complex on omo. The goal is sent to the agent as the user's request: give the whole job in the user's words, plus one line of context from the conversation that the agent needs (for example what Friday just tried and what came back). A second Friday on the screen edge brings its questions and results. It starts at once: call it only after the user said yes. With draft set it only opens the job unsent in Friday Chat.",
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -448,6 +448,19 @@ pub fn hand_off(platform: Platform) -> Value {
                     "type": "STRING",
                     "enum": ["casual", "complex"],
                     "description": "casual: a small job (look something up in the code, a small fix, run a check). complex: a big or long-running job (build or fix something, research across a codebase)."
+                },
+                "draft": {
+                    "type": "BOOLEAN",
+                    "description": "Only when the user asks for drafts: open the job as an unsent draft in Friday Chat for them to read and send. No yes needed."
+                },
+                "files": {
+                    "type": "ARRAY",
+                    "items": { "type": "STRING" },
+                    "description": "Full paths of files to attach, from search_files or list_files"
+                },
+                "finder_selection": {
+                    "type": "BOOLEAN",
+                    "description": "Attach the files selected in Finder"
                 }
             },
             "required": ["goal"]
