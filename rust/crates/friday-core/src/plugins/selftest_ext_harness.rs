@@ -24,6 +24,7 @@ pub(super) struct BuiltExtension {
 pub(super) const ALL_EXTENSION_IDS: &[&str] = &[
     "animations",
     "cloud-handoff",
+    "daypad",
     "friday-agents",
     "local-models",
     "pokey",
