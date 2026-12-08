@@ -71,7 +71,11 @@ manifest = {
 print(json.dumps(manifest, indent=2))
 PY
 (cd site-v2 && env -u SSL_CERT_FILE -u SSL_CERT_DIR wrangler deploy)
-LIVE_SHA256=$(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -fsSL -H 'Cache-Control: no-cache' https://friday.vastveit.dev/download/Friday.dmg | shasum -a 256 | awk '{print $1}')
+for _ in $(seq 12); do
+    LIVE_SHA256=$(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -fsSL -H 'Cache-Control: no-cache' https://friday.vastveit.dev/download/Friday.dmg | shasum -a 256 | awk '{print $1}')
+    [ "$LIVE_SHA256" = "$SHA256" ] && break
+    sleep 10
+done
 if [ "$LIVE_SHA256" != "$SHA256" ]; then
     echo "friday.vastveit.dev serves $LIVE_SHA256, not this release ($SHA256)"
     exit 1
