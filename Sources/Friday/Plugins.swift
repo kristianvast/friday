@@ -39,6 +39,8 @@ final class Plugins: ObservableObject {
         let id: String
         let name: String
         let version: String
+        let sha256: String
+        let seat: Int?
         let lease = UUID().uuidString
         let entry: Entry
         let tools: [JSON]
@@ -47,6 +49,48 @@ final class Plugins: ObservableObject {
         let narrated: Set<String>
         let voiceOnly: Set<String>
         let uses: [String]
+    }
+
+    struct Setting: Identifiable, Equatable {
+        struct Option: Hashable {
+            let value: String
+            let label: String
+        }
+        enum Kind: String { case toggle, slider, choice, text, button, status }
+
+        let key: String
+        let label: String
+        let kind: Kind
+        let on: Bool
+        let number: Double
+        let text: String
+        let range: ClosedRange<Double>
+        let step: Double
+        let unit: String
+        let options: [Option]
+        let section: String
+        let detail: String
+        var id: String { key }
+
+        init?(_ json: JSON) {
+            guard let key = json["key"] as? String, let kind = (json["type"] as? String).flatMap(Kind.init) else { return nil }
+            let amount = { (name: String, fallback: Double) in (json[name] as? NSNumber)?.doubleValue ?? fallback }
+            let low = amount("min", 0)
+            self.key = key
+            self.kind = kind
+            label = json["label"] as? String ?? key
+            on = json["value"] as? Bool ?? false
+            number = amount("value", low)
+            text = json["value"] as? String ?? ""
+            range = low...max(low, amount("max", 1))
+            step = amount("step", 0)
+            unit = json["unit"] as? String ?? ""
+            options = (json["options"] as? [JSON] ?? []).compactMap { option in
+                (option["value"] as? String).map { Option(value: $0, label: option["label"] as? String ?? $0) }
+            }
+            section = json["section"] as? String ?? ""
+            detail = json["detail"] as? String ?? ""
+        }
     }
 
     private final class Snapshot: @unchecked Sendable {
@@ -58,6 +102,7 @@ final class Plugins: ObservableObject {
 
     @Published private(set) var installed: [Installed] = []
     @Published private(set) var problems: [String: String] = [:]
+    @Published private(set) var settings: [String: [Setting]] = [:]
     @Published private(set) var store: [Listing] = []
     @Published private(set) var storeProblem: String?
     @Published private(set) var busy: Set<String> = []
@@ -89,7 +134,8 @@ final class Plugins: ObservableObject {
         NSWorkspace.shared.open(Self.appsFolder.appendingPathComponent(app))
     }
 
-    func start(deliver: @escaping (String) -> Void) {
+    @discardableResult
+    func start(deliver: @escaping (String) -> Void) -> Task<Void, Never> {
         self.deliver = deliver
         let saved = Self.readSaved()
         let legacy = saved.filter { $0.listing.id == Self.fridayChatID && $0.listing.app != nil }
@@ -98,7 +144,37 @@ final class Plugins: ObservableObject {
             for item in legacy { try? FileManager.default.removeItem(at: Self.library(item.listing)) }
             save()
         }
-        reload()
+        for item in installed where !FileManager.default.fileExists(atPath: Self.library(item.listing).path) {
+            let unhashed = Self.folder.appendingPathComponent("\(item.listing.id)-\(item.listing.version).dylib")
+            try? FileManager.default.moveItem(at: unhashed, to: Self.library(item.listing))
+        }
+        let fresh = reload()
+        return Task { await begin(fresh) }
+    }
+
+    func refreshSettings(_ id: String) async {
+        guard let plugin = snapshot.get().first(where: { $0.id == id }) else { return }
+        apply(plugin, await Self.offMain { Self.call(plugin.entry, ["op": "settings"]) })
+    }
+
+    @discardableResult
+    func set(_ id: String, _ key: String, _ value: Any? = nil) async -> String? {
+        guard let plugin = snapshot.get().first(where: { $0.id == id }) else { return nil }
+        var request: JSON = ["op": "set", "key": key]
+        if let value { request["value"] = value }
+        let reply = await Self.offMain { Self.call(plugin.entry, request) }
+        apply(plugin, reply)
+        return reply["error"] as? String
+    }
+
+    private func apply(_ plugin: Loaded, _ reply: JSON) {
+        guard snapshot.get().contains(where: { $0.lease == plugin.lease }), let items = reply["settings"] as? [JSON] else { return }
+        settings[plugin.id] = items.compactMap(Setting.init)
+    }
+
+    private func report(_ id: String, _ problem: String) {
+        problems[id] = problem
+        Log.write("plugins: \(id): \(problem)")
     }
 
     nonisolated func declarations(live: Bool = true) -> [JSON] {
@@ -122,15 +198,6 @@ final class Plugins: ObservableObject {
     nonisolated func turn(_ runner: String, _ arguments: [String], folder: String) async -> JSON {
         guard let plugin = snapshot.get().first(where: { $0.id == runner }) else { return ["error": "The extension \(runner) that ran this hand-off is not installed."] }
         return await Self.offMain { Self.call(plugin.entry, ["op": "turn", "arguments": arguments, "folder": folder]) }
-    }
-
-    nonisolated func isLoaded(_ id: String) -> Bool {
-        snapshot.get().contains { $0.id == id }
-    }
-
-    nonisolated func sendEvent(_ id: String, name: String, payload: JSON = [:]) async -> JSON? {
-        guard let plugin = snapshot.get().first(where: { $0.id == id }) else { return nil }
-        return await Self.offMain { Self.call(plugin.entry, ["op": "event", "name": name, "payload": payload]) }
     }
 
     nonisolated func notifyEvent(_ name: String, payload: JSON = [:]) {
@@ -184,12 +251,12 @@ final class Plugins: ObservableObject {
                 try await installApp(listing, app, data, open: open)
                 problems[listing.id] = nil
                 guard listing.id != Self.fridayChatID, let plugin = listing.plugin else { return }
-                try saveLibrary(listing, try await Self.download(plugin, listing.pluginSha256 ?? ""))
+                try await saveLibrary(listing, try await Self.download(plugin, listing.pluginSha256 ?? ""))
                 return
             }
-            try saveLibrary(listing, data)
+            try await saveLibrary(listing, data)
         } catch {
-            problems[listing.id] = Self.message(error)
+            report(listing.id, Self.message(error))
         }
     }
 
@@ -197,27 +264,38 @@ final class Plugins: ObservableObject {
         guard let url = URL(string: address) else { throw FridayError("The store listing has no valid download address.") }
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { throw FridayError("The download answered \(http.statusCode).") }
-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard digest == sha256.lowercased() else { throw FridayError("The download does not match the store's checksum, so nothing was installed.") }
+        guard digest(data) == sha256.lowercased() else { throw FridayError("The download does not match the store's checksum, so nothing was installed.") }
         return data
     }
 
-    private func saveLibrary(_ listing: Listing, _ data: Data) throws {
+    private nonisolated static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func team(_ file: URL) -> String? {
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(file as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    private func saveLibrary(_ listing: Listing, _ data: Data) async throws {
         try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         try data.write(to: Self.library(listing), options: .atomic)
         let old = installed.first { $0.listing.id == listing.id }
-        if let old, old.listing.version != listing.version { try? FileManager.default.removeItem(at: Self.library(old.listing)) }
+        if let old, Self.library(old.listing) != Self.library(listing) { try? FileManager.default.removeItem(at: Self.library(old.listing)) }
         installed.removeAll { $0.listing.id == listing.id }
         installed.append(Installed(listing: listing, enabled: true))
         save()
-        reload()
+        await begin(reload())
     }
 
-    func setEnabled(_ id: String, _ enabled: Bool) {
+    func setEnabled(_ id: String, _ enabled: Bool) async {
         guard let index = installed.firstIndex(where: { $0.listing.id == id }) else { return }
         installed[index].enabled = enabled
         save()
-        reload()
+        await begin(reload())
     }
 
     func uninstall(_ id: String) {
@@ -228,29 +306,32 @@ final class Plugins: ObservableObject {
         reload()
     }
 
-    private func reload() {
+    @discardableResult
+    private func reload() -> [Loaded] {
         let previous = snapshot.get()
         let enabled = installed.filter(\.enabled)
-        for plugin in previous where !enabled.contains(where: { $0.listing.id == plugin.id && $0.listing.version == plugin.version }) { unload(plugin) }
+        let same = { (plugin: Loaded, listing: Listing) in plugin.id == listing.id && plugin.version == listing.version && plugin.sha256 == listing.sha256 }
+        for plugin in previous where !enabled.contains(where: { same(plugin, $0.listing) }) { unload(plugin) }
         var loaded: [Loaded] = []
+        var fresh: [Loaded] = []
         var problems: [String: String] = [:]
         for item in enabled {
-            if let existing = previous.first(where: { $0.id == item.listing.id && $0.version == item.listing.version }) {
-                loaded.append(existing); continue
+            if let existing = previous.first(where: { same($0, item.listing) }) {
+                loaded.append(existing)
+                problems[existing.id] = self.problems[existing.id]
+                continue
             }
-            do { loaded.append(try Self.load(item.listing)) }
-            catch { problems[item.listing.id] = Self.message(error) }
+            do {
+                let plugin = try Self.load(item.listing)
+                loaded.append(plugin)
+                fresh.append(plugin)
+                if plugin.uses.contains("provider") { PluginHost.providerLeases.insert(plugin.lease) }
+            } catch {
+                problems[item.listing.id] = Self.message(error)
+                Log.write("plugins: \(item.listing.id): \(Self.message(error))")
+            }
         }
         snapshot.set(loaded)
-        for plugin in loaded where !previous.contains(where: { $0.lease == plugin.lease }) {
-            let isProvider = plugin.uses.contains("provider")
-            if isProvider { PluginHost.providerLeases.insert(plugin.lease) }
-            let reply = Self.call(plugin.entry, ["op": "load", "lease": plugin.lease])
-            if let note = reply["note"] as? String, !note.isEmpty { deliver?(note) }
-            if let error = reply["error"] as? String, isProvider || error.lowercased() != "unknown op" {
-                problems[plugin.id] = error
-            }
-        }
         self.problems = problems
         timers.forEach { $0.invalidate() }
         timers = loaded.filter { $0.tick > 0 }.map { plugin in
@@ -260,9 +341,28 @@ final class Plugins: ObservableObject {
             RunLoop.main.add(timer, forMode: .common)
             return timer
         }
+        return fresh
+    }
+
+    private func begin(_ fresh: [Loaded]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for plugin in fresh { group.addTask { await self.begin(plugin) } }
+        }
+    }
+
+    private func begin(_ plugin: Loaded) async {
+        let reply = await Self.offMain { Self.call(plugin.entry, ["op": "load", "lease": plugin.lease]) }
+        guard snapshot.get().contains(where: { $0.lease == plugin.lease }) else { return }
+        if let note = reply["note"] as? String, !note.isEmpty { deliver?(note) }
+        if let error = reply["error"] as? String, plugin.uses.contains("provider") || !error.lowercased().hasPrefix("unknown op") {
+            report(plugin.id, error)
+        }
+        await refreshSettings(plugin.id)
     }
 
     private func unload(_ plugin: Loaded) {
+        settings[plugin.id] = nil
+        PluginHost.release(plugin.seat)
         PluginHost.providerLeases.remove(plugin.lease)
         Provider.shared.clearEndpoint(owner: plugin.lease)
         PluginHost.clearStatus(owner: plugin.lease)
@@ -300,12 +400,20 @@ final class Plugins: ObservableObject {
     }
 
     private nonisolated static func library(_ listing: Listing) -> URL {
-        folder.appendingPathComponent("\(listing.id)-\(listing.version).dylib")
+        folder.appendingPathComponent("\(listing.id)-\(listing.version)-\(listing.sha256.prefix(8)).dylib")
     }
 
     private nonisolated static func load(_ listing: Listing) throws -> Loaded {
-        guard let handle = dlopen(library(listing).path, RTLD_NOW | RTLD_LOCAL) else {
-            throw FridayError("Could not load \(listing.name): \(dlerror().map { String(cString: $0) } ?? "unknown error")")
+        let file = library(listing)
+        guard let data = try? Data(contentsOf: file) else { throw FridayError("\(listing.name)'s file is missing. Install it again.") }
+        guard digest(data) == listing.sha256.lowercased() else { throw FridayError("\(listing.name)'s file changed after it was installed. Install it again.") }
+        guard let handle = dlopen(file.path, RTLD_NOW | RTLD_LOCAL) else {
+            let reason = dlerror().map { String(cString: $0) } ?? "unknown error"
+            guard team(file) == Config.expectedTeamID else {
+                Log.write("plugins: \(listing.id): \(reason)")
+                throw FridayError("\(listing.name) is not signed by Friday's team, so macOS will not load it. Install it from the store, or sign a local build with scripts/install.ts in friday-extensions.")
+            }
+            throw FridayError("Could not load \(listing.name): \(reason)")
         }
         guard let symbol = dlsym(handle, "friday_plugin") else { throw FridayError("\(listing.name) has no friday_plugin entry.") }
         let entry = unsafeBitCast(symbol, to: Entry.self)
@@ -314,10 +422,8 @@ final class Plugins: ObservableObject {
         let prefix = listing.id.replacingOccurrences(of: "-", with: "_") + "_"
         let uses = (described["uses"] as? [String] ?? []).sorted()
         guard uses == (listing.uses ?? []).sorted() else { throw FridayError("\(listing.name) uses parts of Friday its store listing does not name.") }
-        if !uses.isEmpty {
-            guard let register = dlsym(handle, "friday_plugin_host") else { throw FridayError("\(listing.name) has no friday_plugin_host entry.") }
-            unsafeBitCast(register, to: PluginHost.Register.self)(PluginHost.callback)
-        }
+        let register = dlsym(handle, "friday_plugin_host")
+        guard uses.isEmpty || register != nil else { throw FridayError("\(listing.name) has no friday_plugin_host entry.") }
         var tools: [JSON] = []
         var narrated = Set<String>()
         var voiceOnly = Set<String>()
@@ -338,7 +444,13 @@ final class Plugins: ObservableObject {
         }
         let tick = (described["tick"] as? NSNumber)?.doubleValue ?? 0
         guard tick == 0 || listing.tick == true else { throw FridayError("\(listing.name) runs in the background, which its store listing does not say.") }
-        return Loaded(id: listing.id, name: listing.name, version: listing.version, entry: entry, tools: tools, instructions: instructions, tick: tick, narrated: narrated, voiceOnly: voiceOnly, uses: uses)
+        var seat: Int?
+        if let register, !uses.isEmpty {
+            seat = PluginHost.seat(uses: Set(uses))
+            guard let seat else { throw FridayError("Too many extensions use parts of Friday at once. Turn one off, then try \(listing.name) again.") }
+            unsafeBitCast(register, to: PluginHost.Register.self)(PluginHost.callbacks[seat])
+        }
+        return Loaded(id: listing.id, name: listing.name, version: listing.version, sha256: listing.sha256, seat: seat, entry: entry, tools: tools, instructions: instructions, tick: tick, narrated: narrated, voiceOnly: voiceOnly, uses: uses)
     }
 
     private nonisolated static func call(_ entry: Entry, _ request: JSON) -> JSON {
@@ -422,11 +534,15 @@ final class Plugins: ObservableObject {
         }
         let code = """
             import Foundation
+            nonisolated(unsafe) private var loud = false
             @_cdecl("friday_plugin")
             public func fridayPlugin(_ request: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
                 let input = (try? JSONSerialization.jsonObject(with: Data(String(cString: request).utf8))) as? [String: Any] ?? [:]
                 var reply: [String: Any] = [:]
                 switch input["op"] as? String {
+                case "settings", "set":
+                    loud = input["value"] as? Bool ?? loud
+                    reply = ["settings": [["key": "loud", "label": "Loud", "type": "toggle", "value": loud]]]
                 case "describe":
                     reply = ["instructions": "Use echo_say to repeat text.", "tick": 60,
                              "tools": [["name": "echo_say", "description": "Repeat text.", "parameters": ["type": "object", "properties": ["text": ["type": "string"]], "required": ["text"]]]]]
@@ -477,10 +593,13 @@ final class Plugins: ObservableObject {
         let said = await plugins.run("echo_say", ["text": "hi"])
         check(said?["said"] as? String == "HI", "tool runs")
         check(plugins.instructionBlock().contains("echo_say"), "instructions added")
+        check(plugins.problems["echo"] == nil && plugins.settings["echo"]?.first?.on == false, "settings read after load")
+        await plugins.set("echo", "loud", true)
+        check(plugins.settings["echo"]?.first?.on == true, "setting changed")
         if let loaded = plugins.snapshot.get().first { await plugins.tick(loaded) }
         check(notes == ["Echo ticked"], "tick note delivered")
         check(Plugins.readSaved().first?.enabled == true, "install saved")
-        plugins.setEnabled("echo", false)
+        await plugins.setEnabled("echo", false)
         let off = await plugins.run("echo_say", ["text": "hi"])
         check(plugins.declarations().isEmpty && off == nil, "disable removes tools")
         plugins.uninstall("echo")
@@ -508,6 +627,7 @@ final class Plugins: ObservableObject {
                     if let lease = input["lease"] as? String {
                         reply = callHost(["op": "model", "lease": lease, "url": "http://127.0.0.1:18080/v1", "model": "fixture"])
                     }
+                    if callHost(["op": "account"])["error"] == nil { reply = ["error": "account was allowed"] }
                 case "unload": reply = [:]
                 default: reply = ["error": "unknown op"]
                 }
@@ -522,9 +642,10 @@ final class Plugins: ObservableObject {
         guard let provListing = plugins.store.first else { return false }
         await plugins.install(provListing)
         check(Provider.shared.usesLocal && Provider.shared.endpoint?.model == "fixture", "provider plugin sets local endpoint on load")
-        plugins.setEnabled("local-prov", false)
+        check(plugins.problems["local-prov"] == nil, "host refuses a call the listing does not name")
+        await plugins.setEnabled("local-prov", false)
         check(!Provider.shared.usesLocal, "disable unloads plugin and clears endpoint")
-        plugins.setEnabled("local-prov", true)
+        await plugins.setEnabled("local-prov", true)
         check(Provider.shared.usesLocal, "re-enable restores endpoint")
         plugins.shutdown()
         check(!Provider.shared.usesLocal, "shutdown unloads plugin and clears endpoint")

@@ -77,6 +77,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
 @MainActor
 final class DashboardModel: ObservableObject {
     @Published var page: DashboardPage = .home
+    @Published var extensionPanel: String?
     @Published var previewConnections: (servers: [Connections.Server], statuses: [String: Connections.Status])?
 }
 
@@ -356,7 +357,7 @@ struct DashboardRootView: View {
         case .connections:
             ConnectionsPage(preview: model.previewConnections)
         case .store:
-            StorePage()
+            StorePage(model: model)
         case .agents:
             AgentSessionsPage()
         case .privacy:

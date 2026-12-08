@@ -84,10 +84,14 @@ enum DashboardSelftest {
         var page: DashboardPage = .home
         var outputURL: URL?
         var appearanceName: NSAppearance.Name?
+        var extensionID: String?
         var i = 0
         while i < args.count {
             let arg = args[i]
-            if arg == "--appearance", i + 1 < args.count {
+            if arg == "--extension", i + 1 < args.count {
+                extensionID = args[i + 1]
+                i += 2
+            } else if arg == "--appearance", i + 1 < args.count {
                 switch args[i + 1].lowercased() {
                 case "light": appearanceName = .aqua
                 case "dark": appearanceName = .darkAqua
@@ -123,9 +127,16 @@ enum DashboardSelftest {
         defer {
             NSApp.appearance = previousAppearance
             DashboardWindow.shared.model.previewConnections = nil
+            DashboardWindow.shared.model.extensionPanel = nil
             DashboardWindow.shared.close()
+            if extensionID != nil { Plugins.shared.shutdown() }
         }
 
+        if let extensionID {
+            await Plugins.shared.start(deliver: { _ in }).value
+            if let problem = Plugins.shared.problems[extensionID] { print("dashboard-shot: \(extensionID): \(problem)") }
+            DashboardWindow.shared.model.extensionPanel = extensionID
+        }
         if let appearanceName {
             NSApp.appearance = NSAppearance(named: appearanceName)
         }

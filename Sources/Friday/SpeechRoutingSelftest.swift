@@ -34,9 +34,11 @@ extension SpeechSession {
         """#]
         server.standardOutput = portPipe
         let provider = Provider.shared, saved = provider.settings, lease = UUID().uuidString
+        guard let seat = PluginHost.seat(uses: ["provider"]) else { return false }
+        defer { PluginHost.release(seat) }
         func host(_ args: JSON) -> JSON {
             let request = args.merging(["op": "model", "lease": lease]) { first, _ in first }
-            guard let reply = String(decoding: encodeJSON(request), as: UTF8.self).withCString({ PluginHost.callback($0) }) else { return ["error": "no reply"] }
+            guard let reply = String(decoding: encodeJSON(request), as: UTF8.self).withCString({ PluginHost.callbacks[seat]($0) }) else { return ["error": "no reply"] }
             defer { free(reply) }
             return decodeJSON(Data(String(cString: reply).utf8)) ?? ["error": "invalid reply"]
         }

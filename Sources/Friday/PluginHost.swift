@@ -43,12 +43,49 @@ enum PluginHost {
         lock.withLock { generating }?.cancel()
     }
 
-    static let callback: Callback = { request in
+    private static let needs: [String: Set<String>] = [
+        "capture": ["screen"], "settle": ["screen"], "act": ["input"],
+        "provider": ["model"], "generate": ["model"], "cancel": ["model"],
+        "say": ["voice"], "status": ["voice", "model", "provider"], "model": ["provider"],
+        "tasks": ["tasks"], "read": ["tasks"], "reply": ["tasks"], "answer": ["tasks"], "handoff": ["tasks"],
+        "account": ["account"], "notch": ["notch"],
+    ]
+
+    static let callbacks: [Callback] = [
+        { receive(0, $0) }, { receive(1, $0) }, { receive(2, $0) }, { receive(3, $0) },
+        { receive(4, $0) }, { receive(5, $0) }, { receive(6, $0) }, { receive(7, $0) },
+        { receive(8, $0) }, { receive(9, $0) }, { receive(10, $0) }, { receive(11, $0) },
+        { receive(12, $0) }, { receive(13, $0) }, { receive(14, $0) }, { receive(15, $0) },
+        { receive(16, $0) }, { receive(17, $0) }, { receive(18, $0) }, { receive(19, $0) },
+        { receive(20, $0) }, { receive(21, $0) }, { receive(22, $0) }, { receive(23, $0) },
+        { receive(24, $0) }, { receive(25, $0) }, { receive(26, $0) }, { receive(27, $0) },
+        { receive(28, $0) }, { receive(29, $0) }, { receive(30, $0) }, { receive(31, $0) },
+    ]
+    nonisolated(unsafe) private static var seats = [Set<String>?](repeating: nil, count: 32)
+
+    static func seat(uses: Set<String>) -> Int? {
+        lock.withLock {
+            guard let free = seats.firstIndex(where: { $0 == nil }) else { return nil }
+            seats[free] = uses
+            return free
+        }
+    }
+
+    static func release(_ seat: Int?) {
+        guard let seat else { return }
+        lock.withLock { seats[seat] = nil }
+    }
+
+    private static func receive(_ seat: Int, _ request: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
         let input = decodeJSON(Data(String(cString: request).utf8)) ?? [:]
+        let op = input["op"] as? String ?? ""
         let reply = Reply()
-        if input["op"] as? String == "cancel" {
+        let allowed = lock.withLock { seats[seat] } ?? []
+        if let need = needs[op], need.isDisjoint(with: allowed) {
+            reply.value = ["error": "This extension's listing does not name \(need.sorted().joined(separator: " or ")), so it cannot call \(op)."]
+        } else if op == "cancel" {
             cancel()
-        } else if Thread.isMainThread, input["op"] as? String == "model" {
+        } else if Thread.isMainThread, op == "model" {
             reply.value = MainActor.assumeIsolated { model(input) }
         } else if Thread.isMainThread {
             reply.value = ["error": "Call Friday from a background thread."]

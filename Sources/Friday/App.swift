@@ -143,9 +143,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Proactive.shared.start(deliver: { state.nudge = $0 })
         Meeting.shared.start(state: state)
         Plugins.shared.start(deliver: { state.nudge = $0 })
-        KeysBridge.shared.refreshIfLoaded()
-        PokeyBridge.shared.refreshIfLoaded()
-        NotchWidgetBridge.shared.refreshIfLoaded()
         state.performNotchWidgetAction = { action, payload in
             var full = payload
             full["action"] = action
@@ -492,18 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let video = item("Hide Eyes During Full-Screen Video", symbol: "eye.slash", #selector(toggleHideDuringVideo))
         video.state = FaceSettings.hidesDuringVideo ? .on : .off
         menu.addItem(video)
-        if Plugins.shared.isLoaded("friday-keys") {
-            KeysBridge.shared.refreshIfLoaded()
-            menu.addItem(keysMenuItem())
-        }
-        if Plugins.shared.isLoaded("pokey") {
-            PokeyBridge.shared.refreshIfLoaded()
-            menu.addItem(pokeyMenuItem())
-        }
-        if Plugins.shared.isLoaded("notch") {
-            NotchWidgetBridge.shared.refreshIfLoaded()
-            menu.addItem(notchWidgetMenuItem())
-        }
+        extensionMenuItems().forEach(menu.addItem)
         menu.addItem(item("Stop Everything", symbol: "stop.circle", #selector(stopEverything), key: "\u{1b}", modifiers: [.control, .option]))
 
         let missing = Permissions.shared.missing
@@ -574,206 +560,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleHideDuringVideo() {
         FaceSettings.hidesDuringVideo.toggle()
     }
-    @objc private func toggleKeysEnabled() { KeysBridge.shared.configure(["enabled": !KeysBridge.shared.enabled]) }
-    @objc private func toggleKeysMouse() { KeysBridge.shared.configure(["mouse_clicks": !KeysBridge.shared.mouseClicks]) }
-    @objc private func toggleKeysHaptics() { KeysBridge.shared.configure(["scroll_haptics": !KeysBridge.shared.scrollHaptics]) }
-    @objc private func previewKeysSwitch() { KeysBridge.shared.preview(KeysBridge.shared.activeSwitch) }
-    @objc private func selectKeysSwitch(_ sender: NSMenuItem) {
-        guard let slug = sender.representedObject as? String else { return }
-        KeysBridge.shared.activeSwitch = slug
-        KeysBridge.shared.configure(["switch": slug])
-        KeysBridge.shared.preview(slug)
+    @objc private func setExtensionSetting(_ sender: NSMenuItem) {
+        guard let change = sender.representedObject as? JSON, let id = change["id"] as? String, let key = change["key"] as? String else { return }
+        Task { await Plugins.shared.set(id, key, change["value"]) }
     }
-    @objc private func selectKeysVolume(_ sender: NSMenuItem) {
-        guard let volume = sender.representedObject as? Double else { return }
-        KeysBridge.shared.volume = volume
-        KeysBridge.shared.configure(["volume": volume])
+    @objc private func openExtensionSettings(_ sender: NSMenuItem) {
+        DashboardWindow.shared.model.extensionPanel = sender.representedObject as? String
+        DashboardWindow.shared.show(page: .store)
     }
 
-    private func keysMenuItem() -> NSMenuItem {
-        let friday-keys = KeysBridge.shared
-        let root = item(friday-keys.sleeping ? "Friday Keys (Sleeping)" : "Friday Keys", symbol: "keyboard", nil)
-        let sub = NSMenu(title: "Friday Keys")
-        let toggle = item(friday-keys.enabled ? "Sound On" : "Sound Off", symbol: friday-keys.enabled ? "speaker.wave.2" : "speaker.slash", #selector(toggleKeysEnabled))
-        toggle.state = friday-keys.enabled ? .on : .off
-        sub.addItem(toggle)
-        if friday-keys.sleeping && !friday-keys.sleepReason.isEmpty {
-            let note = item("Sleeping: \(friday-keys.sleepReason)", symbol: "moon.zzz", nil)
-            note.isEnabled = false
-            sub.addItem(note)
+    private func extensionMenuItems() -> [NSMenuItem] {
+        let plugins = Plugins.shared
+        return plugins.installed.compactMap { installed in
+            let id = installed.listing.id
+            guard let settings = plugins.settings[id], !settings.isEmpty else { return nil }
+            Task { await plugins.refreshSettings(id) }
+            let sub = NSMenu(title: installed.listing.name)
+            func entry(_ title: String, _ key: String, _ value: Any?) -> NSMenuItem {
+                let entry = NSMenuItem(title: title, action: #selector(setExtensionSetting(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = ["id": id, "key": key, "value": value].compactMapValues { $0 }
+                return entry
+            }
+            var section = settings.first?.section
+            for setting in settings where setting.kind != .slider && setting.kind != .text {
+                if setting.section != section { sub.addItem(.separator()); section = setting.section }
+                switch setting.kind {
+                case .toggle:
+                    let toggle = entry(setting.label, setting.key, !setting.on)
+                    toggle.state = setting.on ? .on : .off
+                    sub.addItem(toggle)
+                case .choice:
+                    let choice = NSMenuItem(title: setting.label, action: nil, keyEquivalent: "")
+                    choice.submenu = NSMenu(title: setting.label)
+                    for option in setting.options {
+                        let pick = entry(option.label, setting.key, option.value)
+                        pick.state = option.value == setting.text ? .on : .off
+                        choice.submenu?.addItem(pick)
+                    }
+                    sub.addItem(choice)
+                case .button:
+                    sub.addItem(entry(setting.label, setting.key, nil))
+                default:
+                    sub.addItem(NSMenuItem(title: "\(setting.label): \(setting.text)", action: nil, keyEquivalent: ""))
+                }
+            }
+            sub.addItem(.separator())
+            let open = item("Settings…", symbol: "gearshape", #selector(openExtensionSettings(_:)))
+            open.representedObject = id
+            sub.addItem(open)
+            let root = item(installed.listing.name, symbol: "puzzlepiece.extension", nil)
+            root.submenu = sub
+            return root
         }
-        sub.addItem(.separator())
-        let switchRoot = item("Switch", symbol: "square.grid.2x2", nil)
-        let switchMenu = NSMenu(title: "Switch")
-        for option in friday-keys.switches {
-            let entry = item(option.displayName, symbol: "button.horizontal", #selector(selectKeysSwitch(_:)))
-            entry.representedObject = option.slug
-            entry.state = option.slug == friday-keys.activeSwitch ? .on : .off
-            switchMenu.addItem(entry)
-        }
-        switchRoot.submenu = switchMenu
-        sub.addItem(switchRoot)
-        let volRoot = item("Volume (\(Int((friday-keys.volume * 100).rounded()))%)", symbol: "speaker.wave.1", nil)
-        let volMenu = NSMenu(title: "Volume")
-        for pct in [25, 50, 75, 100] {
-            let entry = item("\(pct)%", symbol: "speaker.wave.2", #selector(selectKeysVolume(_:)))
-            entry.representedObject = Double(pct) / 100.0
-            entry.state = abs(friday-keys.volume - Double(pct) / 100.0) < 0.08 ? .on : .off
-            volMenu.addItem(entry)
-        }
-        volRoot.submenu = volMenu
-        sub.addItem(volRoot)
-        sub.addItem(.separator())
-        let mouse = item("Mouse Clicks", symbol: "computermouse", #selector(toggleKeysMouse))
-        mouse.state = friday-keys.mouseClicks ? .on : .off
-        sub.addItem(mouse)
-        let haptics = item("Scroll Haptics", symbol: "hand.tap", #selector(toggleKeysHaptics))
-        haptics.state = friday-keys.scrollHaptics ? .on : .off
-        sub.addItem(haptics)
-        sub.addItem(.separator())
-        sub.addItem(item("Preview Switch", symbol: "play.fill", #selector(previewKeysSwitch)))
-        root.submenu = sub
-        return root
-    }
-
-    @objc private func togglePokeyEnabled() { PokeyBridge.shared.toggle(enabled: !PokeyBridge.shared.enabled) }
-    @objc private func togglePokeyPresentation() { PokeyBridge.shared.toggle(presentationMode: !PokeyBridge.shared.presentationMode) }
-    @objc private func togglePokeyFlashes() { PokeyBridge.shared.configure(["flashes": !PokeyBridge.shared.flashes]) }
-    @objc private func togglePokeyMuted() { PokeyBridge.shared.configure(["muted": !PokeyBridge.shared.muted]) }
-    @objc private func testPokeyPoke() { PokeyBridge.shared.testPoke() }
-    @objc private func selectPokeyStyle(_ sender: NSMenuItem) {
-        guard let style = sender.representedObject as? String else { return }
-        PokeyBridge.shared.style = style
-        PokeyBridge.shared.configure(["style": style])
-    }
-    @objc private func selectPokeySound(_ sender: NSMenuItem) {
-        guard let sound = sender.representedObject as? String else { return }
-        PokeyBridge.shared.sound = sound
-        PokeyBridge.shared.muted = (sound == "none")
-        PokeyBridge.shared.configure(["sound": sound, "muted": sound == "none"])
-    }
-    @objc private func selectPokeyMood(_ sender: NSMenuItem) {
-        guard let mood = sender.representedObject as? Double else { return }
-        PokeyBridge.shared.mood = mood
-        PokeyBridge.shared.configure(["mood": mood])
-    }
-
-    private func pokeyMenuItem() -> NSMenuItem {
-        let pokey = PokeyBridge.shared
-        let root = item(pokey.enabled ? "Pokey (On)" : "Pokey", symbol: "hand.point.up.left", nil)
-        let sub = NSMenu(title: "Pokey")
-        let toggle = item(pokey.enabled ? "Turn Pokey Off (\(pokey.toggleHotkey))" : "Turn Pokey On (\(pokey.toggleHotkey))", symbol: "hand.tap", #selector(togglePokeyEnabled))
-        toggle.state = pokey.enabled ? .on : .off
-        sub.addItem(toggle)
-        let pres = item("Presentation Mode (\(pokey.presentationHotkey))", symbol: "play.rectangle", #selector(togglePokeyPresentation))
-        pres.state = pokey.presentationMode ? .on : .off
-        sub.addItem(pres)
-        sub.addItem(.separator())
-
-        let styleRoot = item("Style", symbol: "sparkles", nil)
-        let styleMenu = NSMenu(title: "Style")
-        for opt in PokeyStyleOption.all {
-            let entry = item(opt.label, symbol: opt.symbol, #selector(selectPokeyStyle(_:)))
-            entry.representedObject = opt.id
-            entry.state = opt.id == pokey.style ? .on : .off
-            styleMenu.addItem(entry)
-        }
-        styleRoot.submenu = styleMenu
-        sub.addItem(styleRoot)
-
-        let moodRoot = item("Mood", symbol: "flame", nil)
-        let moodMenu = NSMenu(title: "Mood")
-        for (title, val) in [("Shy Finger", 0.1), ("Polite", 0.3), ("Playful", 0.55), ("Chaotic", 0.8), ("In Your Face", 1.0)] {
-            let entry = item(title, symbol: "dial.medium", #selector(selectPokeyMood(_:)))
-            entry.representedObject = val
-            entry.state = abs(pokey.mood - val) < 0.12 ? .on : .off
-            moodMenu.addItem(entry)
-        }
-        moodRoot.submenu = moodMenu
-        sub.addItem(moodRoot)
-
-        let soundRoot = item("Sound", symbol: "speaker.wave.2", nil)
-        let soundMenu = NSMenu(title: "Sound")
-        for s in PokeyBridge.sounds {
-            let entry = item(s.label, symbol: s.id == "none" ? "speaker.slash" : "speaker.wave.1", #selector(selectPokeySound(_:)))
-            entry.representedObject = s.id
-            entry.state = (!pokey.muted && pokey.sound == s.id) || (pokey.muted && s.id == "none") ? .on : .off
-            soundMenu.addItem(entry)
-        }
-        soundRoot.submenu = soundMenu
-        sub.addItem(soundRoot)
-
-        sub.addItem(.separator())
-        let flashes = item("Tap Flashes", symbol: "burst", #selector(togglePokeyFlashes))
-        flashes.state = pokey.flashes ? .on : .off
-        sub.addItem(flashes)
-        let mute = item("Mute Sound", symbol: "speaker.slash", #selector(togglePokeyMuted))
-        mute.state = pokey.muted ? .on : .off
-        sub.addItem(mute)
-        sub.addItem(.separator())
-        sub.addItem(item("Test Poke", symbol: "hand.tap.fill", #selector(testPokeyPoke)))
-        root.submenu = sub
-        return root
-    }
-
-    @objc private func toggleNotchWidgetEnabled() { NotchWidgetBridge.shared.configure(["enabled": !NotchWidgetBridge.shared.enabled]) }
-    @objc private func toggleNotchWidgetExpand() { NotchWidgetBridge.shared.toggleExpand() }
-    @objc private func toggleNotchWidgetHUDs() { NotchWidgetBridge.shared.configure(["hud_enabled": !NotchWidgetBridge.shared.hudEnabled]) }
-    @objc private func toggleNotchWidgetWaveform() { NotchWidgetBridge.shared.configure(["live_waveform": !NotchWidgetBridge.shared.liveWaveform]) }
-    @objc private func toggleNotchWidgetHoverExpand() { NotchWidgetBridge.shared.configure(["expand_on_hover": !NotchWidgetBridge.shared.expandOnHover]) }
-    @objc private func selectNotchWidgetMode(_ sender: NSMenuItem) {
-        guard let mode = sender.representedObject as? String else { return }
-        NotchWidgetBridge.shared.expandedMode = mode
-        NotchWidgetBridge.shared.configure(["expanded_mode": mode])
-    }
-    @objc private func previewNotchWidgetVolume() { NotchWidgetBridge.shared.previewHUD("volume", value: 0.75) }
-    @objc private func previewNotchWidgetBrightness() { NotchWidgetBridge.shared.previewHUD("brightness", value: 0.68) }
-    @objc private func previewNotchWidgetAirPods() { NotchWidgetBridge.shared.previewPeek("airpods") }
-    @objc private func previewNotchWidgetEvent() { NotchWidgetBridge.shared.previewPeek("event") }
-
-    private func notchWidgetMenuItem() -> NSMenuItem {
-        let notchWidget = NotchWidgetBridge.shared
-        let root = item(notchWidget.enabled ? "Friday Notch" : "Friday Notch (Paused)", symbol: "waveform", nil)
-        let sub = NSMenu(title: "Friday Notch")
-        let toggle = item(notchWidget.enabled ? "Active in Notch" : "Paused", symbol: notchWidget.enabled ? "sparkles" : "pause.circle", #selector(toggleNotchWidgetEnabled))
-        toggle.state = notchWidget.enabled ? .on : .off
-        sub.addItem(toggle)
-        sub.addItem(item(notchWidget.expanded ? "Collapse Notch" : "Expand Notch", symbol: notchWidget.expanded ? "chevron.up" : "chevron.down", #selector(toggleNotchWidgetExpand)))
-        sub.addItem(.separator())
-
-        let modeRoot = item("Expanded Layout", symbol: "rectangle.split.2x1", nil)
-        let modeMenu = NSMenu(title: "Expanded Layout")
-        for (value, label, sym) in [("duo", "Duo (Music + Calendar)", "rectangle.split.2x1"), ("nowPlaying", "Now Playing", "music.note"), ("calendar", "Calendar", "calendar")] {
-            let entry = item(label, symbol: sym, #selector(selectNotchWidgetMode(_:)))
-            entry.representedObject = value
-            entry.state = notchWidget.expandedMode == value ? .on : .off
-            modeMenu.addItem(entry)
-        }
-        modeRoot.submenu = modeMenu
-        sub.addItem(modeRoot)
-
-        let huds = item("Volume & Brightness HUDs", symbol: "speaker.wave.2", #selector(toggleNotchWidgetHUDs))
-        huds.state = notchWidget.hudEnabled ? .on : .off
-        sub.addItem(huds)
-        let wave = item("Live Waveform", symbol: "waveform", #selector(toggleNotchWidgetWaveform))
-        wave.state = notchWidget.liveWaveform ? .on : .off
-        sub.addItem(wave)
-        let hoverOpen = item("Expand on Hover", symbol: "cursorarrow.motionlines", #selector(toggleNotchWidgetHoverExpand))
-        hoverOpen.state = notchWidget.expandOnHover ? .on : .off
-        sub.addItem(hoverOpen)
-
-        sub.addItem(.separator())
-        let previewRoot = item("Preview", symbol: "play.fill", nil)
-        let previewMenu = NSMenu(title: "Preview")
-        previewMenu.addItem(item("Volume HUD", symbol: "speaker.wave.3", #selector(previewNotchWidgetVolume)))
-        previewMenu.addItem(item("Brightness HUD", symbol: "sun.max", #selector(previewNotchWidgetBrightness)))
-        previewMenu.addItem(item("AirPods Alert", symbol: "airpodspro", #selector(previewNotchWidgetAirPods)))
-        previewMenu.addItem(item("Upcoming Meeting", symbol: "calendar", #selector(previewNotchWidgetEvent)))
-        previewRoot.submenu = previewMenu
-        sub.addItem(previewRoot)
-
-        root.submenu = sub
-        return root
     }
     @objc private func stopEverything() { agent.stopEverything() }
     @objc private func restartFromMenu() { restart() }

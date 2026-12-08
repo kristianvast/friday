@@ -30,10 +30,19 @@ private struct AddonRow: View {
 }
 
 struct StorePage: View {
+    @ObservedObject var model: DashboardModel
     @ObservedObject private var plugins = Plugins.shared
     @State private var confirming: Plugins.Listing?
 
     var body: some View {
+        if let item = plugins.installed.first(where: { $0.listing.id == model.extensionPanel }), plugins.settings[item.listing.id]?.isEmpty == false {
+            ExtensionPanel(item: item) { model.extensionPanel = nil }
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         DashboardScroll {
             DashboardSection("Built in") {
                 ForEach(Array(Addon.allCases.enumerated()), id: \.element) { idx, addon in
@@ -172,7 +181,16 @@ struct StorePage: View {
                         .lineLimit(2)
                 }
                 Spacer()
-                Toggle("", isOn: Binding(get: { item.enabled }, set: { plugins.setEnabled(item.listing.id, $0) }))
+                if plugins.settings[item.listing.id]?.isEmpty == false {
+                    Button {
+                        model.extensionPanel = item.listing.id
+                    } label: {
+                        Image(systemName: "gearshape").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(item.listing.name) settings")
+                }
+                Toggle("", isOn: Binding(get: { item.enabled }, set: { enabled in Task { await plugins.setEnabled(item.listing.id, enabled) } }))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -183,18 +201,6 @@ struct StorePage: View {
                 }
                 .buttonStyle(.plain)
                 .help("Remove \(item.listing.name)")
-            }
-            if item.listing.id == "friday-keys" && item.enabled && problem == nil {
-                KeysInstalledControls()
-            }
-            if item.listing.id == "pokey" && item.enabled && problem == nil {
-                PokeyInstalledControls()
-            }
-            if item.listing.id == "clip-ring" && item.enabled && problem == nil {
-                ClipRingInstalledControls()
-            }
-            if item.listing.id == "notch" && item.enabled && problem == nil {
-                NotchWidgetInstalledControls()
             }
         }
         .padding(.vertical, 1)
