@@ -8,6 +8,13 @@ extension AXUIElement {
         return value as? T
     }
 
+    var parent: AXUIElement? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(self, kAXParentAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
     var secure: Bool {
         [kAXSubroleAttribute, kAXRoleAttribute].contains { read($0, as: String.self)?.contains("Secure") == true }
     }

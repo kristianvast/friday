@@ -109,9 +109,9 @@ struct AppearancePage: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Eyes beside text fields")
+                        Text("Eyes beside chat fields")
                             .font(.body)
-                        Text("Friday watches from the left of the field you type in and reacts to typing, editing and talking.")
+                        Text("Friday watches from the left of chat and email inputs and reacts to typing, editing and talking.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
