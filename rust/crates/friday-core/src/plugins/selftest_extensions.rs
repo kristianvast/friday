@@ -95,6 +95,9 @@ async fn extension_call_selftest(home: &FridayHome, settings: &Settings, args: &
                 .await
                 .is_some_and(|v| v.get("error").is_some()),
             "local-models" => manager.problems().is_empty(),
+            "pokey" => call_blocking(Arc::clone(&manager), "pokey_status", json!({}))
+                .await
+                .is_some_and(|v| v.get("ok") == Some(&json!(true))),
             _ => false,
         };
         let _uninstalled = manager.uninstall(id);

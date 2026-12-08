@@ -26,6 +26,7 @@ pub(super) const ALL_EXTENSION_IDS: &[&str] = &[
     "cloud-handoff",
     "friday-agents",
     "local-models",
+    "pokey",
     "text-friday",
 ];
 
