@@ -99,7 +99,7 @@ fn install_linux_tarball(
             .map_err(|err| PluginError::ArchiveInvalid(err.to_string()))?;
 
     let expected_exe = if listing.id == "friday-agents" {
-        "friday-agents-chat"
+        "friday-chat"
     } else {
         listing.id.as_str()
     };
@@ -109,7 +109,49 @@ fn install_linux_tarball(
         )));
     }
     write_version_file(&unpacked_root, &listing.version)?;
-    atomic_swap_directory(&unpacked_root, &dest)
+    atomic_swap_directory(&unpacked_root, &dest)?;
+    install_linux_desktop_entry(listing, &dest, expected_exe, roots);
+    Ok(())
+}
+
+fn install_linux_desktop_entry(
+    listing: &Listing,
+    dest: &Path,
+    expected_exe: &str,
+    roots: &AppInstallRoots,
+) {
+    let Some(home) = roots.home_dir.as_ref() else {
+        return;
+    };
+    let apps_dir = home.join(".local/share/applications");
+    if fs::create_dir_all(&apps_dir).is_err() {
+        return;
+    }
+    let exe = dest.join(expected_exe);
+    let desktop_name = format!("{expected_exe}.desktop");
+    let source = dest.join(&desktop_name);
+    let body = if let Ok(raw) = fs::read_to_string(&source) {
+        raw.replace(
+            &format!("Exec={expected_exe}"),
+            &format!("Exec=\"{}\"", exe.display()),
+        )
+    } else {
+        format!(
+            "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\" %u\nTerminal=false\nCategories=Development;\nStartupWMClass=com.t3tools.T3Code\n",
+            listing.name,
+            exe.display()
+        )
+    };
+    let _write = fs::write(apps_dir.join(desktop_name), body);
+    #[cfg(unix)]
+    {
+        let bin_dir = home.join(".local/bin");
+        if fs::create_dir_all(&bin_dir).is_ok() {
+            let link = bin_dir.join(expected_exe);
+            let _rm = fs::remove_file(&link);
+            let _ln = std::os::unix::fs::symlink(&exe, &link);
+        }
+    }
 }
 
 async fn install_windows_setup(

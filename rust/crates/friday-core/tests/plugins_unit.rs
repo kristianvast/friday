@@ -103,7 +103,7 @@ fn index_parses_mac_format_and_per_system_downloads() -> TestResult {
 #[test]
 fn app_listing_resolves_plugin_downloads_per_platform() -> TestResult {
     let mut listing = sample_listing("friday-agents", vec!["friday_agents_tasks"]);
-    listing.app = Some("Friday Agents Chat.app".to_owned());
+    listing.app = Some("Friday Chat.app".to_owned());
     listing.plugin = Some("https://example.invalid/fa-mac.dylib".to_owned());
     listing.plugin_sha256 = Some("1".repeat(64));
     assert_eq!(

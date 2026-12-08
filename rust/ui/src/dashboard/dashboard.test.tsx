@@ -82,14 +82,14 @@ describe("DashboardApp off-screen rendering", () => {
 describe("Extensions store action resolution", () => {
   const agentsListing: PluginListing = {
     id: "friday-agents",
-    name: "Friday Agents",
+    name: "Friday Chat",
     author: "Friday",
     summary: "Coding agents desktop app",
     version: "1.2.0",
     url: "https://example.com/agents.zip",
     sha256: "a".repeat(64),
     tools: ["friday_agents_open"],
-    app: "Friday Agents Chat.app",
+    app: "Friday Chat.app",
     plugin: "https://example.com/plugin.dylib",
   };
 
@@ -106,7 +106,7 @@ describe("Extensions store action resolution", () => {
     tick: true,
   };
 
-  test("shows Install, Update, and Open for Friday Agents Chat app listing", () => {
+  test("shows Install, Update, and Open for Friday Chat app listing", () => {
     expect(resolveStoreAction(agentsListing, [], {})).toEqual({
       label: "Install",
       disabled: false,

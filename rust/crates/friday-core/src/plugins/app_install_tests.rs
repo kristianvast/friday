@@ -93,7 +93,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 fn sample_listing(downloads: BTreeMap<String, PlatformDownload>) -> Listing {
     Listing {
         id: "friday-agents".to_owned(),
-        name: "Friday Agents".to_owned(),
+        name: "Friday Chat".to_owned(),
         author: "Kristian Vastveit".to_owned(),
         summary: "Coding agents".to_owned(),
         version: "0.1.16".to_owned(),
@@ -103,7 +103,7 @@ fn sample_listing(downloads: BTreeMap<String, PlatformDownload>) -> Listing {
         instructions: None,
         tick: None,
         source: Some("https://github.com/kristianvast/friday-chat".to_owned()),
-        app: Some("Friday Agents Chat.app".to_owned()),
+        app: Some("Friday Chat.app".to_owned()),
         uses: None,
         plugin: None,
         plugin_sha256: None,
@@ -129,17 +129,15 @@ async fn linux_app_tarball_verifies_ed25519_and_installs_atomically() -> TestRes
     let release_key = ReleasePublicKey::from_bytes(pub_bytes);
 
     let tarball = make_tarball_bytes(
-        "friday-agents-chat-0.1.16-linux-x86_64",
-        "friday-agents-chat",
+        "friday-chat-0.1.16-linux-x86_64",
+        "friday-chat",
         b"#!/bin/sh\necho ok\n",
     );
     let sig = pair.sign(&tarball);
-    let artifact_path = dir
-        .path()
-        .join("friday-agents-chat-0.1.16-linux-x86_64.tar.gz");
+    let artifact_path = dir.path().join("friday-chat-0.1.16-linux-x86_64.tar.gz");
     let sig_path = dir
         .path()
-        .join("friday-agents-chat-0.1.16-linux-x86_64.tar.gz.sig");
+        .join("friday-chat-0.1.16-linux-x86_64.tar.gz.sig");
     fs::write(&artifact_path, &tarball)?;
     fs::write(&sig_path, sig.as_ref())?;
 
@@ -182,8 +180,13 @@ async fn linux_app_tarball_verifies_ed25519_and_installs_atomically() -> TestRes
         installed_app_version_with(&listing, TargetPlatform::LinuxX86_64, &roots),
         Some("0.1.16".to_owned())
     );
-    let installed_exe = fake_user_home.join(".local/lib/friday-agents/friday-agents-chat");
+    let installed_exe = fake_user_home.join(".local/lib/friday-agents/friday-chat");
     assert!(installed_exe.is_file());
+    assert!(
+        fake_user_home
+            .join(".local/share/applications/friday-chat.desktop")
+            .is_file()
+    );
 
     fs::write(&sig_path, [0_u8; 64])?;
     let err = manager.install(&listing).await;
@@ -199,7 +202,7 @@ async fn windows_app_setup_refuses_untrusted_authenticode_signature() -> TestRes
     let settings = Arc::new(Settings::load(&home, BTreeMap::new())?);
 
     let payload = b"MZfake-setup-exe";
-    let setup_path = dir.path().join("Friday-Agents-Chat-0.1.16-x64.exe");
+    let setup_path = dir.path().join("Friday-Chat-0.1.16-x64.exe");
     fs::write(&setup_path, payload)?;
     let setup_url = url::Url::from_file_path(&setup_path)
         .map_err(|()| "file url")?

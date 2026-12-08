@@ -59,7 +59,7 @@ pub fn installed_app_executable(
         TargetPlatform::LinuxX86_64 | TargetPlatform::LinuxArm64 => {
             let dir = app_install_dir(listing, target, roots)?;
             let names: &[&str] = if listing.id == "friday-agents" {
-                &["friday-agents-chat", "friday-chat"]
+                &["friday-chat", "friday-agents-chat"]
             } else {
                 &[listing.id.as_str()]
             };
@@ -68,7 +68,7 @@ pub fn installed_app_executable(
         TargetPlatform::WindowsX86_64 | TargetPlatform::WindowsArm64 => {
             let local = roots.local_app_data.as_ref()?;
             let folders: Vec<String> = if listing.id == "friday-agents" {
-                vec!["Friday Agents Chat".to_owned(), "Friday Chat".to_owned()]
+                vec!["Friday Chat".to_owned(), "Friday Agents Chat".to_owned()]
             } else {
                 vec![windows_app_folder(listing)]
             };
@@ -149,7 +149,7 @@ pub fn open_installed_app(listing: &Listing) -> Result<(), PluginError> {
 
 fn windows_app_folder(listing: &Listing) -> String {
     if listing.id == "friday-agents" {
-        return "Friday Agents Chat".to_owned();
+        return "Friday Chat".to_owned();
     }
     listing.app.as_deref().map_or_else(
         || listing.name.clone(),

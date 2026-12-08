@@ -187,7 +187,7 @@ fn installed_candidates() -> Vec<AgentsLocation> {
     }
     #[cfg(target_os = "windows")]
     {
-        for name in ["Friday Agents Chat", "Friday Chat"] {
+        for name in ["Friday Chat", "Friday Agents Chat"] {
             let mut roots = Vec::new();
             if let Some(local) = std::env::var_os("LOCALAPPDATA") {
                 roots.push(PathBuf::from(local).join("Programs").join(name));
@@ -212,8 +212,8 @@ fn installed_candidates() -> Vec<AgentsLocation> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         for (opt_name, exe) in [
-            ("Friday Agents Chat", "friday-agents-chat"),
             ("Friday Chat", "friday-chat"),
+            ("Friday Agents Chat", "friday-agents-chat"),
         ] {
             let mut roots = Vec::new();
             if let Some(home) = dirs::home_dir() {

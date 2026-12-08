@@ -135,7 +135,7 @@ async fn verify_agents_launch_and_handoff(
     let omo_before = FridayAgents::omo_installed();
     println!("agents-app-install: omo_installed_before={omo_before}");
     if !desk.ready().await {
-        println!("agents-app-install: FAIL Friday Agents Chat did not become ready");
+        println!("agents-app-install: FAIL Friday Chat did not become ready");
         return false;
     }
     let agents = desk.agents().await;

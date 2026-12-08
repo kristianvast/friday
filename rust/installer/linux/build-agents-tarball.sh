@@ -53,7 +53,7 @@ main() {
 
     [ -n "$src_dir" ] && [ -n "$version" ] && [ -n "$out_dir" ] && [ -n "$key_file" ] || usage
     [ -d "$src_dir" ] || { printf 'error: unpacked directory not found: %s\n' "$src_dir" >&2; exit 1; }
-    [ -x "$src_dir/friday-agents-chat" ] || { printf 'error: executable missing: %s/friday-agents-chat\n' "$src_dir" >&2; exit 1; }
+    [ -x "$src_dir/friday-chat" ] || { printf 'error: executable missing: %s/friday-chat\n' "$src_dir" >&2; exit 1; }
     [ -r "$key_file" ] || { printf 'error: signing key not readable: %s\n' "$key_file" >&2; exit 1; }
 
     openssl_bin=""
@@ -72,10 +72,22 @@ main() {
     stage=$(mktemp -d)
     trap 'rm -rf -- "$stage"' EXIT INT TERM
 
-    stem="friday-agents-chat-${version}-linux-${arch}"
+    stem="friday-chat-${version}-linux-${arch}"
     root="$stage/$stem"
     cp -a "$src_dir" "$root"
     printf '%s\n' "$version" > "$root/VERSION"
+    cat <<'EOF' > "$root/friday-chat.desktop"
+[Desktop Entry]
+Type=Application
+Name=Friday Chat
+Comment=Friday coding agent desktop app
+Exec=friday-chat %u
+MimeType=x-scheme-handler/t3code;
+Terminal=false
+Categories=Development;
+StartupWMClass=com.t3tools.T3Code
+EOF
+    chmod 0644 "$root/friday-chat.desktop"
 
     tarball="$out_dir/${stem}.tar.gz"
     COPYFILE_DISABLE=1 tar -C "$stage" -czf "$tarball" "$stem"
