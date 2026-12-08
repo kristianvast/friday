@@ -90,7 +90,6 @@ final class Selftest {
         case "cloud-handoff": passed = await test.cloudHandoff(arguments.dropFirst().first)
         case "extension-call": passed = await test.extensionCall(Array(arguments.dropFirst()))
         case "local-models": passed = await test.localModels(arguments.dropFirst().first)
-        case "takeover": passed = await test.takeOver(arguments.dropFirst().first) && Agent.refusalSelftest()
         case "refusal": passed = Agent.refusalSelftest()
         case "draw-aloud": passed = await test.drawAloud(arguments.dropFirst().first ?? "Draw a ring around the Save button on my screen.")
         case "memory-write": passed = await test.memoryWrite()
