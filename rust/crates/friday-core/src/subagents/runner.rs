@@ -12,8 +12,8 @@ use crate::settings::Settings;
 
 use super::desk::{DEFAULT_CHECK_INTERVAL, DEFAULT_DONE_DELAY, FridayAgents};
 use super::types::{
-    ConsentPrompter, HeadObserver, HeadSnapshot, Job, PluginTurnRunner, RunningAgentJob, Stage,
-    SubagentSummarizer,
+    ConsentPrompter, HeadObserver, HeadSnapshot, Job, PluginTurnRunner, RunningAgentJob,
+    ScreenshotCapturer, Stage, SubagentSummarizer,
 };
 
 #[derive(Debug)]
@@ -31,6 +31,7 @@ pub(super) struct InnerState {
     pub(super) consent: Option<Arc<dyn ConsentPrompter>>,
     pub(super) turn_runner: Option<Arc<dyn PluginTurnRunner>>,
     pub(super) observer: Option<Arc<dyn HeadObserver>>,
+    pub(super) screenshot: Option<Arc<dyn ScreenshotCapturer>>,
     pub(super) projects_root: PathBuf,
     pub(super) check_interval: Duration,
     pub(super) done_delay: Duration,
@@ -69,6 +70,7 @@ impl Subagents {
                 consent: None,
                 turn_runner: None,
                 observer: None,
+                screenshot: None,
                 projects_root,
                 check_interval: DEFAULT_CHECK_INTERVAL,
                 done_delay: DEFAULT_DONE_DELAY,
@@ -94,6 +96,10 @@ impl Subagents {
 
     pub fn set_observer(&self, observer: Option<Arc<dyn HeadObserver>>) {
         self.lock().observer = observer;
+    }
+
+    pub fn set_screenshot(&self, screenshot: Option<Arc<dyn ScreenshotCapturer>>) {
+        self.lock().screenshot = screenshot;
     }
 
     pub fn set_projects_root(&self, root: PathBuf) {

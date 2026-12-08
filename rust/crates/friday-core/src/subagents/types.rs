@@ -8,8 +8,8 @@ use crate::agent_bridge::format::parse_questions;
 use crate::agent_bridge::types::{IslandPromptItem, PromptAnswer, PromptOption, PromptQuestion};
 
 pub use super::ports::{
-    CommandRunner, ConsentPrompter, HeadObserver, PluginTurnRunner, SubagentFuture,
-    SubagentSummarizer,
+    CommandRunner, ConsentPrompter, HeadObserver, PluginTurnRunner, ScreenshotCapturer,
+    SubagentFuture, SubagentSummarizer,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -54,6 +54,23 @@ impl Subagents {
         Ok(folder_str)
     }
 
+    async fn resolve_folder(&self, input: &HandOffInput) -> Result<String, String> {
+        let mut folder = expand_tilde(&input.folder).to_string_lossy().into_owned();
+        let new_project = input.new_project.trim();
+        if !new_project.is_empty() {
+            if input.runner.is_some() {
+                return Err("A new project can only be started in Friday Agents Chat.".to_owned());
+            }
+            folder = self.create_project(new_project).await?;
+        }
+        if folder.is_empty() || !Path::new(&folder).is_dir() {
+            return Err(format!(
+                "No project folder at {folder}. Ask the user which project this is for."
+            ));
+        }
+        Ok(folder)
+    }
+
     pub async fn hand_off(self: &Arc<Self>, input: HandOffInput) -> Value {
         if input.finder_selection {
             return json!({ "error": FINDER_SELECTION_UNAVAILABLE });
@@ -62,7 +79,6 @@ impl Subagents {
         if goal.is_empty() {
             return json!({ "error": "Say what the job is." });
         }
-        let mut folder = expand_tilde(&input.folder).to_string_lossy().into_owned();
         let named = input.agent.trim().to_lowercase();
         let agent = if input.casual || named == "casual" {
             "casual".to_owned()
@@ -71,27 +87,19 @@ impl Subagents {
         } else {
             named
         };
-        let new_project = input.new_project.trim();
-        if !new_project.is_empty() {
-            if input.runner.is_some() {
-                return json!({ "error": "A new project can only be started in Friday Agents Chat." });
-            }
-            match self.create_project(new_project).await {
-                Ok(created) => folder = created,
-                Err(err) => return json!({ "error": err }),
-            }
-        }
-        if folder.is_empty() || !Path::new(&folder).is_dir() {
-            return json!({
-                "error": format!("No project folder at {folder}. Ask the user which project this is for.")
-            });
-        }
+        let folder = match self.resolve_folder(&input).await {
+            Ok(folder) => folder,
+            Err(err) => return json!({ "error": err }),
+        };
         let attached = match normalize_and_validate_paths(&input.paths) {
             Ok(paths) => paths,
             Err(err) => return json!({ "error": err }),
         };
         if input.draft && input.runner.is_none() {
-            return self.open_draft(&goal, &folder, &agent, &attached);
+            let attachments = self
+                .with_optional_screenshot(&new_job_id(), input.screenshot, attached)
+                .await;
+            return self.open_draft(&goal, &folder, &agent, &attachments);
         }
         let has_desk_override = self.lock().desk_override.is_some();
         let desk = self.configured_desk();
@@ -112,12 +120,15 @@ impl Subagents {
         let job = build_job(&goal, &folder, &agent, input.runner.as_deref());
         let job_id = job.id.clone();
         let title = job.title.clone();
+        let all_attached = self
+            .with_optional_screenshot(&job_id, input.screenshot, attached)
+            .await;
         self.lock().jobs.push(job);
         self.save_jobs();
         self.refresh_head(&job_id);
         self.sync_zoo();
 
-        let launch_goal = append_attached_files(&goal, &attached);
+        let launch_goal = append_attached_files(&goal, &all_attached);
         let mut arguments = [
             "start",
             &folder,
@@ -203,7 +214,7 @@ impl Subagents {
     }
 }
 
-fn build_job(goal: &str, folder: &str, agent: &str, runner: Option<&str>) -> Job {
+fn new_job_id() -> String {
     let mut bytes = [0u8; 16];
     if getrandom::fill(&mut bytes).is_err() {
         let now = Subagents::now_epoch_ms().to_le_bytes();
@@ -211,8 +222,12 @@ fn build_job(goal: &str, folder: &str, agent: &str, runner: Option<&str>) -> Job
     }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes).to_string().to_lowercase()
+}
+
+fn build_job(goal: &str, folder: &str, agent: &str, runner: Option<&str>) -> Job {
     Job {
-        id: Uuid::from_bytes(bytes).to_string().to_lowercase(),
+        id: new_job_id(),
         title: title_from_goal(goal),
         agent: if agent.is_empty() {
             runner.unwrap_or("Friday Agents").to_owned()

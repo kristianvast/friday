@@ -202,6 +202,13 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         &home,
         Arc::clone(&settings),
     ));
+    if let Ok(host) = platform::Host::connect() {
+        let screen = Arc::new(friday_core::screen::ScreenService::new(
+            host.screen_arc(),
+            Arc::new(friday_core::screen::LassoState::default()),
+        ));
+        subagents.set_screenshot(Some(screen));
+    }
     let head_mgr = island_head_windows::IslandHeadManager::new(app.handle().clone(), &subagents);
     subagents.start();
     app.manage(head_mgr);

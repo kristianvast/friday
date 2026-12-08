@@ -43,3 +43,17 @@ pub trait HeadObserver: Send + Sync + fmt::Debug {
     fn on_heads_changed(&self, heads: Vec<HeadSnapshot>, running: Vec<RunningAgentJob>);
     fn on_problem(&self, message: &str);
 }
+
+pub trait ScreenshotCapturer: Send + Sync + fmt::Debug {
+    fn capture_jpeg(&self) -> SubagentFuture<'_, Result<Vec<u8>, String>>;
+}
+
+impl ScreenshotCapturer for crate::screen::ScreenService {
+    fn capture_jpeg(&self) -> SubagentFuture<'_, Result<Vec<u8>, String>> {
+        Box::pin(async move {
+            crate::agent::ScreenCapture::capture(self, 1920, 0.8)
+                .await
+                .ok_or_else(|| "screen capture unavailable".to_owned())
+        })
+    }
+}

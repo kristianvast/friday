@@ -1,8 +1,10 @@
 use std::fs;
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
 use crate::connections::rfc3986_encode;
+use crate::log::Log;
 
 use super::desk_locate::{expand_tilde, installed_location};
 use super::runner::Subagents;
@@ -58,6 +60,58 @@ pub fn build_draft_url(goal: &str, folder: &str, agent: &str, attachments: &[Str
 }
 
 impl Subagents {
+    pub(super) async fn stage_screenshot(&self, id: &str) -> Option<String> {
+        let capturer = self.lock().screenshot.clone();
+        let Some(capturer) = capturer else {
+            Log::write("subagents: screenshot for hand-off failed: screen capture unavailable");
+            return None;
+        };
+        let bytes = match capturer.capture_jpeg().await {
+            Ok(bytes) if !bytes.is_empty() => bytes,
+            Ok(_) => {
+                Log::write("subagents: screenshot for hand-off failed: empty capture");
+                return None;
+            }
+            Err(err) => {
+                Log::write(&format!("subagents: screenshot for hand-off failed: {err}"));
+                return None;
+            }
+        };
+        let dir = self
+            .file
+            .parent()
+            .map_or_else(std::env::temp_dir, |p| p.join("handoff-attachments"));
+        if let Err(err) = fs::create_dir_all(&dir) {
+            Log::write(&format!("subagents: screenshot for hand-off failed: {err}"));
+            return None;
+        }
+        let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "png"
+        } else {
+            "jpg"
+        };
+        let path: PathBuf = dir.join(format!("friday-handoff-{id}.{ext}"));
+        if let Err(err) = fs::write(&path, &bytes) {
+            Log::write(&format!("subagents: screenshot for hand-off failed: {err}"));
+            return None;
+        }
+        Some(path.to_string_lossy().into_owned())
+    }
+
+    pub(super) async fn with_optional_screenshot(
+        &self,
+        id: &str,
+        screenshot: bool,
+        attached: Vec<String>,
+    ) -> Vec<String> {
+        let mut all = Vec::with_capacity(attached.len() + usize::from(screenshot));
+        if screenshot && let Some(shot) = self.stage_screenshot(id).await {
+            all.push(shot);
+        }
+        all.extend(attached);
+        all
+    }
+
     pub(super) fn open_draft(
         &self,
         goal: &str,

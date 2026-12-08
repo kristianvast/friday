@@ -26,7 +26,7 @@ pub use runner::Subagents;
 pub use types::{
     AgentTurn, AgentsLocation, CheckProgress, CommandOutput, CommandRunner, ConsentPrompter,
     DropProject, HandOffInput, HeadObserver, HeadSnapshot, Job, LaunchOutcome, PluginTurnRunner,
-    ReplyInput, RunningAgentJob, Stage, SubagentSummarizer,
+    ReplyInput, RunningAgentJob, ScreenshotCapturer, Stage, SubagentFuture, SubagentSummarizer,
 };
 
 use crate::selftest::Registry;
