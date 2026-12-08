@@ -34,14 +34,14 @@ fn voice_and_chat_sets_enforce_live_vs_chat_rules() {
 
     assert!(chat_names.contains(&"type_text"));
     assert!(chat_names.contains(&"press_keys"));
+    assert!(chat_names.contains(&"move_mouse"));
+    assert!(chat_names.contains(&"click"));
+    assert!(chat_names.contains(&"drag"));
+    assert!(chat_names.contains(&"scroll"));
     assert!(chat_names.contains(&"run_shell"));
     assert!(!chat_names.contains(&"friday_agents_tasks"));
     assert!(!chat_names.contains(&"friday_agents_reply"));
     assert!(!chat_names.contains(&"friday_agents_answer"));
-    assert!(!chat_names.contains(&"move_mouse"));
-    assert!(!chat_names.contains(&"click"));
-    assert!(!chat_names.contains(&"drag"));
-    assert!(!chat_names.contains(&"scroll"));
     assert!(!chat_names.contains(&"end_conversation"));
     assert!(!chat_names.contains(&"ignore_audio"));
     assert!(!chat_names.contains(&"ask_question"));
@@ -62,14 +62,14 @@ fn voice_and_chat_sets_enforce_live_vs_chat_rules() {
 
 #[test]
 fn optional_groups_and_narrated_plugins_toggle_cleanly() {
-    let extra = [json!({"name": "computer_use_drive", "description": "drive"})];
+    let extra = [json!({"name": "animations_animate", "description": "animate"})];
     let options = DeclarationOptions {
         platform: Platform::Linux,
         live: true,
         agents_addon: false,
         omo_installed: false,
         extra_tools: &extra,
-        narrated: &["computer_use_drive"],
+        narrated: &["animations_animate"],
     };
     let list = declarations(&options);
     let names = tool_names(&list);
@@ -79,13 +79,13 @@ fn optional_groups_and_narrated_plugins_toggle_cleanly() {
     assert!(!names.contains(&"hand_off_task"));
     assert!(!names.contains(&"list_projects"));
     assert!(!names.contains(&"friday_agents_tasks"));
-    assert!(names.contains(&"computer_use_drive"));
+    assert!(names.contains(&"animations_animate"));
 
-    let drive = list
+    let animate = list
         .iter()
-        .find(|tool| tool.get("name").and_then(Value::as_str) == Some("computer_use_drive"));
+        .find(|tool| tool.get("name").and_then(Value::as_str) == Some("animations_animate"));
     assert_eq!(
-        drive
+        animate
             .and_then(|t| t.get("behavior"))
             .and_then(Value::as_str),
         Some("NON_BLOCKING")

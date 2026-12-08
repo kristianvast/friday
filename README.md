@@ -50,7 +50,7 @@ Double tap the talk key in any text box to open the edit bar. Tap once more with
 Circle anything on your screen and ask (**circle &amp; ask**). Friday draws directly on a click-through overlay over your apps with 2D callouts, arrows, and live 3D shapes while she walks you through it, and saves lessons so you can replay them later.
 
 ### <a id="run"></a>🖱️ Work your apps
-With the **Computer Use** extension, Friday clicks, types, scrolls, and works any app step by step while telling you what she's doing. Move the mouse or press <kbd>Esc</kbd> to take back control.
+Friday opens apps and links, switches tabs, moves the mouse, clicks, drags, scrolls, and types directly on your screen — one step at a time, looking at the screen after each action.
 
 </td>
 </tr>
@@ -96,8 +96,7 @@ Hand off coding and multi-step project work by voice or from the island composer
 <td width="50%" valign="top">
 
 ### 🧩 Extensions
-Native libraries (`.dylib` on Mac, `.dll` on Windows, `.so` on Linux) from [kristianvast/friday-extensions](https://github.com/kristianvast/friday-extensions). The live store index currently publishes signed Mac binaries; the Rust ports of all six core extensions build and pass selftests on Windows and Linux while store binaries are being published:
-- **Computer Use**: full desktop driving (`click`, `type`, `hotkey`, `scroll`, `drag_and_drop`, `zoom`) with spoken narration and <kbd>Esc</kbd> hand-back (on Mac, moving the mouse also pauses her, and text chat shows an interactive consent card first).
+Native libraries (`.dylib` on Mac, `.dll` on Windows, `.so` on Linux) from [kristianvast/friday-extensions](https://github.com/kristianvast/friday-extensions). The live store index currently publishes signed Mac binaries; the Rust ports of the core extensions build and pass selftests on Windows and Linux while store binaries are being published:
 - **Local Models**: fully offline text and vision for **Incognito Mode** (MLX on Apple Silicon Mac; portable `llama-server` GGUF or Ollama in `~/.friday-local` on Windows and Linux, paired with on-device Parakeet STT and Kokoro TTS).
 - **Animations**: local lesson rendering engine.
 
@@ -118,7 +117,7 @@ flowchart LR
         direction TB
         Key["⌨️ right ⌥ / right Ctrl / Hey Friday<br/><sub>on-device wake + dictation</sub>"]
         Agent["🧠 Agent<br/><sub>voice, chat, writer, ink</sub>"]
-        Ext["🧩 Extensions<br/><sub>Computer Use, Local Models, Animations</sub>"]
+        Ext["🧩 Extensions<br/><sub>Local Models, Animations</sub>"]
         Screen["📸 Screen<br/><sub>frames on demand</sub>"]
         Memory[("🗄️ memory/ (Git Markdown)<br/>activity.sqlite")]
         Capture["👁️ Capture + Chronicle<br/><sub>timeline, wiki</sub>"]
@@ -142,7 +141,7 @@ flowchart LR
     Clients <--> MCP
 ```
 
-Screen frames go to the live session only when a conversation opens, when speech resumes after quiet, after a tool changes the screen, and when she asks to look. There is no constant video stream. Voice can run single direct clicks and keystrokes when you ask, while multi-step jobs run through the Computer Use extension.
+Screen frames go to the live session only when a conversation opens, when speech resumes after quiet, after a tool changes the screen, and when she asks to look. There is no constant video stream. Friday runs built-in mouse and keyboard actions directly in both voice and text chat, checking a fresh screenshot after each step.
 
 ---
 
@@ -247,7 +246,7 @@ Friday is split across three public repositories:
 | :-- | :-- | :-- |
 | [github.com/kristianvast/friday](https://github.com/kristianvast/friday) | Mac app (`Sources/`), Windows and Linux Rust app (`rust/`), `FridayChat`, sealed gateway + context service (`server/`), Agent Bridge connectors (`connectors/`), docs, and sites | [AGPL-3.0](LICENSE) + [CLA](CLA.md) |
 | [github.com/kristianvast/friday-chat](https://github.com/kristianvast/friday-chat) | **Friday Chat** (Casual and Complex coding agents) and the **iPhone app** (`apps/mobile`), checked out as `../friday-chat` when bundling | MIT |
-| [github.com/kristianvast/friday-extensions](https://github.com/kristianvast/friday-extensions) | Reviewed extensions index and source (`../friday-extensions`, Swift + Rust): Computer Use, Local Models, Animations, and community extensions | First-party: AGPL-3.0 · Community: MIT |
+| [github.com/kristianvast/friday-extensions](https://github.com/kristianvast/friday-extensions) | Reviewed extensions index and source (`../friday-extensions`, Swift + Rust): Local Models, Animations, and community extensions | First-party: AGPL-3.0 · Community: MIT |
 
 ---
 
@@ -305,7 +304,7 @@ swift test
 FRIDAY_HOME=$(mktemp -d) rust/target/debug/friday --selftest onboarding
 ```
 
-Off-screen checks include `onboarding` · `startup` · `provider` · `skills` · `plugins` · `permissions` · `guide` · `chat` · `local-routing` · `capture` · `files` · `memory` · `reminders` · `sealed` · `agent-bridge` · `subagents` · `dashboard`. Live voice, screen, and extension selftests (`doctor`, `audio`, `live`, `voice`, `wake`, `dictation`, `push-to-talk`, `open-talk`, `talk-over`, `writer`, `lessons`, `lasso`, `memory-dream`, `takeover`, `local-models`) are documented in [`Sources/Friday/AGENTS.md`](Sources/Friday/AGENTS.md) and tracked per OS in [`rust/PARITY.md`](rust/PARITY.md).
+Off-screen checks include `onboarding` · `startup` · `provider` · `skills` · `plugins` · `permissions` · `guide` · `chat` · `local-routing` · `capture` · `files` · `memory` · `reminders` · `sealed` · `agent-bridge` · `subagents` · `dashboard`. Live voice, screen, and extension selftests (`doctor`, `audio`, `live`, `voice`, `wake`, `dictation`, `push-to-talk`, `open-talk`, `talk-over`, `writer`, `lessons`, `lasso`, `memory-dream`, `computer-use-direct`, `local-models`) are documented in [`Sources/Friday/AGENTS.md`](Sources/Friday/AGENTS.md) and tracked per OS in [`rust/PARITY.md`](rust/PARITY.md).
 
 Preview the Mac notch island without starting the agent:
 

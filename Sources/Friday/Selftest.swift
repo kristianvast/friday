@@ -1066,56 +1066,6 @@ final class Selftest {
         return started["status"] as? String == "ok" && job?.stage == .result && job?.threadID == "selftest-session" && returned
     }
 
-    private func takeOver(_ repo: String?) async -> Bool {
-        guard storeListing("computer-use", repo) else { return false }
-        defer { UserDefaults.standard.removeObject(forKey: "pluginIndexURL") }
-        setenv("FRIDAY_PRACTICE_DESK", "1", 1)
-
-        let plugins = Plugins.shared
-        plugins.start(deliver: { _ in })
-        let before = Tools.declarations(live: true).compactMap { $0["name"] as? String }
-        let refused = await Tools.run("computer_use_drive", ["goal": "Selftest: do nothing"])
-        print("not installed: declared \(before.contains("computer_use_drive")), a call answers \(refused["status"] ?? "nothing")")
-        guard !before.contains("computer_use_drive"), refused["status"] as? String == "error" else { return false }
-
-        await plugins.refreshStore()
-        guard let listing = plugins.store.first else { print("takeover: \(plugins.storeProblem ?? "empty store")"); return false }
-        await plugins.install(listing)
-        defer {
-            plugins.uninstall("computer-use")
-            PluginHost.desk = PluginHost.Desk()
-        }
-        let declared = Tools.declarations(live: true).first { $0["name"] as? String == "computer_use_drive" }
-        print("installed: problem \(plugins.problems["computer-use"] ?? "none"), behavior \(declared?["behavior"] ?? "missing"), narrated \(plugins.narrated.sorted())")
-        guard declared?["behavior"] as? String == "NON_BLOCKING", plugins.narrated == ["computer_use_drive"],
-              plugins.instructionBlock().contains("computer_use_drive") else { return false }
-
-        final class Count: @unchecked Sendable { var value = 0 }
-        let practice = PracticeDesk()
-        PluginHost.desk = PluginHost.Desk(capture: { width, _ in practice.capture(maxWidth: width) },
-                                          act: { name, arguments in practice.act(name, arguments) }, settle: {})
-        let began = Date()
-        var spoken: [String] = []
-        let driven = Tools.finished(await plugins.run("computer_use_drive", ["goal": "A window called Practice desk is on the screen. Follow its instruction, one step at a time, until it shows a secret phrase, then press Done. Its buttons move after every step. Put the secret phrase in your summary."]) { spoken.append($0) } ?? [:])
-        let summary = (driven["summary"] as? String) ?? ""
-        print("practice desk: \(practice.passed) of 6 steps, wrong presses \(practice.wrong), \(driven["actions"] ?? 0) actions, \(Int(Date().timeIntervalSince(began))) s")
-        print("summary: \(summary)")
-        print("progress lines: \(spoken)")
-        guard practice.finished, practice.wrong <= 1, summary.uppercased().contains(practice.secret), !spoken.isEmpty else { return false }
-
-        let second = PracticeDesk()
-        let acts = Count()
-        PluginHost.desk.capture = { width, _ in second.capture(maxWidth: width) }
-        PluginHost.desk.act = { name, arguments in
-            acts.value += 1
-            if acts.value == 1 { await plugins.stop("you started talking") }
-            return second.act(name, arguments)
-        }
-        let talked = Tools.finished(await plugins.run("computer_use_drive", ["goal": "Click the Start button, wait two seconds, and repeat that twenty times."]) ?? [:])
-        print("talking: stopped after action \(acts.value): \(talked["message"] ?? "")")
-        return ((talked["message"] as? String) ?? "").contains("you started talking") && acts.value == 1
-    }
-
     private func memoryWrite() async -> Bool {
         guard await connect() else { return false }
         agent.say("Please remember that my favourite code editor is Zed and that I live in Bergen.")

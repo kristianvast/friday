@@ -18,7 +18,6 @@ use super::selftest_ext_harness::{
 };
 use super::selftest_local_models::local_models_selftest;
 use super::selftest_store::{agents_app_install_selftest, plugins_store_selftest};
-use super::selftest_takeover::takeover_selftest;
 use super::services::{DefaultHostServices, HostServices};
 
 pub fn register_selftests(registry: &mut Registry) {
@@ -35,9 +34,6 @@ pub fn register_selftests(registry: &mut Registry) {
     });
     registry.register("extension-call", |ctx| {
         Box::pin(async move { extension_call_selftest(&ctx.home, &ctx.settings, &ctx.args).await })
-    });
-    registry.register("takeover", |ctx| {
-        Box::pin(async move { takeover_selftest(&ctx.home, &ctx.settings, &ctx.args).await })
     });
     registry.register("local-models", |ctx| {
         Box::pin(async move { local_models_selftest(&ctx.home, &ctx.settings, &ctx.args).await })
@@ -76,13 +72,6 @@ async fn extension_call_selftest(home: &FridayHome, settings: &Settings, args: &
             }
         };
         let call_ok = match *id {
-            "computer-use" => call_blocking(
-                Arc::clone(&manager),
-                "computer_use_drive",
-                json!({ "goal": "" }),
-            )
-            .await
-            .is_some_and(|v| v.get("error").is_some()),
             "friday-agents" => {
                 call_blocking(Arc::clone(&manager), "friday_agents_tasks", json!({}))
                     .await

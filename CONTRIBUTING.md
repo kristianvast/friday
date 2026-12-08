@@ -104,7 +104,7 @@ If you work with an AI coding agent (omo, Claude Code, Codex, Cursor, or another
 The steps (details in [`Sources/Friday/AGENTS.md`](Sources/Friday/AGENTS.md#adding-a-tool)):
 
 1. Declare it in `Tools.declarations(live:)` and give it a status label in the switch atop `Tools.swift`.
-2. Handle it in the device switch in `Tools.swift`, or in `Agent.perform` for session-level tools (`end_conversation`, `look_at_screen`, `ignore_audio`). Note that voice never clicks, types, presses keys, or scrolls directly; desktop driving lives in the Computer Use extension (`../friday-extensions`).
+2. Handle it in the device switch in `Tools.swift`, or in `Agent.perform` for session-level tools (`end_conversation`, `look_at_screen`, `ignore_audio`).
 3. If it changes the screen, add it to `Tools.showsScreen` so the live session receives a fresh frame.
 4. To expose it over MCP, add a case in `MCPServer.swift` and its client text in `MCPRegistration.swift`.
 5. Update the matching topic in `Guide.swift`.
@@ -137,7 +137,7 @@ FRIDAY_HOME=$(mktemp -d) FRIDAY_REGISTER_HOME=$(mktemp -d) \
 > - **Always** set `FRIDAY_HOME` to a scratch folder, or the test writes into your real memory.
 > - **Always** set `FRIDAY_REGISTER_HOME` for `mcp` and any real app launch, or Friday rewrites your real Claude Code, Codex and VS Code configs.
 > - Run selftests **one at a time**. Parallel screen captures hang.
-> - Screen, mic, or focus tests (`writer`, `capture-live`, `lessons`, `lasso`, `takeover`) drive real windows or audio for a few seconds. Run only the one matching your change, hands off the keyboard while it runs.
+> - Screen, mic, or focus tests (`writer`, `capture-live`, `lessons`, `lasso`, `computer-use-direct`) drive real windows or audio for a few seconds. Run only the one matching your change, hands off the keyboard while it runs.
 > - Live tests open the microphone and may create memories. Keep them short and clean up.
 
 ### Test hygiene

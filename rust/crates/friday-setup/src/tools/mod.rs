@@ -100,6 +100,7 @@ pub fn declarations(options: &DeclarationOptions<'_>) -> Vec<Value> {
     list.extend(shared(platform));
     list.extend(seeing());
     list.extend(keyboard(platform));
+    list.extend(mouse());
     list.push(guide());
     if options.omo_installed {
         list.push(list_projects());
@@ -124,7 +125,6 @@ pub fn declarations(options: &DeclarationOptions<'_>) -> Vec<Value> {
         return list;
     }
 
-    list.extend(mouse());
     list.extend(live_only());
     list.into_iter()
         .map(|mut tool| {

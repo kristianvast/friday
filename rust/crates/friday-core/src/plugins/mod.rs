@@ -23,8 +23,6 @@ mod selftest_local_models;
 mod selftest_provider;
 mod selftest_refusals;
 mod selftest_store;
-mod selftest_takeover;
-mod selftest_takeover_mocks;
 pub mod services;
 pub mod storage;
 pub mod validate;

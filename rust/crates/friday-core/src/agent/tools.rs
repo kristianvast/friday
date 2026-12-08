@@ -247,9 +247,9 @@ pub fn refusal_selftest() -> bool {
             .into_iter()
             .all(|name| refusal(name, true, &empty).is_none());
     let mut with_plugin = BTreeSet::new();
-    with_plugin.insert("computer_use_drive".to_owned());
-    let plugin_blocked = refusal("computer_use_drive", true, &with_plugin).is_some()
-        && refusal("computer_use_drive", false, &with_plugin).is_none();
+    with_plugin.insert("animations_animate".to_owned());
+    let plugin_blocked = refusal("animations_animate", true, &with_plugin).is_some()
+        && refusal("animations_animate", false, &with_plugin).is_none();
     println!(
         "hands off: tools allowed outside narration {looking}, stray tools blocked while narrating {narrating}, narrated plugin blocked {plugin_blocked}"
     );

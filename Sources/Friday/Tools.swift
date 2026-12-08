@@ -6,10 +6,10 @@ enum Tools {
         if !Addon.agents.added { agentTools = [] }
         else { agentTools = live ? agentSessions : agentSessionsChat }
         let handoff = FridayAgents.omoInstalled ? [listProjects, handOff, listThreads, openThread] + (live ? handoffVoice : []) : []
-        let list = shared + seeing + keyboard + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
+        let list = shared + seeing + keyboard + mouse + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
         guard live else { return list + chatOnly }
         let deferred = Plugins.shared.narrated.union(["draw"])
-        return (list + mouse + liveOnly).map { $0.merging(["behavior": deferred.contains(($0["name"] as? String) ?? "") ? "NON_BLOCKING" : "BLOCKING"]) { $1 } }
+        return (list + liveOnly).map { $0.merging(["behavior": deferred.contains(($0["name"] as? String) ?? "") ? "NON_BLOCKING" : "BLOCKING"]) { $1 } }
     }
 
     static let showsScreen: Set<String> = ["look_at_screen", "show_screen", "calendar_event", "calendar_day", "open_app", "open_url", "switch_tab", "move_mouse", "click", "drag", "scroll", "type_text", "press_keys"]

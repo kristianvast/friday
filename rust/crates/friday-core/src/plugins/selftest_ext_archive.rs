@@ -1,14 +1,5 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use image::codecs::jpeg::JpegEncoder;
-use image::{Rgb, RgbImage};
-
-pub(super) fn synthetic_jpeg() -> Vec<u8> {
-    let img = RgbImage::from_pixel(128, 96, Rgb([28, 128, 112]));
-    let mut out = Vec::new();
-    let _encoded = JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img);
-    out
-}
 
 pub(super) fn make_b_txt_tar_gz() -> String {
     let payload = b"from-selftest";

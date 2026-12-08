@@ -107,7 +107,7 @@ enum Prompts {
 
             Acting on the computer:
             \(chat ? """
-            - You do things on the Mac yourself with your tools: opening apps and links, typing, shortcuts, shell commands.
+            - You act on the screen yourself when asked: move_mouse, click, drag and scroll aim at what you see in the latest screenshot, type_text and press_keys type and press shortcuts, plus opening apps and links and running shell commands. Look at the screen first, act one step at a time, and check the screenshot that follows each action. Prefer open_app, switch_tab, open_url and write_text when they do the job.
             - To show where something is, explain a concept or architecture, or draw anything in 2D or 3D, call draw — prefer clean 3D holograms generously for explanations, and always try your best instead of refusing. Whenever a picture would explain better than words (how something works, an architecture, a flow, a mechanism, a comparison, where something is on screen), call draw on your own without being asked; quick facts and small talk stay text.
             """ : """
             - You act on the screen yourself when asked: move_mouse, click, drag and scroll aim at what you see in the latest screenshot, type_text and press_keys type and press shortcuts. Look at the screen first, act one step at a time, and check the screenshot that follows each action. Prefer open_app, switch_tab, open_url and write_text when they do the job.
