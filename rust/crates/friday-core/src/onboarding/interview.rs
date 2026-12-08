@@ -1,5 +1,5 @@
-use super::state::{OnboardingState, default_starter_agents};
-use super::types::{InterviewLine, OnboardingStage, StarterAgent, TutorialStep};
+use super::state::OnboardingState;
+use super::types::{InterviewLine, OnboardingStage, TutorialStep};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterviewPair {
@@ -90,7 +90,6 @@ impl OnboardingState {
         self.interview_done = true;
         self.completed_tutorial_steps
             .insert(TutorialStep::FridayInterview);
-        self.build_starter_cast_from_interview();
         self.take_unsaved_interview_pairs()
     }
 
@@ -113,65 +112,6 @@ impl OnboardingState {
         }
         self.mark_interview_saved();
         Some(pairs)
-    }
-
-    pub fn build_starter_cast_from_interview(&mut self) {
-        let joined = self
-            .interview_transcript
-            .iter()
-            .filter(|l| !l.from_friday)
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_ascii_lowercase();
-        let mut agents = default_starter_agents();
-        let is_dev = joined.contains("code")
-            || joined.contains("app")
-            || joined.contains("dev")
-            || joined.contains("swift")
-            || joined.contains("rust");
-        if is_dev {
-            agents.push(StarterAgent {
-                id: "dev-copilot".to_owned(),
-                name: "Patch".to_owned(),
-                role: "Code & PR helper".to_owned(),
-                one_liner: "Reviews diffs, tracks issues, and keeps your local builds moving."
-                    .to_owned(),
-                greeting: "Hey! I'm Patch. Point me at a repo or bug and I'll dig in.".to_owned(),
-                suggested_ask: "Review my latest branch changes and spot edge cases".to_owned(),
-                accent_hex: "#10b981".to_owned(),
-                is_personalized: true,
-                character_index: 2,
-            });
-        } else {
-            agents.push(StarterAgent {
-                id: "daily-brief".to_owned(),
-                name: "Sunny".to_owned(),
-                role: "Daily organizer".to_owned(),
-                one_liner: "Turns messy notes, emails, and ideas into a clean plan every morning."
-                    .to_owned(),
-                greeting: "Hey! I'm Sunny. Tell me what's on your plate and I'll line it up."
-                    .to_owned(),
-                suggested_ask: "Draft my morning priorities and clear my inbox noise".to_owned(),
-                accent_hex: "#10b981".to_owned(),
-                is_personalized: true,
-                character_index: 2,
-            });
-        }
-        agents.push(StarterAgent {
-            id: "study-coach".to_owned(),
-            name: "Spark".to_owned(),
-            role: "Visual tutor".to_owned(),
-            one_liner:
-                "Draws diagrams and step-by-step walkthroughs right over whatever you're learning."
-                    .to_owned(),
-            greeting: "Hey! I'm Spark. Ask me how anything on your screen works.".to_owned(),
-            suggested_ask: "Walk me through the app I have open right now".to_owned(),
-            accent_hex: "#f59e0b".to_owned(),
-            is_personalized: true,
-            character_index: 3,
-        });
-        self.starter_agents = agents;
     }
 }
 

@@ -69,7 +69,6 @@ public final class FridayOnboardingState: ObservableObject {
     @Published public var interviewDone = false
     private var interviewSaved = false
     private var liveInterviewLines: [Bool: UUID] = [:]
-    @Published public var starterAgents: [FridayStarterAgent] = FridayOnboardingCatalog.defaultStarterAgents
 
     @Published public var emailDraftText = ""
 
@@ -78,8 +77,6 @@ public final class FridayOnboardingState: ObservableObject {
     public static let editTextSample = "hey can u send me the goat pics"
 
     @Published public var finaleDrawingShown = false
-    @Published public var homeTourActive = false
-    @Published public var homeTourBeatIndex = 0
 
     @Published public var cleanCaptureMode = false
     @Published public var showStepJumper = true
@@ -139,7 +136,6 @@ public final class FridayOnboardingState: ObservableObject {
     public func jump(to step: FridayJumpStep) {
         showSkipWinBack = false
         showPermissionGuide = false
-        homeTourActive = false
         outOfTurnNotice = nil
         switch step {
         case .whatIsFriday: stage = .preSignIn(.whatIsFriday)
@@ -443,7 +439,6 @@ public final class FridayOnboardingState: ObservableObject {
         guard !interviewDone, interviewTranscript.contains(where: { !$0.fromFriday }) else { return }
         interviewDone = true
         completedTutorialSteps.insert(.fridayInterview)
-        buildStarterCastFromInterview()
         notifyInterviewSavedIfNeeded()
         onPlaySound?("tada-1.wav")
     }
@@ -454,48 +449,6 @@ public final class FridayOnboardingState: ObservableObject {
         onStopLiveVoice?()
         completedTutorialSteps.insert(.fridayInterview)
         enterTutorial(.drawDemo)
-    }
-
-    public func buildStarterCastFromInterview() {
-        let joined = interviewTranscript.filter { !$0.fromFriday }.map(\.text).joined(separator: " ").lowercased()
-        var custom: [FridayStarterAgent] = []
-        if joined.contains("code") || joined.contains("app") || joined.contains("dev") || joined.contains("swift") {
-            custom.append(FridayStarterAgent(
-                id: "dev-copilot",
-                name: "Patch",
-                role: "Code & PR helper",
-                oneLiner: "Reviews diffs, tracks issues, and keeps your local builds moving.",
-                greeting: "Hey! I'm Patch. Point me at a repo or bug and I'll dig in.",
-                suggestedAsk: "Review my latest branch changes and spot edge cases",
-                accent: Color(red: 0.063, green: 0.725, blue: 0.506),
-                isPersonalized: true,
-                characterIndex: 2
-            ))
-        } else {
-            custom.append(FridayStarterAgent(
-                id: "daily-brief",
-                name: "Sunny",
-                role: "Daily organizer",
-                oneLiner: "Turns messy notes, emails, and ideas into a clean plan every morning.",
-                greeting: "Hey! I'm Sunny. Tell me what's on your plate and I'll line it up.",
-                suggestedAsk: "Draft my morning priorities and clear my inbox noise",
-                accent: Color(red: 0.063, green: 0.725, blue: 0.506),
-                isPersonalized: true,
-                characterIndex: 2
-            ))
-        }
-        custom.append(FridayStarterAgent(
-            id: "study-coach",
-            name: "Spark",
-            role: "Visual tutor",
-            oneLiner: "Draws diagrams and step-by-step walkthroughs right over whatever you're learning.",
-            greeting: "Hey! I'm Spark. Ask me how anything on your screen works.",
-            suggestedAsk: "Walk me through the app I have open right now",
-            accent: Color(red: 0.961, green: 0.620, blue: 0.043),
-            isPersonalized: true,
-            characterIndex: 3
-        ))
-        starterAgents = FridayOnboardingCatalog.defaultStarterAgents + custom
     }
 
     public func triggerTextModeDoubleTap() {
@@ -534,8 +487,6 @@ public final class FridayOnboardingState: ObservableObject {
         dictationText = ""
         editText = Self.editTextSample
         finaleDrawingShown = false
-        homeTourActive = false
-        homeTourBeatIndex = 0
         onToggleTourMusic?(false)
     }
 
@@ -585,9 +536,7 @@ public final class FridayOnboardingState: ObservableObject {
         state.submitInterviewAnswer("Xcode, Terminal, and Chrome")
         state.submitInterviewAnswer("Reviewing PRs automatically")
         state.finishInterview()
-        guard state.interviewDone, state.starterAgents.count == 4,
-              state.starterAgents.contains(where: { $0.name == "Research Buddy" }),
-              state.starterAgents.contains(where: { $0.name == "Shippy" }) else { return false }
+        guard state.interviewDone, state.completedTutorialSteps.contains(.fridayInterview) else { return false }
 
         state.jump(to: .subagents)
         var installStarts = 0

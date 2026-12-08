@@ -284,18 +284,6 @@ public struct FridayHermesSkill: Identifiable, Equatable, Sendable {
     public let preselected: Bool
 }
 
-public struct FridayStarterAgent: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let name: String
-    public let role: String
-    public let oneLiner: String
-    public let greeting: String
-    public let suggestedAsk: String
-    public let accent: Color
-    public let isPersonalized: Bool
-    public let characterIndex: Int
-}
-
 public struct FridayInterviewLine: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let fromFriday: Bool
@@ -368,31 +356,6 @@ public enum FridayOnboardingCatalog {
         FridayHermesSkill(id: "spotify", displayName: "Spotify", subtitle: "Play, search, queue, and playlists", category: "Media", assetName: "spotify-logo", fallbackSymbol: "music.note.list", preselected: true),
         FridayHermesSkill(id: "youtube-content", displayName: "YouTube", subtitle: "Transcripts to summaries and blogs", category: "Media", assetName: "youtube-logo", fallbackSymbol: "play.tv.fill", preselected: false),
         FridayHermesSkill(id: "polymarket", displayName: "Polymarket", subtitle: "Markets, prices, and orderbooks", category: "Media", assetName: "polymarket-logo", fallbackSymbol: "chart.line.uptrend.xyaxis", preselected: false),
-    ]
-
-    public static let defaultStarterAgents: [FridayStarterAgent] = [
-        FridayStarterAgent(
-            id: "research-buddy",
-            name: "Research Buddy",
-            role: "Researcher",
-            oneLiner: "Digs into companies, markets, and competitors and hands you a tidy report.",
-            greeting: "Hey! I'm Research Buddy. Point me at a company, a market, or a competitor and I'll come back with a tidy report.",
-            suggestedAsk: "Research my top three competitors and what they charge",
-            accent: Color(red: 0.145, green: 0.388, blue: 0.922),
-            isPersonalized: false,
-            characterIndex: 0
-        ),
-        FridayStarterAgent(
-            id: "shippy",
-            name: "Shippy",
-            role: "Web builder",
-            oneLiner: "Builds and ships websites and small web projects right on your Mac.",
-            greeting: "Hey! I'm Shippy. Tell me what you want on the web and I'll build it and ship it, right here on your Mac.",
-            suggestedAsk: "Build me a simple landing page for my idea",
-            accent: Color(red: 0.937, green: 0.267, blue: 0.267),
-            isPersonalized: false,
-            characterIndex: 1
-        ),
     ]
 
     public static let skipPills: [String] = [

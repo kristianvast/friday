@@ -83,10 +83,6 @@ pub(crate) enum OnboardingAction {
         typed: Option<String>,
     },
     CompleteFinale,
-    SetHomeTour {
-        active: bool,
-        beat_index: usize,
-    },
     DismissOutOfTurn,
     Close,
 }

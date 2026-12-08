@@ -152,12 +152,7 @@ fn dispatch_action(
         A::AwaitVoiceHello { typed } => apply_voice_hello(state, typed),
         A::CompleteFinale => {
             state.finale_drawing_shown = true;
-            state.home_tour_active = true;
             state.completed_tutorial_steps.insert(TutorialStep::Finale);
-        }
-        A::SetHomeTour { active, beat_index } => {
-            state.home_tour_active = active;
-            state.home_tour_beat_index = beat_index;
         }
         A::DismissOutOfTurn => state.out_of_turn_notice = None,
         A::Close => effects.close = true,

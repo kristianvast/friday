@@ -164,12 +164,9 @@ fn tutorial_and_matrix_selftest(state: &mut OnboardingState) -> bool {
     }
     let _pairs = state.finish_interview();
     if !state.interview_done
-        || state.starter_agents.len() != 4
         || !state
-            .starter_agents
-            .iter()
-            .any(|a| a.name == "Research Buddy")
-        || !state.starter_agents.iter().any(|a| a.name == "Shippy")
+            .completed_tutorial_steps
+            .contains(&TutorialStep::FridayInterview)
     {
         return false;
     }

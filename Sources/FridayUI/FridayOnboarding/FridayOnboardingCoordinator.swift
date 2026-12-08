@@ -344,18 +344,8 @@ public struct FridayOnboardingRootView: View {
                     FridaySkipWinBackView(state: state)
                         .transition(.scale(scale: 0.94).combined(with: .opacity))
                 }
-                if state.homeTourActive {
-                    VStack {
-                        FridayHomeTourNotchView(state: state)
-                            .padding(.top, 8)
-                        Spacer()
-                    }
-                    .background(Color.black.opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)))
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
             }
             .animation(.spring(duration: 0.28, bounce: 0.14), value: state.showSkipWinBack)
-            .animation(.spring(duration: 0.32, bounce: 0.12), value: state.homeTourActive)
 
             if state.showStepJumper && !state.cleanCaptureMode {
                 stepJumperBar

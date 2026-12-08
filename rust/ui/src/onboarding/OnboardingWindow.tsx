@@ -9,7 +9,7 @@ import {
   waitForOnboardingPainted,
 } from "./bridge";
 import { createDefaultOnboardingState } from "./catalog";
-import { CompletedView, HomeTourNotchView } from "./CompletedAndHomeTour";
+import { CompletedView } from "./CompletedView";
 import { SkipWinBack, StepJumperBar } from "./OnboardingChrome";
 import { NotchPermissionsView, TourInviteView } from "./PermissionsAndInvite";
 import { PreSignInIntroView } from "./PreSignInIntroView";
@@ -154,12 +154,6 @@ export function OnboardingWindow() {
         {state.showSkipWinBack && !isTutorial ? (
           <div className="onb-overlay-scrim">
             <SkipWinBack state={state} onAction={handleAction} />
-          </div>
-        ) : null}
-
-        {state.homeTourActive ? (
-          <div className="onb-overlay-scrim">
-            <HomeTourNotchView state={state} onAction={handleAction} />
           </div>
         ) : null}
       </div>

@@ -42,7 +42,6 @@
 .onb-panel-invite { width: 420px; }
 .onb-panel-tour { width: 500px; height: 510px; }
 .onb-panel-done { width: 460px; }
-.onb-panel-hometour { width: 520px; }
 
 .onb-panel.is-shaking { animation: onb-shake 0.32s ease-in-out; }
 @keyframes onb-shake {

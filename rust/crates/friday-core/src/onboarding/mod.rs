@@ -25,7 +25,7 @@ pub use jump::JumpStep;
 pub use state::{OnboardingState, PreSignInAdvance, flight_frame};
 pub use types::{
     FlightRect, InterviewLine, ModelPath, NotchCardPhase, OnboardingStage, PermissionStepKind,
-    PreSignInStep, StarterAgent, TutorialStep,
+    PreSignInStep, TutorialStep,
 };
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]

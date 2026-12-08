@@ -90,18 +90,6 @@ export const JUMP_STEPS = [
 
 export type JumpStep = (typeof JUMP_STEPS)[number];
 
-export interface StarterAgent {
-  readonly id: string;
-  readonly name: string;
-  readonly role: string;
-  readonly oneLiner: string;
-  readonly greeting: string;
-  readonly suggestedAsk: string;
-  readonly accentHex: string;
-  readonly isPersonalized: boolean;
-  readonly characterIndex: number;
-}
-
 export interface InterviewLine {
   readonly id: string;
   readonly fromFriday: boolean;
@@ -154,13 +142,10 @@ export interface OnboardingState {
   readonly interviewTranscript: readonly InterviewLine[];
   readonly interviewUseTyping: boolean;
   readonly interviewDone: boolean;
-  readonly starterAgents: readonly StarterAgent[];
   readonly emailDraftText: string;
   readonly dictationText: string;
   readonly editText: string;
   readonly finaleDrawingShown: boolean;
-  readonly homeTourActive: boolean;
-  readonly homeTourBeatIndex: number;
   readonly cleanCaptureMode: boolean;
   readonly showStepJumper: boolean;
   readonly canTalk: boolean;
@@ -211,10 +196,5 @@ export type OnboardingAction =
     }
   | { readonly type: "awaitVoiceHello"; readonly typed: string | null }
   | { readonly type: "completeFinale" }
-  | {
-      readonly type: "setHomeTour";
-      readonly active: boolean;
-      readonly beatIndex: number;
-    }
   | { readonly type: "dismissOutOfTurn" }
   | { readonly type: "close" };

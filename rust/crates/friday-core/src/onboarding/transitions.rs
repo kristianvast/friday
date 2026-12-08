@@ -21,7 +21,6 @@ impl OnboardingState {
     pub fn jump(&mut self, step: JumpStep) {
         self.show_skip_win_back = false;
         self.show_permission_guide = false;
-        self.home_tour_active = false;
         self.out_of_turn_notice = None;
         if let Some(pre) = step.as_pre_sign_in() {
             if pre == PreSignInStep::Hatched {

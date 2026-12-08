@@ -231,7 +231,6 @@ public struct FridayWelcomeTourView: View {
             if currentStep == .finale {
                 Button("You're all set") {
                     state.completedTutorialSteps.insert(.finale)
-                    state.homeTourActive = false
                     state.advanceTutorial()
                 }
                 .buttonStyle(
@@ -1007,7 +1006,6 @@ public struct FridayWelcomeTourView: View {
                 Button {
                     withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
                         state.finaleDrawingShown = true
-                        state.homeTourActive = true
                         state.completedTutorialSteps.insert(.finale)
                     }
                     playSound("home-reveal.wav")

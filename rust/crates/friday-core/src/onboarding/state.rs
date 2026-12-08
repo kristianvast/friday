@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::types::{
     FlightRect, InterviewLine, ModelPath, NotchCardPhase, OnboardingStage, PermissionStepKind,
-    PreSignInStep, StarterAgent, TutorialStep,
+    PreSignInStep, TutorialStep,
 };
 
 pub const EDIT_TEXT_SAMPLE: &str = "hey can u send me the goat pics";
@@ -71,13 +71,10 @@ pub struct OnboardingState {
     live_friday_line_id: Option<String>,
     #[serde(skip)]
     next_line_seq: u64,
-    pub starter_agents: Vec<StarterAgent>,
     pub email_draft_text: String,
     pub dictation_text: String,
     pub edit_text: String,
     pub finale_drawing_shown: bool,
-    pub home_tour_active: bool,
-    pub home_tour_beat_index: usize,
     pub clean_capture_mode: bool,
     pub show_step_jumper: bool,
     pub can_talk: bool,
@@ -143,13 +140,10 @@ impl OnboardingState {
             live_user_line_id: None,
             live_friday_line_id: None,
             next_line_seq: 1,
-            starter_agents: default_starter_agents(),
             email_draft_text: String::new(),
             dictation_text: String::new(),
             edit_text: EDIT_TEXT_SAMPLE.to_owned(),
             finale_drawing_shown: false,
-            home_tour_active: false,
-            home_tour_beat_index: 0,
             clean_capture_mode: false,
             show_step_jumper: false,
             can_talk: false,
@@ -229,36 +223,6 @@ pub fn default_preselected_skills() -> BTreeSet<String> {
     .into_iter()
     .map(str::to_owned)
     .collect()
-}
-
-pub fn default_starter_agents() -> Vec<StarterAgent> {
-    vec![
-        StarterAgent {
-            id: "research-buddy".to_owned(),
-            name: "Research Buddy".to_owned(),
-            role: "Researcher".to_owned(),
-            one_liner:
-                "Digs into companies, markets, and competitors and hands you a tidy report."
-                    .to_owned(),
-            greeting: "Hey! I'm Research Buddy. Point me at a company, a market, or a competitor and I'll come back with a tidy report.".to_owned(),
-            suggested_ask: "Research my top three competitors and what they charge".to_owned(),
-            accent_hex: "#2563eb".to_owned(),
-            is_personalized: false,
-            character_index: 0,
-        },
-        StarterAgent {
-            id: "shippy".to_owned(),
-            name: "Shippy".to_owned(),
-            role: "Web builder".to_owned(),
-            one_liner: "Builds and ships websites and small web projects right on your computer."
-                .to_owned(),
-            greeting: "Hey! I'm Shippy. Tell me what you want on the web and I'll build it and ship it, right here.".to_owned(),
-            suggested_ask: "Build me a simple landing page for my idea".to_owned(),
-            accent_hex: "#ef4444".to_owned(),
-            is_personalized: false,
-            character_index: 1,
-        },
-    ]
 }
 
 pub fn flight_frame(start_x: f64, start_y: f64, island: FlightRect, progress: f64) -> FlightRect {

@@ -166,20 +166,6 @@ pub enum OnboardingStage {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct StarterAgent {
-    pub id: String,
-    pub name: String,
-    pub role: String,
-    pub one_liner: String,
-    pub greeting: String,
-    pub suggested_ask: String,
-    pub accent_hex: String,
-    pub is_personalized: bool,
-    pub character_index: u8,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct InterviewLine {
     pub id: String,
     pub from_friday: bool,

@@ -174,40 +174,10 @@ export function createDefaultOnboardingState(): OnboardingState {
     interviewTranscript: [],
     interviewUseTyping: true,
     interviewDone: false,
-    starterAgents: [
-      {
-        id: "research-buddy",
-        name: "Research Buddy",
-        role: "Researcher",
-        oneLiner:
-          "Digs into companies, markets, and competitors and hands you a tidy report.",
-        greeting:
-          "Hey! I'm Research Buddy. Point me at a company, a market, or a competitor and I'll come back with a tidy report.",
-        suggestedAsk: "Research my top three competitors and what they charge",
-        accentHex: "#2563eb",
-        isPersonalized: false,
-        characterIndex: 0,
-      },
-      {
-        id: "shippy",
-        name: "Shippy",
-        role: "Web builder",
-        oneLiner:
-          "Builds and ships websites and small web projects right on your computer.",
-        greeting:
-          "Hey! I'm Shippy. Tell me what you want on the web and I'll build it and ship it, right here.",
-        suggestedAsk: "Build me a simple landing page for my idea",
-        accentHex: "#ef4444",
-        isPersonalized: false,
-        characterIndex: 1,
-      },
-    ],
     emailDraftText: "",
     dictationText: "",
     editText: "hey can u send me the goat pics",
     finaleDrawingShown: false,
-    homeTourActive: false,
-    homeTourBeatIndex: 0,
     cleanCaptureMode: false,
     showStepJumper: false,
     canTalk: false,

@@ -53,7 +53,6 @@ function jumpLocal(state: OnboardingState, step: JumpStep): OnboardingState {
     ...state,
     showSkipWinBack: false,
     showPermissionGuide: false,
-    homeTourActive: false,
     outOfTurnNotice: null,
   };
   if (step === "notchPermissions") {
@@ -241,9 +240,7 @@ export function applyLocalAction(state: OnboardingState, action: OnboardingActio
         completedTutorialSteps: addUnique(state.completedTutorialSteps, "voiceHello"),
       };
     case "completeFinale":
-      return { ...state, finaleDrawingShown: true, homeTourActive: true, completedTutorialSteps: addUnique(state.completedTutorialSteps, "finale") };
-    case "setHomeTour":
-      return { ...state, homeTourActive: action.active, homeTourBeatIndex: action.beatIndex };
+      return { ...state, finaleDrawingShown: true, completedTutorialSteps: addUnique(state.completedTutorialSteps, "finale") };
     case "dismissOutOfTurn":
       return { ...state, outOfTurnNotice: null };
   }
