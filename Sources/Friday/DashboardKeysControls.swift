@@ -18,7 +18,7 @@ final class KeysBridge: ObservableObject {
     static let shared = KeysBridge()
 
     @Published var enabled = true
-    @Published var activeSwitch = "japanese-black"
+    @Published var activeSwitch = "eg-oreo"
     @Published var volume = 0.75
     @Published var pitchVariation = 0.35
     @Published var spatialAudio = true
