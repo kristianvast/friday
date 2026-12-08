@@ -77,6 +77,7 @@ final class Selftest {
         case "dashboard-shot": passed = await DashboardSelftest.shot(Array(arguments.dropFirst()))
         case "doctor": passed = await test.doctor(arguments)
         case "audio": passed = await test.audio()
+        case "audio-recovery": passed = await AudioIO.selftest()
         case "live": passed = await test.live()
         case "web-search": passed = await test.webSearch()
         case "end-mid-turn": passed = await test.endMidTurn()

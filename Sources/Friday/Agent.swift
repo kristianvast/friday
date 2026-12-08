@@ -96,6 +96,13 @@ final class Agent {
             DispatchQueue.main.async { self?.state.outLevel = level }
         }
         audio.onPlaybackFinished = { [weak self] in self?.playbackFinished() }
+        audio.onError = { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.session != nil else { return }
+                Log.write("agent: audio failed after device change: \(error)")
+                self.fail((error as? FridayError)?.message ?? "Microphone or speaker stopped working after an audio device change. Try again.")
+            }
+        }
         if !headless {
             IdleMonitor.shared.start()
             lockWatch = IdleMonitor.shared.$isScreenLocked.removeDuplicates().dropFirst()

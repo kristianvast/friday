@@ -6,6 +6,7 @@ final class AudioIO {
     var onRawLevel: (Float) -> Void = { _ in }
     var onOutputLevel: (Float) -> Void = { _ in }
     var onPlaybackFinished: () -> Void = {}
+    var onError: (Error) -> Void = { _ in }
     let listenOnly: Bool
 
     init(listenOnly: Bool = false) {
@@ -24,10 +25,15 @@ final class AudioIO {
     private(set) var playedFrames = 0
     private var generation = 0
     private var running = false
+    private var active = false
     private var configured = false
-    private var configuredFormats = ""
     private var configurationWatch: NSObjectProtocol?
+    private var restartTask: Task<Void, Never>?
     private(set) var deviceChanges = 0
+    var isRunning: Bool { running }
+    var isRestarting: Bool { restartTask != nil }
+    var restartDelay: UInt64 = 500_000_000
+    var engineStarter: ((AVAudioEngine) throws -> Void)?
 
     static let speechLevel: Float = 0.15
     static let voiceLevel: Float = 0.06
@@ -49,6 +55,19 @@ final class AudioIO {
     }
 
     func start() throws {
+        restartTask?.cancel()
+        restartTask = nil
+        guard !running else { return }
+        active = true
+        do {
+            try startEngine()
+        } catch {
+            active = false
+            throw error
+        }
+    }
+
+    private func startEngine() throws {
         guard !running else { return }
         do {
             if !configured {
@@ -58,7 +77,11 @@ final class AudioIO {
                     forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
                 ) { [weak self] _ in self?.deviceChanged() }
             }
-            try engine.start()
+            if let engineStarter {
+                try engineStarter(engine)
+            } else {
+                try engine.start()
+            }
         } catch {
             rebuild()
             throw error
@@ -75,7 +98,7 @@ final class AudioIO {
                 return
             } catch where attempt < 4 {
                 Log.write("audio: microphone not ready (attempt \(attempt)): \(error.localizedDescription)")
-                try await Task.sleep(nanoseconds: 500_000_000)
+                try await Task.sleep(nanoseconds: restartDelay)
             }
         }
     }
@@ -84,21 +107,47 @@ final class AudioIO {
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine)
     }
 
-    private var currentFormats: String {
-        let input = engine.inputNode.outputFormat(forBus: 0)
-        let output = engine.outputNode.inputFormat(forBus: 0)
-        return "\(input.sampleRate)x\(input.channelCount) \(output.sampleRate)x\(output.channelCount)"
-    }
-
     private func deviceChanged() {
         deviceChanges += 1
-        let formatsChanged = listenOnly || currentFormats != configuredFormats
-        Log.write("audio: audio device changed; \(formatsChanged ? "setting up again" : "same formats, restarting")")
-        let wasRunning = running
+        Log.write("audio: audio device changed; setting up again")
+        let shouldRun = active
+        let wasPlaying = queued > 0
+        restartTask?.cancel()
+        restartTask = nil
         running = false
-        if formatsChanged { rebuild() }
-        guard wasRunning else { return }
-        do { try start() } catch { Log.write("audio: restart after device change failed: \(error.localizedDescription)") }
+        flush()
+        rebuild()
+        if wasPlaying { onPlaybackFinished() }
+        guard shouldRun, active else { return }
+        do {
+            try startEngine()
+        } catch {
+            Log.write("audio: restart after device change failed (attempt 1): \(error.localizedDescription)")
+            restartTask = Task { @MainActor [weak self] in
+                await self?.retryRestart()
+            }
+        }
+    }
+
+    @MainActor
+    private func retryRestart() async {
+        for attempt in 2...4 {
+            do { try await Task.sleep(nanoseconds: restartDelay) } catch { return }
+            guard !Task.isCancelled, active, !running else { return }
+            do {
+                try startEngine()
+                restartTask = nil
+                Log.write("audio: microphone recovered after device change (attempt \(attempt))")
+                return
+            } catch {
+                Log.write("audio: restart after device change failed (attempt \(attempt)): \(error.localizedDescription)")
+                if attempt == 4 {
+                    restartTask = nil
+                    active = false
+                    onError(error)
+                }
+            }
+        }
     }
 
     private func rebuild() {
@@ -167,7 +216,6 @@ final class AudioIO {
         }
 
         engine.prepare()
-        configuredFormats = currentFormats
     }
 
     private static func pcm16(_ samples: [Float]) -> Data {
@@ -182,8 +230,12 @@ final class AudioIO {
     }
 
     func stop() {
-        guard running else { return }
+        restartTask?.cancel()
+        restartTask = nil
+        active = false
+        let wasActive = running || configured
         running = false
+        guard wasActive else { return }
         flush()
         rebuild()
     }
@@ -232,6 +284,86 @@ final class AudioIO {
         playedFrames = scheduledFrames
         player.stop()
         echo?.forget()
+    }
+
+    @MainActor
+    static func selftest() async -> Bool {
+        let formatError = NSError(domain: "com.apple.coreaudio.avfaudio", code: -10868)
+        func awaitSignal(_ timeoutSeconds: Double, register: (@escaping () -> Void) -> Void) async -> Bool {
+            await withCheckedContinuation { continuation in
+                var done = false
+                let finish: (Bool) -> Void = { ok in
+                    guard !done else { return }
+                    done = true
+                    continuation.resume(returning: ok)
+                }
+                register { DispatchQueue.main.async { finish(true) } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + timeoutSeconds) { finish(false) }
+            }
+        }
+
+        // 1. Transient -10868 on device change rebuilds a fresh engine each time and recovers on retry.
+        let recovering = AudioIO(listenOnly: true)
+        recovering.restartDelay = 10_000_000
+        var engines: [ObjectIdentifier] = []
+        var attempts = 0
+        var unexpectedError = false
+        recovering.onError = { _ in unexpectedError = true }
+        let recovered = await awaitSignal(2) { signal in
+            recovering.engineStarter = { engine in
+                engines.append(ObjectIdentifier(engine))
+                attempts += 1
+                if attempts == 2 || attempts == 3 { throw formatError }
+                if attempts == 4 { signal() }
+            }
+            do { try recovering.start() } catch { return }
+            recovering.simulateDeviceChange()
+        }
+        let recoveryOK = recovered && attempts == 4 && Set(engines).count == 4
+            && recovering.isRunning && !recovering.isRestarting && !unexpectedError && recovering.deviceChanges == 1
+        recovering.stop()
+
+        // 2. Permanent failure exhausts all 4 restart attempts and reports onError.
+        let failing = AudioIO(listenOnly: true)
+        failing.restartDelay = 10_000_000
+        var failAttempts = 0
+        var reportedCode = 0
+        let failed = await awaitSignal(2) { signal in
+            failing.onError = { error in
+                reportedCode = (error as NSError).code
+                signal()
+            }
+            failing.engineStarter = { _ in
+                failAttempts += 1
+                if failAttempts >= 2 { throw formatError }
+            }
+            do { try failing.start() } catch { return }
+            failing.simulateDeviceChange()
+        }
+        let failureOK = failed && failAttempts == 5 && reportedCode == -10868
+            && !failing.isRunning && !failing.isRestarting
+        failing.stop()
+
+        // 3. stop() during retry backoff cancels the pending restart.
+        let cancelled = AudioIO(listenOnly: true)
+        cancelled.restartDelay = 500_000_000
+        var cancelAttempts = 0
+        var cancelErrored = false
+        cancelled.onError = { _ in cancelErrored = true }
+        cancelled.engineStarter = { _ in
+            cancelAttempts += 1
+            if cancelAttempts >= 2 { throw formatError }
+        }
+        var cancelOK = false
+        if (try? cancelled.start()) != nil {
+            cancelled.simulateDeviceChange()
+            let wasRetrying = cancelled.isRestarting
+            cancelled.stop()
+            cancelOK = wasRetrying && !cancelled.isRestarting && !cancelled.isRunning && !cancelErrored && cancelAttempts == 2
+        }
+
+        print("audio-recovery: recovery=\(recoveryOK) (attempts=\(attempts), uniqueEngines=\(Set(engines).count)), permanentFailure=\(failureOK) (attempts=\(failAttempts), code=\(reportedCode)), cancelOnStop=\(cancelOK)")
+        return recoveryOK && failureOK && cancelOK
     }
 }
 
