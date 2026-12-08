@@ -622,14 +622,14 @@ final class Subagents {
         return result.succeeded ? ["ok": true] : ["error": "Could not open the thread: \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))"]
     }
 
-    private func openDraft(goal: String, folder: String, agent: String) async -> JSON {
+    private func openDraft(goal: String, folder: String, agent: String, attachments: [String]) async -> JSON {
         guard FridayAgents.installed else { return ["error": "Friday Chat is not installed."] }
         var link = URLComponents(string: "https://app.t3.codes/new")!
         link.queryItems = [
             URLQueryItem(name: "prompt", value: goal),
             URLQueryItem(name: "project", value: folder),
             URLQueryItem(name: "provider", value: agent.isEmpty ? "omo" : agent),
-        ]
+        ] + attachments.map { URLQueryItem(name: "attach", value: $0) }
         link.percentEncodedQuery = link.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         let result = await Updater.runProcess("/usr/bin/open", ["-a", FridayAgents.app, link.url!.absoluteString], env: FridayAgents.environment, timeout: 15)
         guard result.succeeded else {
@@ -660,7 +660,7 @@ final class Subagents {
         return .success(folder)
     }
 
-    func handOff(goal: String, folder: String, agent: String, casual: Bool = false, runner: String? = nil, newProject: String = "", screenshot: Bool = false, images: [Data] = [], files: [ChatFile] = [], draft: Bool = false) async -> JSON {
+    func handOff(goal: String, folder: String, agent: String, casual: Bool = false, runner: String? = nil, newProject: String = "", screenshot: Bool = false, images: [Data] = [], files: [ChatFile] = [], paths: [String] = [], finderSelection: Bool = false, draft: Bool = false) async -> JSON {
         var goal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
         var folder = (folder.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
         let named = agent.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -681,7 +681,25 @@ final class Subagents {
         guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else {
             return ["error": "No project folder at \(folder). Ask the user which project this is for."]
         }
-        if draft, runner == nil { return await openDraft(goal: goal, folder: folder, agent: agent) }
+        var attached = paths.map { ($0.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath }.filter { !$0.isEmpty }
+        if finderSelection {
+            guard let picked = await Task.detached(operation: { Computer.shared.finderSelection() }).value else {
+                return ["error": "Could not read what is selected in Finder. Friday may need permission to control Finder in System Settings > Privacy & Security > Automation."]
+            }
+            guard !picked.isEmpty else { return ["error": "Nothing is selected in Finder."] }
+            attached += picked
+        }
+        for path in attached {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return ["error": "No file at \(path)."] }
+            guard !isDirectory.boolValue else { return ["error": "\(path) is a folder; attach files, not folders."] }
+        }
+        if draft, runner == nil {
+            let id = UUID().uuidString
+            let shot = screenshot ? await Self.screenshotFile(id) : nil
+            let staged = (shot.map { [$0] } ?? []) + Self.writeAttachedImages(images, jobID: id) + Self.writeAttachedFiles(files, jobID: id)
+            return await openDraft(goal: goal, folder: folder, agent: agent, attachments: staged.map(\.path) + attached)
+        }
         guard runner != nil || desk != nil || (FridayAgents.available && FridayAgents.omoInstalled) else {
             return ["error": "omo sub-agents are not installed. The user can install omo in the dashboard under Connections."]
         }
@@ -708,9 +726,10 @@ final class Subagents {
         }
         let job = Job(title: Self.title(goal), agent: agent.isEmpty ? (runner ?? "Friday Chat") : agent, goal: goal, folder: folder, lastAsk: goal, runner: runner)
         let savedFiles = Self.writeAttachedFiles(files, jobID: job.id)
-        let launchGoal = savedFiles.isEmpty
+        let attachedPaths = savedFiles.map(\.path) + attached
+        let launchGoal = attachedPaths.isEmpty
             ? goal
-            : ([goal] + savedFiles.map { "[Attached file: \($0.path)]" }).joined(separator: "\n")
+            : ([goal] + attachedPaths.map { "[Attached file: \($0)]" }).joined(separator: "\n")
         jobs.append(job)
         save()
         show(job)

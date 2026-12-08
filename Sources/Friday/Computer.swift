@@ -539,6 +539,23 @@ final class Computer: @unchecked Sendable {
         active.forEach { $0.terminate() }
     }
 
+    func finderSelection() -> [String]? {
+        let script = """
+            set out to ""
+            tell application "Finder" to set picked to selection as alias list
+            repeat with f in picked
+                set out to out & POSIX path of f & linefeed
+            end repeat
+            return out
+            """
+        let result = run(executable: "/usr/bin/osascript", arguments: ["-e", script], timeout: 10)
+        guard result.status == 0 else {
+            Log.write("computer: Finder selection failed: \(Computer.oneLine(result.output))")
+            return nil
+        }
+        return result.output.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
     private func run(executable: String, arguments: [String], timeout: TimeInterval) -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
