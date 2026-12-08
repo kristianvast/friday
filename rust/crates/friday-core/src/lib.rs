@@ -6,6 +6,7 @@ pub mod calendar;
 pub mod capture;
 pub mod chat;
 pub mod chronicle;
+pub mod cloud_coding;
 pub mod cloud_context;
 pub mod connections;
 pub mod env;

@@ -211,6 +211,16 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let head_mgr = island_head_windows::IslandHeadManager::new(app.handle().clone(), &subagents);
     subagents.start();
+    let cloud_coding = Arc::new(friday_core::cloud_coding::CloudCodingController::new(
+        Arc::clone(&account),
+        home.clone(),
+    ));
+    let initial_coding = Arc::clone(&cloud_coding);
+    let initial_signed_in = account.is_signed_in();
+    tauri::async_runtime::spawn(async move {
+        initial_coding.sync_for_signed_in(initial_signed_in).await;
+    });
+    app.manage(Arc::clone(&cloud_coding));
     app.manage(head_mgr);
     app.manage(home);
     app.manage(settings);
@@ -222,10 +232,12 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let mut account_rx = account.subscribe_state();
     let tray_app = app.handle().clone();
+    let watch_coding = Arc::clone(&cloud_coding);
     tauri::async_runtime::spawn(async move {
         while account_rx.changed().await.is_ok() {
             let next = account_rx.borrow_and_update().clone();
             tray::update_menu(&tray_app, &next);
+            watch_coding.sync_for_signed_in(next.has_credentials).await;
         }
     });
 

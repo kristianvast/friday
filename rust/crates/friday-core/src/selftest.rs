@@ -11,6 +11,7 @@ use crate::audio_selftest;
 use crate::calendar;
 use crate::capture;
 use crate::chat;
+use crate::cloud_coding;
 use crate::cloud_context;
 use crate::files;
 use crate::github;
@@ -241,6 +242,9 @@ fn register_connected_services(registry: &mut Registry) {
 fn register_voice_and_settings(registry: &mut Registry) {
     registry.register("audio", |ctx| {
         Box::pin(async move { audio_selftest::selftest(&ctx.args) })
+    });
+    registry.register("cloud-coding", |ctx| {
+        Box::pin(async move { cloud_coding::selftest::selftest(&ctx.home).await })
     });
     registry.register("cloud-context", |ctx| {
         Box::pin(async move { cloud_context::selftest(&ctx.home).await })
