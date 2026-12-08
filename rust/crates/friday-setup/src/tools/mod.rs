@@ -18,7 +18,6 @@ pub const SHOWS_SCREEN: &[&str] = &[
     "open_app",
     "open_url",
     "switch_tab",
-    "open_agent_thread",
     "move_mouse",
     "click",
     "drag",
