@@ -89,6 +89,7 @@ enum MCPRegistration {
             let folder = home.appendingPathComponent(client.directory.isEmpty ? ".claude" : client.directory)
             var isDirectory: ObjCBool = false
             let installed = files.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                || client.name == "omo" && FridayAgents.omoInstalled
             let wanted = register ? installed || client.directory.isEmpty && files.fileExists(atPath: url.path) : records[client.name] != nil
             guard wanted else { continue }
             do {
@@ -131,7 +132,7 @@ enum MCPRegistration {
             } catch { errors.append("\(client.name): \(error.localizedDescription)") }
         }
         let omoModels = home.appendingPathComponent(".omo/agent/models.json")
-        let coding = register && CloudCoding.signedIn && files.fileExists(atPath: omoModels.deletingLastPathComponent().path)
+        let coding = register && CloudCoding.signedIn && (files.fileExists(atPath: omoModels.deletingLastPathComponent().path) || FridayAgents.omoInstalled)
         if coding || records[CloudCoding.provider] != nil {
             do {
                 var config = try object(read(omoModels))

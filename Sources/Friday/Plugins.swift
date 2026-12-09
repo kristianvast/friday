@@ -250,7 +250,11 @@ final class Plugins: ObservableObject {
             if let app = listing.app {
                 try await installApp(listing, app, data, open: open)
                 problems[listing.id] = nil
-                guard listing.id != Self.fridayChatID, let plugin = listing.plugin else { return }
+                if listing.id == Self.fridayChatID {
+                    if !(await OmoInstaller.shared.install()) { report(listing.id, OmoInstaller.shared.status) }
+                    return
+                }
+                guard let plugin = listing.plugin else { return }
                 try await saveLibrary(listing, try await Self.download(plugin, listing.pluginSha256 ?? ""))
                 return
             }

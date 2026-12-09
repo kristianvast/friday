@@ -65,20 +65,16 @@ struct FridayAgents: Sendable {
         if confstr(_CS_DARWIN_USER_TEMP_DIR, &path, path.count) > 0 { env["TMPDIR"] = String(cString: path) }
         return env
     }
-    static var omoInstalled: Bool {
+    static var omoBinary: String? {
         if let override = Env.omoBin {
-            return FileManager.default.isExecutableFile(atPath: override)
+            return FileManager.default.isExecutableFile(atPath: override) ? override : nil
         }
         let home = NSHomeDirectory()
-        let candidates = [
-            "\(home)/.local/bin/omo",
-            "/opt/homebrew/bin/omo",
-            "/usr/local/bin/omo",
-        ]
-        if candidates.contains(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
-            return true
-        }
-        return FileManager.default.fileExists(atPath: "\(home)/.omo/binary-runtime")
+        return ["\(home)/.local/bin/omo", "/opt/homebrew/bin/omo", "/usr/local/bin/omo"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+    static var omoInstalled: Bool {
+        omoBinary != nil || Env.omoBin == nil && FileManager.default.fileExists(atPath: "\(NSHomeDirectory())/.omo/binary-runtime")
     }
     private static var developerCopy: Bool { UserDefaults.standard.string(forKey: "deskPath") != nil || !installed }
     static var available: Bool {
@@ -420,20 +416,23 @@ final class OmoInstaller: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var status = ""
 
+    /// Installs omo, or updates the one already here (an old omo breaks Friday Chat's threads), then registers Friday with it.
     @discardableResult
     func install(onProgress: ((String) -> Void)? = nil) async -> Bool {
         guard !busy else { return false }
-        if FridayAgents.omoInstalled {
-            status = "Installed."
-            onProgress?(status)
-            return true
-        }
         busy = true
         defer { busy = false }
-        status = "Downloading omo…"
+        let update = FridayAgents.omoInstalled
+        status = update ? "Updating omo…" : "Downloading omo…"
         onProgress?(status)
-        let result = await Updater.runProcess("/bin/zsh", ["-lc", Self.installCommand], timeout: 900)
-        if result.succeeded && FridayAgents.omoInstalled {
+        let result = update
+            ? await Updater.runProcess("/bin/zsh", ["-lc", "\"$0\" update", FridayAgents.omoBinary ?? "omo"], timeout: 300)
+            : await Updater.runProcess("/bin/zsh", ["-lc", Self.installCommand], timeout: 900)
+        if update && !result.succeeded {
+            Log.write("omo update: failed: \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).suffix(240))")
+        }
+        if (result.succeeded || update) && FridayAgents.omoInstalled {
+            do { try MCPRegistration.registerAll() } catch { Log.write("mcp registration: \(error.localizedDescription)") }
             status = "Installed."
             onProgress?(status)
             return true

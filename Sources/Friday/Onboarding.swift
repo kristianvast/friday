@@ -166,11 +166,8 @@ final class Onboarding {
     }
 
     private static func install(_ item: FridayOnboardingInstall) async -> Bool {
-        guard item == .fridayChat else { return await Plugins.shared.install(id: item.rawValue) }
-        async let chat = FridayAgents.installed ? true : Plugins.shared.install(id: item.rawValue)
-        async let omo = FridayAgents.omoInstalled ? true : OmoInstaller.shared.install()
-        let (chatDone, omoDone) = await (chat, omo)
-        return chatDone && omoDone
+        guard item == .fridayChat, FridayAgents.installed else { return await Plugins.shared.install(id: item.rawValue) }
+        return await OmoInstaller.shared.install()
     }
 
     private func startBackgroundInstall(_ items: Set<FridayOnboardingInstall>) {
