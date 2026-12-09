@@ -80,7 +80,7 @@ Start with the root [`AGENTS.md`](AGENTS.md), then read the `AGENTS.md` next to 
 | 📱 iPhone app, launch args, and QA harness | `apps/mobile` in [kristianvast/friday-chat](https://github.com/kristianvast/friday-chat) |
 | 🛡️ Sealed gateway and context service | [`server/AGENTS.md`](server/AGENTS.md) |
 | 🔌 Agent Bridge connectors (`connectors/omo/`) and wire spec | [`connectors/AGENTS.md`](connectors/AGENTS.md) · [`docs/agent-bridge.md`](docs/agent-bridge.md) |
-| 🌐 Landing pages, showcase clips, and films | [`site/AGENTS.md`](site/AGENTS.md) · [`site-v2/AGENTS.md`](site-v2/AGENTS.md) · [`clips-v2/AGENTS.md`](clips-v2/AGENTS.md) · [`film-v2/AGENTS.md`](film-v2/AGENTS.md) |
+| 🌐 Landing pages, showcase clips, and films | [`site/AGENTS.md`](site/AGENTS.md) · [`site-v2/AGENTS.md`](site-v2/AGENTS.md) · [`video/clips-v2/AGENTS.md`](video/clips-v2/AGENTS.md) · [`video/film-v2/AGENTS.md`](video/film-v2/AGENTS.md) |
 | 🚢 Release, signing, notarization, TestFlight, and box deploys (maintainers) | [`docs/maintainers.md`](docs/maintainers.md) |
 
 `AppState.swift` is the contract between the agent and the UI. `Config` in `Support.swift` holds every setting. Full documentation index: [`docs/README.md`](docs/README.md).

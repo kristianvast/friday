@@ -1,6 +1,6 @@
 # Friday onboarding journey script (both variants)
 
-Follows films-onboarding/farza-journey.md segment by segment. Friday presents (no human presenter). Read every line at a natural pace, tempo 1.0, never sped up. Live cues fire on the real desktop at the listed times; the film shows no app UI.
+Follows video/films-onboarding/farza-journey.md segment by segment. Friday presents (no human presenter). Read every line at a natural pace, tempo 1.0, never sped up. Live cues fire on the real desktop at the listed times; the film shows no app UI.
 
 ## Intro (117.758 s)
 

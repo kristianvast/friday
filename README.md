@@ -266,7 +266,7 @@ docs/             documentation index, Agent Bridge spec, and maintainer release
 Vendor/           vendored WebRTC AEC3 acoustic echo canceller
 scripts/          bundle.sh (local Mac build, sign, install), release.sh (maintainers), entitlements
 site/ site-v2/    original landing page and production 3D site on friday.vastveit.dev
-clips-v2/ film-v2/ film/  HyperFrames showcase clips and product films
+video/            HyperFrames showcase clips, product films and the feature sizzle
 Assets/           app icon and DMG artwork
 ```
 

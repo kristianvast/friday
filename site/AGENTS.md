@@ -9,7 +9,7 @@ Static one-page landing site: pinned isometric diagram, technical sections, chap
 - `fx.js` + `fx.css`: effects. `game.js`: the minigame (`#game`).
 - `face.js`: web port of `Sources/FridayUI/FridayFace.swift` as `window.FridayFace`; byte-identical to `site-v2/face.js`, change both together.
 - `styles.css`: tokens and layout. `fonts.css` + `fonts/`: self-hosted Inter, JetBrains Mono, Space Grotesk.
-- `media/friday-film.{mp4,jpg}`: web encode of `../film-v2/`'s render.
+- `media/friday-film.{mp4,jpg}`: web encode of `../video/film-v2/`'s render.
 
 ## CONVENTIONS
 - Colours are two token scales in `styles.css`: `--n*` paper and ink, `--o*` mint (`--o8` marks and text, `--o9` fills with `--on-o` text). The theme follows the system by default.

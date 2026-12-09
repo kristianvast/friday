@@ -2,9 +2,8 @@
 build/
 .DS_Store
 node_modules/
-film/renders/
-clips-v2/renders/
-clips-v2/.hyperframes/
+video/*/renders/
+video/**/.hyperframes/
 site-v2/.wrangler/
 site-v2/download/
 site-v2/releases/
@@ -12,15 +11,7 @@ site-v2/releases/
 .wrangler/
 __pycache__/
 *.pyc
-film-v2/renders/
-film-v2/.hyperframes/
 ink-reference/
 reference-chat/
-films-onboarding/renders/
-films-onboarding/*/.hyperframes/
 .friday
 /friday-chat/
-sizzle/renders/
-sizzle/.hyperframes/
-creator-film/renders/
-creator-film/.hyperframes/

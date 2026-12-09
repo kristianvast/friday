@@ -32,6 +32,6 @@ Start with the root map, then open the file next to the directory you're editing
 | [`../connectors/AGENTS.md`](../connectors/AGENTS.md) | Agent Bridge client connectors (`connectors/omo/`) and wire behavior |
 | [`../site/AGENTS.md`](../site/AGENTS.md) | Original landing page (`site/`) and shared `face.js` rules |
 | [`../site-v2/AGENTS.md`](../site-v2/AGENTS.md) | Production 3D website (`friday.vastveit.dev`) and Cloudflare Worker routes |
-| [`../clips-v2/AGENTS.md`](../clips-v2/AGENTS.md) | HyperFrames source for the five home showcase clips |
-| [`../film-v2/AGENTS.md`](../film-v2/AGENTS.md) | Current 33.8 s product film (`CLAUDE.md` pointer alongside) |
-| [`../film/AGENTS.md`](../film/AGENTS.md) | Legacy 54 s HyperFrames demo kept for shared assets (`CLAUDE.md` pointer alongside) |
+| [`../video/clips-v2/AGENTS.md`](../video/clips-v2/AGENTS.md) | HyperFrames source for the five home showcase clips |
+| [`../video/film-v2/AGENTS.md`](../video/film-v2/AGENTS.md) | Current 33.8 s product film (`CLAUDE.md` pointer alongside) |
+| [`../video/film/AGENTS.md`](../video/film/AGENTS.md) | Legacy 54 s HyperFrames demo kept for shared assets (`CLAUDE.md` pointer alongside) |

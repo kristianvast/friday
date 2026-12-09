@@ -25,4 +25,4 @@ The source is exactly 120.00 BPM with its first beat at 0.2415 s. Every splice i
 | 48.5-50.5 | 64.2415-66.2415 | last bar of the break (pickup) |
 | 50.5-58.5 | 90.2415-98.2415 | last bars, final hit at 56.5, natural ring-out, 0.6 s fade at the very end |
 
-8 ms fades at each splice, 256 kbps MP3. Rebuild command: see `sizzle/SPEC.md` (Music).
+8 ms fades at each splice, 256 kbps MP3. Rebuild command: see `video/sizzle/SPEC.md` (Music).

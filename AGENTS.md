@@ -25,11 +25,9 @@ User docs: README.md. Contributing: CONTRIBUTING.md, CLA.md. Release, signing an
 ├── Vendor/WebRTCAEC3/    # vendored echo canceller
 ├── scripts/              # bundle.sh (local app), release.sh (publish), live-check.sh (site vs main), dmg.json, Friday.entitlements
 ├── site/ site-v2/        # original landing page / production 3D site (friday.vastveit.dev)
-├── clips-v2/ film-v2/ film/ # HyperFrames showcase clips, current film, older film (kept for its assets)
-├── sizzle/               # HyperFrames 58.5 s feature sizzle cut to the beat
+├── video/                # HyperFrames projects: clips-v2/ (site clips), film-v2/ (current film), film/ (older film, kept for its assets), sizzle/ (58.5 s feature sizzle), films-onboarding/ (onboarding film scripts), creator-film/ (local only, untracked; absent in a clone)
 ├── reference-chat/       # where FridayChat's ideas come from (local only, git-ignored; absent in a clone)
-├── ink-reference/ blender/ films-onboarding/ Assets/ # ink-reference/ (local only, git-ignored; absent in a clone), site 3D models, onboarding films, icon + DMG art
-└── site-backup-2026-11-27/ # site as it was before 2026-11-27
+└── ink-reference/ blender/ Assets/ # ink-reference/ (local only, git-ignored; absent in a clone), site 3D models, icon + DMG art
 ```
 
 ## WHERE TO LOOK
@@ -43,7 +41,7 @@ User docs: README.md. Contributing: CONTRIBUTING.md, CLA.md. Release, signing an
 | Windows and Linux app, installers, updater | `rust/AGENTS.md` | `rust/PARITY.md` tracks each Mac selftest per OS; a `Setup.swift` change needs the same change in `rust/crates/friday-setup` |
 | Agent Bridge connector | `connectors/AGENTS.md` | spans `connectors/omo/`, `Sources/Friday/AgentBridge.swift`, `Sources/Friday/ClaudeConnector/`, `docs/agent-bridge.md` |
 | Landing pages | `site/AGENTS.md`, `site-v2/AGENTS.md` | change `site/` in place, never rebuild it from scratch |
-| Showcase clips / film / sizzle | `clips-v2/AGENTS.md`, `film-v2/AGENTS.md`, `sizzle/AGENTS.md` | `film/AGENTS.md` is HyperFrames boilerplate |
+| Showcase clips / film / sizzle | `video/clips-v2/AGENTS.md`, `video/film-v2/AGENTS.md`, `video/sizzle/AGENTS.md` | `video/film/AGENTS.md` is HyperFrames boilerplate |
 | Computer use, animations, local models | `../friday-extensions` | not in the app; host side is `Sources/Friday/PluginHost.swift` |
 
 ## CODE MAP
@@ -66,8 +64,8 @@ Package.swift targets: `FridayUI` (resources `InkEngine`, `VoicePreviews`), `Isl
 - Slim: no extra abstractions, no code comments unless essential, reuse existing UI (sub-agents reuse `IslandController` and the glass mini chat; no new UI for them).
 - Sign-in requires Friday Cloud (the gcloud Developer Mode was removed 2026-11-30). The Mac stores it in `account.json` (0600) under `Config.home`, not the keychain; the iPhone keeps its token in the keychain.
 - Name clash: `Sources/Friday/Chat.swift` `Chat` and `WriterOverlay.ChatMessage` vs `FridayChat.Chat` / `ChatMessage`. `FridayUI` re-exports FridayChat face types (`FaceMood`, `EyeAvatar`, `EyeColor`, `FaceSettings`, `FridayFacePreview`).
-- Pairs that must change together: `site/face.js`, `site-v2/face.js` and the phone's `../friday-chat/apps/mobile/src/features/friday-chat/facePose.ts` (ports `FridayChat/Sources/FridayChat/FridayFace.swift`; the phone's `fridayIslandColors.ts` and `facePreferencesModel.ts` port `ChatTheme.swift` and `EyeColor`); `clips-v2/assets/js/friday-face.js` and `film-v2/assets/js/friday-face.js`.
-- Generated assets: `blender/` -> `site-v2/models/`, `clips-v2/` -> `site-v2/media/work/` (five clips), `film-v2/` -> `site/media/friday-film.mp4` + `site/media/friday-film.jpg`.
+- Pairs that must change together: `site/face.js`, `site-v2/face.js` and the phone's `../friday-chat/apps/mobile/src/features/friday-chat/facePose.ts` (ports `FridayChat/Sources/FridayChat/FridayFace.swift`; the phone's `fridayIslandColors.ts` and `facePreferencesModel.ts` port `ChatTheme.swift` and `EyeColor`); `video/clips-v2/assets/js/friday-face.js`, `video/film-v2/assets/js/friday-face.js` and `video/sizzle/assets/js/friday-face.js`.
+- Generated assets: `blender/` -> `site-v2/models/`, `video/clips-v2/` -> `site-v2/media/work/` (five clips), `video/film-v2/` -> `site/media/friday-film.mp4` + `site/media/friday-film.jpg`.
 - Git on `main`; commit verified increments.
 
 ## ANTI-PATTERNS (THIS PROJECT)
@@ -107,5 +105,5 @@ swift run IslandDemo --phase listening
 - Speech: Apple's engine (SpeechAnalyzer/SpeechTranscriber, macOS 26) falls back to en-US for dictation. The wake phrase (`Config.wakePhrase`, default "Hey Friday") matches whole consecutive words; the first start downloads the model (~6 s) and needs no speech-recognition prompt. Onboarding voice previews are bundled because the picker comes before sign-in.
 - Selftest specifics: `writer` opens its own fixture window, takes focus, and uses a stubbed generator plus one real model call; real-field checks need a focused field in another app and synthetic right Option events. `capture` runs on synthetic readings; `capture-live` opens TextEdit and Finder fixtures for ~5 s each and fails if you take focus. `dashboard` mounts every page off-screen. `lessons` replays at zero volume and draws in 2D and 3D on a synthetic screenshot. `doctor` prints `list_open` and captures each screen. `memory-dream` adds two inbox guesses and passes when the inbox empties and links are written. `plugins` builds a fixture dylib with swiftc and installs it from a file:// index. `local-models` waits up to an hour and caches models in the Hugging Face cache and `~/.friday-local`; uninstalling stops its servers. `cloud-handoff` needs a signed-in home; its stub returns `sessionId` `selftest-session` and a `changedTarGz` holding `b.txt`. `local-routing` covers generate, SSE, vision routing, markup tool-call fallback and restore. `google-calendar-live` creates, edits and deletes one event tomorrow at 09:00.
 - Dashboard QA: a System Events menu click never makes Friday frontmost. With an app in fullscreen the menu bar is hidden, so a synthetic click at the status item lands in that app.
-- Films: `film-v2/` is the current film (33.8 s, eleven beats, notes in `film-v2/REVIEW.md`). It leads with the zero-input reply: one tap of right Option and Friday writes from the thread and memory, while typing or saying a few words is only a nudge. `film/` is the older 54 s demo (`film/compositions/screen.html`). Run `npx hyperframes check --json`, then `npx hyperframes render --quality delivery --output renders/friday-demo.mp4`; `film/renders/` is git-ignored.
+- Films: `video/film-v2/` is the current film (33.8 s, eleven beats, notes in `video/film-v2/REVIEW.md`). It leads with the zero-input reply: one tap of right Option and Friday writes from the thread and memory, while typing or saying a few words is only a nudge. `video/film/` is the older 54 s demo (`video/film/compositions/screen.html`). Run `npx hyperframes check --json`, then `npx hyperframes render --quality delivery --output renders/friday-demo.mp4`; every `video/*/renders/` is git-ignored.
 - Sealed boxes: after a box deploy, commit the new digest in `FridayChat/Sources/FridayChat/Released/` and ship both apps.
