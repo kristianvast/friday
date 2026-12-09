@@ -25,7 +25,7 @@ enum Tools {
         case "calendar_find": return "Checking your calendar"
         case "calendar_change": return "Changing an event"
         case "calendar_delete": return "Deleting an event"
-        case "calendar_connect": return "Connecting Google Calendar"
+        case "calendar_connect": return "Connecting Google"
         case "mail_find": return "Searching your mail"
         case "mail_read": return "Reading an email"
         case "mail_draft": return "Writing a draft"

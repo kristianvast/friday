@@ -115,7 +115,7 @@ impl ToolRegistry {
             "calendar_find" => "Checking your calendar".to_owned(),
             "calendar_change" => "Changing an event".to_owned(),
             "calendar_delete" => "Deleting an event".to_owned(),
-            "calendar_connect" => "Connecting Google Calendar".to_owned(),
+            "calendar_connect" => "Connecting Google".to_owned(),
             "mail_find" => "Searching your mail".to_owned(),
             "mail_read" => "Reading an email".to_owned(),
             "mail_draft" => "Writing a draft".to_owned(),

@@ -869,11 +869,12 @@ pub fn google_calendar() -> Vec<Value> {
         }),
         json!({
             "name": "calendar_connect",
-            "description": "Connect a Google Calendar account to Friday: opens Google's sign-in in the browser. Use when a calendar tool says an account isn't connected and the user wants it connected.",
+            "description": "Connect a Google account to Friday: opens Google's sign-in in the browser. gmail true also turns on Gmail, which searching, reading or drafting the user's email needs: the mail tools only exist once Gmail is on. Use when a calendar tool says an account isn't connected, or the user wants Friday to work with their email and there are no mail tools. Never open a Google sign-in page any other way.",
             "parameters": {
                 "type": "OBJECT",
                 "properties": {
-                    "account": {"type": "STRING", "description": "Email of the Google account to connect, when known"}
+                    "account": {"type": "STRING", "description": "Email of the Google account to connect, when known"},
+                    "gmail": {"type": "BOOLEAN", "description": "Also turn on Gmail for this account"}
                 }
             }
         }),

@@ -348,8 +348,11 @@ extension GoogleCalendar {
         let saved = await calendar.book(booking)
         check(saved["done"] != nil && events[mm]?["new"] != nil && events[pp]?["new"] == nil, "saved on example.org only")
 
+        keys[GoogleAccounts.scopesKey(pp)] = (GoogleAccounts.Service.calendar.scopes + GoogleAccounts.Service.mail.scopes).joined(separator: " ")
+        let mail = await calendar.run("calendar_connect", ["account": pp, "gmail": true])
+        check(mail["done"] != nil && google.accounts(for: .mail) == [mm, pp], "calendar_connect with gmail turns Gmail on from the existing grant: \(mail["done"] ?? mail["error"] ?? "")")
         _ = await google.set(.calendar, on: false, for: mm)
-        check(calendar.accounts == [pp] && google.accounts(for: .mail) == [mm] && revoked.isEmpty, "Calendar off on example.org keeps its Gmail and sign-in")
+        check(calendar.accounts == [pp] && google.accounts(for: .mail) == [mm, pp] && revoked.isEmpty, "Calendar off on example.org keeps its Gmail and sign-in")
         _ = await google.set(.mail, on: false, for: mm)
         check(google.accounts == [pp] && google.known == [mm, pp] && revoked == ["r-mm"], "both off revokes the sign-in and keeps the account listed")
         let after = await calendar.run("calendar_find", ["day": "2026-12-10"])

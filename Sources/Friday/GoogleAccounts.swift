@@ -111,13 +111,9 @@ final class GoogleAccounts {
     /// Off: Friday stops using it; with both off the sign-in is revoked and the account stays listed.
     func set(_ service: Service, on: Bool, for email: String) async -> String? {
         if on {
-            if services(email).isEmpty == false, Set(service.scopes).isSubset(of: granted(email)) {
-                setServices(services(email).union([service]), email)
-                return nil
-            }
             do {
-                let signedIn = try await signIn(services(email).union([service]), account: email)
-                if signedIn.email != email { return "Google signed in as \(signedIn.email), not \(email)." }
+                let signedIn = try await enable([service], account: email)
+                if signedIn != email { return "Google signed in as \(signedIn), not \(email)." }
                 return services(email).contains(service) ? nil : "Google didn't allow \(service.label). Tick its box on Google's page."
             } catch {
                 return error.localizedDescription
@@ -126,6 +122,15 @@ final class GoogleAccounts {
         let left = services(email).subtracting([service])
         if left.isEmpty { await revoke(email) } else { setServices(left, email) }
         return nil
+    }
+
+    /// Turns `wanted` on, from what Google already granted when it can, else with one browser sign-in. Returns the email.
+    func enable(_ wanted: Set<Service>, account: String?) async throws -> String {
+        if let account, !services(account).isEmpty, wanted.allSatisfy({ Set($0.scopes).isSubset(of: granted(account)) }) {
+            setServices(services(account).union(wanted), account)
+            return account
+        }
+        return try await signIn(services(account ?? "").union(wanted), account: account).email
     }
 
     func disconnect(_ email: String) async {

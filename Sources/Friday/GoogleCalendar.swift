@@ -33,15 +33,16 @@ final class GoogleCalendar {
     var accounts: [String] { google.accounts(for: .calendar) }
     var connected: Bool { !accounts.isEmpty }
 
-    func connect(account: String?) async -> JSON {
-        if let account, google.known.contains(account) {
-            if let error = await google.set(.calendar, on: true, for: account) { return ["error": error] }
-            return ["done": "Google Calendar \(account) is connected."]
-        }
+    func connect(account: String?, gmail: Bool) async -> JSON {
+        let wanted: Set<GoogleAccounts.Service> = gmail ? [.calendar, .mail] : [.calendar]
+        let names = GoogleAccounts.Service.allCases.filter(wanted.contains).map(\.label).joined(separator: " and ")
         do {
-            let signedIn = try await google.signIn([.calendar], account: account)
-            guard google.services(signedIn.email).contains(.calendar) else { return ["error": "Google didn't allow calendar access for \(signedIn.email)."] }
-            return ["done": "Google Calendar \(signedIn.email) is connected."]
+            let email = try await google.enable(wanted, account: account)
+            let missing = GoogleAccounts.Service.allCases.filter { wanted.contains($0) && !google.services(email).contains($0) }
+            guard missing.isEmpty else {
+                return ["error": "Google didn't allow \(missing.map(\.label).joined(separator: " and ")) for \(email): the user left its box unticked on Google's page. Offer to try again."]
+            }
+            return ["done": "\(names) connected for \(email)." + (gmail ? " The mail tools work from the user's next message." : "")]
         } catch {
             return ["error": "Google sign-in failed: \(error.localizedDescription)"]
         }
@@ -57,7 +58,9 @@ final class GoogleCalendar {
     }
 
     func run(_ name: String, _ arguments: JSON) async -> JSON {
-        if name == "calendar_connect" { return await connect(account: (arguments["account"] as? String).flatMap { $0.isEmpty ? nil : $0.lowercased() }) }
+        if name == "calendar_connect" {
+            return await connect(account: (arguments["account"] as? String).flatMap { $0.isEmpty ? nil : $0.lowercased() }, gmail: arguments["gmail"] as? Bool == true)
+        }
         guard !accounts.isEmpty else {
             return ["error": "Google Calendar isn't connected. Offer to connect it (calendar_connect). To fix the event Friday just made meanwhile, use calendar_day to open its day in Chrome."]
         }
