@@ -280,7 +280,11 @@ public final class AppState: ObservableObject {
     @Published public var micClosed: Bool = false
     public var wakePhrase = "Hey Friday"
     /// A message Friday sent on her own; the drop shows a dot until it is opened.
-    @Published public var nudge: String = ""
+    @Published public var nudge: String = "" {
+        didSet { if nudge != oldValue { quietNudge = false } }
+    }
+    /// The nudge shows no dot or hover text, only in the chat a tap opens; set it after `nudge`.
+    @Published public var quietNudge = false
     /// Interactive agent notifications/questions and Friday ask_question cards shown by the eyes.
     @Published public var prompts: [IslandPromptItem] = []
     @Published public var localAgentPrompts: [IslandPromptItem] = []

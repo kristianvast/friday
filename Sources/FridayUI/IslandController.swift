@@ -228,7 +228,7 @@ struct IslandSurfaceLayout: Equatable {
         let hasNudge = !state.nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasErrorText = state.phase == .error && !state.errorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasActionText = state.phase == .acting && !state.actionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let showsExtra = hasErrorText || hasNudge || hasActionText
+        let showsExtra = hasErrorText || (hasNudge && !state.quietNudge) || hasActionText
         let hoverGrowsUp = isVerticalEdge && model.placement.fraction >= 0.22
 
         let stackUp: Bool
@@ -1927,6 +1927,7 @@ public final class IslandController {
             state.$phase.map { _ in () }.eraseToAnyPublisher(),
             state.$micClosed.map { _ in () }.eraseToAnyPublisher(),
             state.$nudge.map { _ in () }.eraseToAnyPublisher(),
+            state.$quietNudge.map { _ in () }.eraseToAnyPublisher(),
             state.$prompts.map { _ in () }.eraseToAnyPublisher(),
             state.$localAgentPrompts.map { _ in () }.eraseToAnyPublisher(),
             state.$runningAgents.map { _ in () }.eraseToAnyPublisher(),
@@ -2006,7 +2007,7 @@ public final class IslandController {
                 guard let self, let state = self.state else { return }
                 if nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     self.nudgeSeen = false
-                } else if mode == .hover || mode == .compose {
+                } else if mode == .compose || (mode == .hover && !state.quietNudge) {
                     self.nudgeSeen = true
                 } else if self.nudgeSeen {
                     self.nudgeSeen = false

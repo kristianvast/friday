@@ -70,6 +70,10 @@ struct IslandRootView: View {
         !trimmedNudge.isEmpty
     }
 
+    private var showsNudge: Bool {
+        hasNudge && !state.quietNudge
+    }
+
     private var activePromptIndex: Int {
         model.activePromptIndex(in: state)
     }
@@ -282,7 +286,7 @@ struct IslandRootView: View {
         if let prompt = activeNotificationPrompt {
             return PromptVisualTokens.dotColor(for: prompt, palette: palette)
         }
-        if hasNudge {
+        if showsNudge {
             return palette.accentNudge
         }
         if let notchWidget = activeUnifiedNotchWidget {
@@ -1000,7 +1004,7 @@ struct IslandRootView: View {
 
     private func hoverIconButton(for action: DropAction) -> some View {
         let isFocused = model.hoveredAction == action
-        let showNudgeBadge = action == .chat && hasNudge
+        let showNudgeBadge = action == .chat && showsNudge
         let iconVisible = model.hoverIconsShown
         let iconAnimation: Animation
         if reduceMotion {
@@ -1113,7 +1117,7 @@ struct IslandRootView: View {
                     .truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .center)
-        } else if hasNudge {
+        } else if showsNudge {
             Button {
                 onNudgeClick()
             } label: {
@@ -1288,7 +1292,7 @@ struct IslandRootView: View {
                     palette: palette,
                     color: PromptVisualTokens.dotColor(for: prompt, palette: palette)
                 )
-            } else if hasNudge {
+            } else if showsNudge {
                 NudgeDotView(reduceMotion: reduceMotion, palette: palette)
             } else if let notchWidget = activeUnifiedNotchWidget {
                 if notchWidget.focusEnabled && notchWidget.focus.active && (notchWidget.focusReplacesWaveform || !notchWidget.showsMediaCompact) {

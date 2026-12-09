@@ -154,7 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         Updater.shared.start(deliverNudge: { [weak self] message in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive else { return }
-            if state.nudge.isEmpty { state.nudge = message }
+            if state.nudge.isEmpty {
+                state.nudge = message
+                state.quietNudge = true
+            }
         }, inUse: { [weak self] in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive, !Meeting.shared.isRecording else { return true }
             return await Subagents.shared.runningAgentThreads() > 0
@@ -403,7 +406,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             var script = wait + "; if [ -d \"$5/Contents\" ]; then rm -rf \"$6.old\"; [ -e \"$6\" ] && mv \"$6\" \"$6.old\"; if mv \"$5\" \"$6\"; then rm -rf \"$6.old\"; xattr -dr com.apple.quarantine \"$6\" 2>/dev/null; \(lsregister) -f \"$6\" >/dev/null 2>&1; else [ -e \"$6.old\" ] && mv \"$6.old\" \"$6\"; fi; fi"
             // Friday's launch reads the project list, which takes the chat's data lock while no chat server runs, so the chat comes back first.
             if withChat, let chat = FridayAgents.runningApp {
-                script += "; n=0; while { kill -0 \(chat.processIdentifier) 2>/dev/null || pgrep -f \"^($1|$4)/Contents/\" >/dev/null 2>&1; } && [ $n -lt 50 ]; do n=$((n+1)); sleep 0.2; done; \(swap); open -g -a \"$1\"; n=0; until [ -f \"$2\" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 0.2; done"
+                let shown = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])?
+                    .contains { $0[kCGWindowOwnerPID as String] as? pid_t == chat.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0 } ?? false
+                let quiet = unattended ? (shown ? " --args --friday-background" : " --args --friday-hidden") : ""
+                script += "; n=0; while { kill -0 \(chat.processIdentifier) 2>/dev/null || pgrep -f \"^($1|$4)/Contents/\" >/dev/null 2>&1; } && [ $n -lt 50 ]; do n=$((n+1)); sleep 0.2; done; \(swap); open -g -a \"$1\"\(quiet); n=0; until [ -f \"$2\" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 0.2; done"
             } else if !keepChat {
                 script += "; \(swap)"
             }
