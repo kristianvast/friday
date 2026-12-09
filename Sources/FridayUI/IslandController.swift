@@ -605,6 +605,18 @@ final class DropPanel: NSPanel {
     }
 }
 
+private final class DisplayTick: NSObject {
+    let onTick: (CADisplayLink) -> Void
+
+    init(_ onTick: @escaping (CADisplayLink) -> Void) {
+        self.onTick = onTick
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        onTick(link)
+    }
+}
+
 @MainActor
 public final class IslandController {
     public static let shared = IslandController()
@@ -643,6 +655,8 @@ public final class IslandController {
     private static let freshChatAfter: TimeInterval = 60
     private var agentHomeRevealTimer: Timer?
     private var springTimer: Timer?
+    private var springLink: CADisplayLink?
+    private var springTicker: DisplayTick?
     private var flightTimer: Timer?
     private var cheerTimer: Timer?
     private var dockTimer: Timer?
@@ -3183,62 +3197,74 @@ public final class IslandController {
             panel.setFrame(target, display: true)
             return
         }
+        guard let view = panel.contentView else {
+            panel.setFrame(target, display: true)
+            return
+        }
         var current = panel.frame
         var vx: CGFloat = 0
         var vy: CGFloat = 0
         var vw: CGFloat = 0
         var vh: CGFloat = 0
-        let duration: CGFloat = 0.42
-        let bounce: CGFloat = 0.32
-        let omega = 2 * .pi / duration
+        let closing = target.height < current.height
+        let response: CGFloat = closing ? 0.40 : 0.42
+        let dampingRatio: CGFloat = closing ? 0.72 : 0.65
+        let omega = 2 * .pi / response
         let stiffness = omega * omega
-        let damping = 2 * (1 - bounce) * omega
-        let dt: CGFloat = 1.0 / 60.0
-        var steps = 0
+        let damping = 2 * dampingRatio * omega
+        var lastTimestamp: CFTimeInterval = 0
+        var elapsed: CGFloat = 0
 
-        springTimer = Timer.scheduledTimer(withTimeInterval: Double(dt), repeats: true) { [weak self, weak panel] timer in
+        let ticker = DisplayTick { [weak self, weak panel] link in
             MainActor.assumeIsolated {
-                guard let self, self.springTimer === timer, let panel else {
-                    timer.invalidate()
+                guard let self, self.springLink === link, let panel else {
+                    link.invalidate()
                     return
                 }
-                steps += 1
-                let ax = (target.origin.x - current.origin.x) * stiffness - vx * damping
-                let ay = (target.origin.y - current.origin.y) * stiffness - vy * damping
-                let aw = (target.size.width - current.size.width) * stiffness - vw * damping
-                let ah = (target.size.height - current.size.height) * stiffness - vh * damping
-
-                vx += ax * dt
-                vy += ay * dt
-                vw += aw * dt
-                vh += ah * dt
-
-                current.origin.x += vx * dt
-                current.origin.y += vy * dt
-                current.size.width = max(16, current.size.width + vw * dt)
-                current.size.height = max(16, current.size.height + vh * dt)
+                let frameDt = lastTimestamp == 0 ? link.targetTimestamp - link.timestamp : link.timestamp - lastTimestamp
+                lastTimestamp = link.timestamp
+                let step = min(max(CGFloat(frameDt), 1.0 / 240.0), 1.0 / 30.0)
+                elapsed += step
+                let dt = step / 2
+                for _ in 0..<2 {
+                    vx += ((target.origin.x - current.origin.x) * stiffness - vx * damping) * dt
+                    vy += ((target.origin.y - current.origin.y) * stiffness - vy * damping) * dt
+                    vw += ((target.size.width - current.size.width) * stiffness - vw * damping) * dt
+                    vh += ((target.size.height - current.size.height) * stiffness - vh * damping) * dt
+                    current.origin.x += vx * dt
+                    current.origin.y += vy * dt
+                    current.size.width = max(16, current.size.width + vw * dt)
+                    current.size.height = max(16, current.size.height + vh * dt)
+                }
 
                 let done = abs(target.origin.x - current.origin.x) < 0.4
                     && abs(target.origin.y - current.origin.y) < 0.4
                     && abs(target.size.width - current.size.width) < 0.4
                     && abs(target.size.height - current.size.height) < 0.4
-                    && hypot(vx, vy) < 4
-                    || steps >= 60
+                    && hypot(hypot(vx, vy), hypot(vw, vh)) < 4
+                    || elapsed >= 1.0
 
                 if done {
                     panel.setFrame(target, display: true)
                     panel.invalidateShadow()
                     self.stopSpring()
                 } else {
-                    panel.setFrame(current, display: true)
+                    panel.setFrame(current.integral, display: true)
                 }
             }
         }
+        let link = view.displayLink(target: ticker, selector: #selector(DisplayTick.tick(_:)))
+        springTicker = ticker
+        springLink = link
+        link.add(to: .main, forMode: .common)
     }
 
     private func stopSpring() {
         springTimer?.invalidate()
         springTimer = nil
+        springLink?.invalidate()
+        springLink = nil
+        springTicker = nil
     }
 
     private static func loadPlacement() -> DropPlacement {
