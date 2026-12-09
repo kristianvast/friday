@@ -143,13 +143,13 @@ struct NotchWidgetLockScreenWidgetsView: View {
                             HStack(spacing: 5) {
                                 Image(systemName: notchWidget.weather.symbol)
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(NotchWidgetPalette.amberBrighter)
+                                    .foregroundStyle(Color.white)
                                 Text("\(Int(notchWidget.weather.temperatureC.rounded()))°")
                                     .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                                 if notchWidget.weather.precipitationChance >= 20 {
                                     Text("\(notchWidget.weather.precipitationChance)%")
                                         .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-                                        .foregroundStyle(NotchWidgetPalette.skyBright)
+                                        .foregroundStyle(Color.white.opacity(0.6))
                                 }
                             }
                         }
@@ -160,7 +160,7 @@ struct NotchWidgetLockScreenWidgetsView: View {
                             HStack(spacing: 5) {
                                 Image(systemName: notchWidget.focus.symbol)
                                     .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                                    .foregroundStyle(Color.white)
                                 Text(notchWidget.focus.name)
                                     .font(.system(size: 11, weight: .medium))
                                     .lineLimit(1)
@@ -173,7 +173,7 @@ struct NotchWidgetLockScreenWidgetsView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: notchWidget.battery.isCharging ? "bolt.fill" : "battery.100")
                                     .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(notchWidget.battery.isCharging ? NotchWidgetPalette.charging : Color.white.opacity(0.85))
+                                    .foregroundStyle(Color.white.opacity(0.85))
                                 Text("\(notchWidget.battery.percentage)%")
                                     .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                             }
@@ -185,7 +185,7 @@ struct NotchWidgetLockScreenWidgetsView: View {
                     widgetPill {
                         HStack(spacing: 6) {
                             Capsule()
-                                .fill(Color(notchWidgetHex: next.colorHex))
+                                .fill(Color.white.opacity(0.3))
                                 .frame(width: 3, height: 14)
                             Text(next.title)
                                 .font(.system(size: 11.5, weight: .medium))
@@ -210,7 +210,6 @@ struct NotchWidgetLockScreenWidgetsView: View {
 
     private func lockScreenPlayerCard(notchWidget: NotchWidgetState) -> some View {
         let media = notchWidget.media
-        let accent = Color(notchWidgetHex: media.artworkColorHex)
         return VStack(spacing: 10) {
             HStack(spacing: 10) {
                 NotchWidgetArtworkView(media: media, size: 46, cornerRadius: 10, showGlow: false)
@@ -234,7 +233,7 @@ struct NotchWidgetLockScreenWidgetsView: View {
                 progress: media.progress,
                 duration: media.duration,
                 active: true,
-                accent: accent,
+                accent: Color.white.opacity(0.6),
                 reduceMotion: reduceMotion
             ) { pos in
                 model.state.performNotchWidgetAction("media_seek", ["position": pos])

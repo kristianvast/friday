@@ -220,7 +220,7 @@ private struct NotchWidgetFallbackRootView: View {
                     } else if notchWidget.focusEnabled && notchWidget.focus.active {
                         Image(systemName: notchWidget.focus.symbol)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                            .foregroundStyle(Color.white)
                     }
                 }
                 .clipped()
@@ -233,7 +233,7 @@ private struct NotchWidgetFallbackRootView: View {
                     } else if notchWidget.focusEnabled && notchWidget.focus.active {
                         Image(systemName: notchWidget.focus.symbol)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                            .foregroundStyle(Color.white)
                     }
                 }
                 .clipped()

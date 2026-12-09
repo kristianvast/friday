@@ -161,9 +161,6 @@ struct NotchWidgetAirPodsView: View {
             TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 30.0, paused: reduceMotion)) { timeline in
                 let angle = reduceMotion ? 0 : sin(timeline.date.timeIntervalSinceReferenceDate * 2.2) * 24
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(accentColor.opacity(0.16))
-                        .frame(width: size, height: size)
                     Image(systemName: fallbackSymbol)
                         .font(.system(size: size * 0.48, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.94))

@@ -238,7 +238,6 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
 
     var body: some View {
         let peek = notchWidget.peek
-        let accent = Color(notchWidgetHex: peek.colorHex)
         let bodyW = max(0, dropWidth - earRadius * 2)
         let wingW = max(0, (bodyW - notchWidth) * 0.5)
 
@@ -252,12 +251,10 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                                 faceView()
                                     .frame(width: 32, height: notchHeight - 4)
                             }
-                            if peek.kind == "lock" {
-                                NotchWidgetLockIcon(unlocked: peek.isUnlocking, size: 15, color: NotchWidgetPalette.stoneBrighter)
-                            } else if !showsFridayEyes {
+                            if !showsFridayEyes && peek.kind != "lock" {
                                 Image(systemName: peek.icon)
                                     .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(accent)
+                                    .foregroundStyle(.white)
                             }
                         }
                     }
@@ -270,16 +267,12 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                     .overlay {
                         HStack(spacing: 5) {
                             if let pct = peek.batteryPercent {
-                                NotchWidgetBatteryRing(percent: pct, color: accent)
+                                NotchWidgetBatteryRing(percent: pct, color: .white)
                             } else if !peek.badgeText.isEmpty {
                                 Text(peek.badgeText)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(accent)
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white)
                                     .lineLimit(1)
-                            } else {
-                                Image(systemName: peek.icon)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(accent)
                             }
                         }
                         .padding(.horizontal, 6)
@@ -294,17 +287,13 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                     NotchWidgetAirPodsView(
                         videoPath: notchWidget.bluetooth3DModels ? peek.videoPath : "",
                         fallbackSymbol: peek.icon,
-                        accentColor: accent,
+                        accentColor: .white,
                         size: 36,
                         reduceMotion: reduceMotion
                     )
                 } else if peek.kind == "lock" {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(accent.opacity(0.16))
-                            .frame(width: 32, height: 32)
-                        NotchWidgetLockIcon(unlocked: peek.isUnlocking, size: 17, color: accent)
-                    }
+                    NotchWidgetLockIcon(unlocked: peek.isUnlocking, size: 20, color: .white)
+                        .frame(width: 32, height: 32)
                 } else if peek.kind == "media" && notchWidget.media.active {
                     NotchWidgetArtworkView(
                         media: notchWidget.media,
@@ -315,27 +304,23 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                         reduceMotion: reduceMotion
                     )
                 } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(accent.opacity(0.16))
-                            .frame(width: 32, height: 32)
-                        Image(systemName: peek.icon)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(accent)
-                    }
+                    Image(systemName: peek.icon)
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
                     NotchWidgetMarqueeText(
                         text: peek.title,
-                        font: .system(size: 12.5, weight: .semibold),
-                        color: NotchWidgetPalette.stoneBrighter,
+                        font: .system(size: 13, weight: .semibold),
+                        color: .white,
                         reduceMotion: reduceMotion
                     )
                     if !peek.subtitle.isEmpty {
                         Text(peek.subtitle)
-                            .font(.system(size: 11, weight: .regular))
-                            .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.68))
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(Color.white.opacity(0.5))
                             .lineLimit(1)
                     }
                 }
@@ -348,11 +333,11 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                         onDismiss()
                     } label: {
                         Text(peek.actionLabel)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.black)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(accent, in: Capsule())
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 } else if peek.kind == "media" && notchWidget.media.active {
@@ -376,7 +361,7 @@ struct NotchWidgetBatteryRing: View {
         HStack(spacing: 4) {
             ZStack {
                 Circle()
-                    .stroke(color.opacity(0.28), lineWidth: 2.2)
+                    .stroke(color.opacity(0.22), lineWidth: 2.2)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(100, max(0, percent))) / 100.0)
                     .stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
@@ -386,7 +371,7 @@ struct NotchWidgetBatteryRing: View {
 
             Text("\(percent)%")
                 .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(NotchWidgetPalette.stoneBrighter.opacity(0.88))
+                .foregroundStyle(Color.white)
         }
     }
 }
@@ -472,10 +457,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                                         .lineLimit(1)
                                 }
                             }
-                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
-                            .background(Color(notchWidgetHex: notchWidget.focus.colorHex).opacity(0.18), in: Capsule())
+                            .foregroundStyle(Color.white.opacity(0.85))
                         } else if notchWidget.battery.hasBattery && (notchWidget.battery.isCharging || notchWidget.battery.percentage <= 20) {
                             let isLow = !notchWidget.battery.isCharging && notchWidget.battery.percentage <= 20
                             HStack(spacing: 2) {
@@ -484,7 +466,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                                 Text("\(notchWidget.battery.percentage)%")
                                     .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                             }
-                            .foregroundStyle(isLow ? NotchWidgetPalette.lowBattery : NotchWidgetPalette.charging)
+                            .foregroundStyle(Color.white.opacity(isLow ? 1 : 0.85))
                         }
                     }
                     .padding(.leading, 8)
@@ -666,11 +648,8 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                     Spacer()
                     if !dayEvents.isEmpty {
                         Text("\(dayEvents.count)")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(NotchWidgetPalette.stoneMuted)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(NotchWidgetPalette.buttonFill, in: Capsule())
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.5))
                     }
                     Button {
                         onAction("calendar_open_app", [:])
@@ -751,7 +730,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                     Button("Today") { selectedDayKey = todayKey }
                         .buttonStyle(.plain)
                         .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(NotchWidgetPalette.teal)
+                        .foregroundStyle(Color.white.opacity(0.7))
                 }
             }
 
@@ -776,17 +755,17 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                             VStack(spacing: 1) {
                                 Text("\(dayNum)")
                                     .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .medium, design: .rounded).monospacedDigit())
-                                    .foregroundStyle(isToday ? Color.black : (isSelected ? NotchWidgetPalette.stoneBrighter : NotchWidgetPalette.stoneMuted.opacity(0.78)))
+                                    .foregroundStyle(isToday ? Color.black : (isSelected ? Color.white : Color.white.opacity(0.6)))
                                     .frame(width: 17, height: 15)
                                     .background(
-                                        isToday ? NotchWidgetPalette.teal : (isSelected ? NotchWidgetPalette.buttonFocusFill : Color.clear),
+                                        isToday ? Color.white : (isSelected ? Color.white.opacity(0.14) : Color.clear),
                                         in: RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     )
                                 HStack(spacing: 1.5) {
                                     if notchWidget.useEventIndicators {
                                         ForEach(Array(dots.prefix(3).enumerated()), id: \.offset) { _, hex in
                                             Circle()
-                                                .fill(notchWidget.useColoredCalendarIndicator ? Color(notchWidgetHex: hex) : NotchWidgetPalette.stoneMuted)
+                                                .fill(Color.white.opacity(0.55))
                                                 .frame(width: 2.5, height: 2.5)
                                         }
                                     }
@@ -830,16 +809,16 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                             .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.50))
                         Text("\(num)")
                             .font(.system(size: 10, weight: isSelected || isToday ? .bold : .medium, design: .rounded).monospacedDigit())
-                            .foregroundStyle(isToday ? Color.black : NotchWidgetPalette.stoneBrighter)
+                            .foregroundStyle(isToday ? Color.black : Color.white)
                             .frame(width: 20, height: 17)
                             .background(
-                                isToday ? NotchWidgetPalette.teal : (isSelected ? NotchWidgetPalette.buttonFocusFill : Color.clear),
+                                isToday ? Color.white : (isSelected ? Color.white.opacity(0.14) : Color.clear),
                                 in: RoundedRectangle(cornerRadius: 5, style: .continuous)
                             )
                         HStack(spacing: 1.5) {
-                            ForEach(Array(dots.prefix(2).enumerated()), id: \.offset) { _, hex in
+                            ForEach(Array(dots.prefix(2).enumerated()), id: \.offset) { _, _ in
                                 Circle()
-                                    .fill(Color(notchWidgetHex: hex))
+                                    .fill(Color.white.opacity(0.55))
                                     .frame(width: 2.5, height: 2.5)
                             }
                         }
@@ -857,8 +836,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
         return HStack(spacing: 10) {
             Image(systemName: w.symbol)
                 .font(.system(size: 22, weight: .medium))
-                .symbolRenderingMode(.multicolor)
-                .foregroundStyle(NotchWidgetPalette.amberBrighter)
+                .foregroundStyle(Color.white)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(Int(w.temperatureC.rounded()))°")
@@ -875,18 +853,13 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(NotchWidgetPalette.containerFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NotchWidgetPalette.containerBorder, lineWidth: 0.6))
-        .padding(.top, 4)
+        .padding(.top, 8)
     }
 
     private func calendarRow(_ ev: NotchWidgetCalendarEvent) -> some View {
-        let color = notchWidget.useCalendarColor ? Color(notchWidgetHex: ev.colorHex) : NotchWidgetPalette.skyBright
         return HStack(spacing: 8) {
             Capsule(style: .continuous)
-                .fill(color)
+                .fill(Color.white.opacity(0.3))
                 .frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ev.title)
@@ -905,10 +878,10 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                 } label: {
                     Text(ev.meetingLabel.isEmpty ? "Join" : ev.meetingLabel)
                         .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 7)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(color, in: Capsule())
+                        .background(Color.white.opacity(0.14), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
