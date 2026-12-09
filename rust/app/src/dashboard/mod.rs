@@ -213,6 +213,7 @@ pub(crate) fn open_dashboard_window(app: &AppHandle, page: Option<&str>) {
     };
     match builder.build() {
         Ok(win) => {
+            crate::tray::set_window_icon(&win);
             let _f = win.set_focus();
         }
         Err(err) => Log::write(&format!("dashboard: failed to open window: {err}")),

@@ -155,15 +155,15 @@ export function PrivacyPage({
         <DashboardDivider />
         <div className="dash-row">
           <div className="dash-col">
-            <span className="dash-title">Show in Taskbar</span>
+            <span className="dash-title">Desktop shortcut</span>
             <span className="dash-caption">
-              Keeps Friday’s icon in the taskbar as well as the system tray.
+              Keeps a Friday shortcut on the desktop. Opening it while Friday runs opens Friday Chat.
             </span>
           </div>
           <span className="dash-spacer" />
           <ToggleSwitch
             checked={data.showInDock}
-            ariaLabel="Show in Taskbar"
+            ariaLabel="Desktop shortcut"
             onChange={(v) =>
               void dashboardInvokeSafe<PrivacySnapshot>(
                 "dashboard_privacy_set_startup",

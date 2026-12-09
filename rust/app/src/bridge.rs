@@ -248,7 +248,7 @@ fn install_log_only_listeners(app: &AppHandle) {
     let handle = app.clone();
     app.listen("drop-chat-open-window", move |_| {
         Log::write("bridge: outbound drop-chat-open-window");
-        chat_bridge::open_chat_window(&handle);
+        chat_bridge::open_chat(&handle);
     });
     app.listen("drop-projects-refresh", |_| {
         Log::write("bridge: outbound drop-projects-refresh");

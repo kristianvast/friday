@@ -2,7 +2,7 @@ use friday_core::log::Log;
 use tauri::AppHandle;
 use url::Url;
 
-use crate::signin;
+use crate::{chat_bridge, onboarding_bridge, signin};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FridayLink {
@@ -36,6 +36,9 @@ pub(crate) fn handle_argv(app: &AppHandle, args: &[String]) {
         args.len(),
         links.len()
     ));
+    if links.is_empty() && !onboarding_bridge::is_needed(app) {
+        chat_bridge::open_chat(app);
+    }
     for link in links {
         dispatch_link(app, link);
     }

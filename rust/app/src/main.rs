@@ -187,6 +187,7 @@ fn main() -> tauri::Result<()> {
 fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let home = FridayHome::resolve().map_err(std::io::Error::other)?;
     Log::init(&home);
+    platform::claim_taskbar_identity();
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     let overrides = parse_cli_overrides(&cli_args);
     let settings = Arc::new(Settings::load(&home, overrides).map_err(std::io::Error::other)?);

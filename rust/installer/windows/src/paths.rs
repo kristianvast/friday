@@ -6,6 +6,7 @@ pub const APP_EXE_NAME: &str = "friday.exe";
 pub const SETUP_EXE_NAME: &str = "FridaySetup.exe";
 pub const ICON_FILE_NAME: &str = "friday.ico";
 pub const SHORTCUT_FILE_NAME: &str = "Friday.lnk";
+pub const APP_USER_MODEL_ID: &str = "com.kristianvastveit.friday";
 
 pub const UNINSTALL_REG_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Friday";
 pub const RUN_REG_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";

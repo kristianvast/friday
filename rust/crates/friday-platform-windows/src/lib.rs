@@ -9,6 +9,7 @@ mod field;
 mod field_sel;
 mod input;
 mod screen;
+mod shell;
 mod tabs;
 mod talk_key;
 
@@ -17,6 +18,7 @@ pub use desktop::WindowsDesktop;
 pub use field::WindowsField;
 pub use input::WindowsInput;
 pub use screen::WindowsScreen;
+pub use shell::{claim_taskbar_identity, show_on_desktop};
 pub use talk_key::WindowsTalkKey;
 
 use friday_platform::PlatformError;

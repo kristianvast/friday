@@ -130,6 +130,7 @@ pub(crate) fn dashboard_privacy_set_startup(
         dash.settings
             .set_show_in_dock(v)
             .map_err(|e| e.to_string())?;
+        crate::platform::show_on_desktop(v);
     }
     Ok(build_privacy_snapshot(&dash))
 }

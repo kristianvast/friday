@@ -76,7 +76,7 @@ export function FridayGetsLostStep({ state, onAction }: StepProps) {
     <div className="onb-step-col onb-center">
       <IntroHeader
         title="Sometimes Friday gets lost"
-        subtitle="If your system tray is crowded, you can keep Friday pinned to your taskbar."
+        subtitle="If your system tray is crowded, keep a Friday shortcut on your desktop. Opening it while Friday runs opens Friday Chat."
       />
       <div className="onb-spacer" />
       <div className="onb-card onb-full">
@@ -99,7 +99,7 @@ export function FridayGetsLostStep({ state, onAction }: StepProps) {
           className="onb-btn-gel onb-btn-wide"
           onClick={() => onAction({ type: "setDock", inDock: true })}
         >
-          Keep in taskbar
+          Add to desktop
         </button>
         <button
           type="button"

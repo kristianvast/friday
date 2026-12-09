@@ -84,6 +84,7 @@ fn dispatch_action(
         A::SetDock { in_dock } => {
             state.added_to_dock = in_dock;
             let _saved = bridge.settings.set_show_in_dock(in_dock);
+            crate::platform::show_on_desktop(in_dock);
             state.advance_pre_sign_in();
         }
         A::PickDiscovery { channel, detail } => {

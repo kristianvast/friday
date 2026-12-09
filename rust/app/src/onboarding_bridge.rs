@@ -165,6 +165,16 @@ fn on_account_changed(app: &AppHandle, signed_in: bool) {
     }
 }
 
+pub(crate) fn is_needed(app: &AppHandle) -> bool {
+    app.try_state::<OnboardingBridge>().is_some_and(|bridge| {
+        bridge
+            .persistence
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_needed()
+    })
+}
+
 pub(crate) fn maybe_open_on_launch(app: &AppHandle, cli_args: &[String]) {
     let Some(bridge) = app.try_state::<OnboardingBridge>() else {
         return;

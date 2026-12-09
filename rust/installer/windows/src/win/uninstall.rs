@@ -9,7 +9,7 @@ pub fn run_uninstall(purge_data: bool) -> Result<(), SetupError> {
     let _ = process::close_running_friday()?;
 
     registry::remove_install_entries()?;
-    shortcut::remove_start_menu_shortcut(&layout)?;
+    shortcut::remove_shortcuts(&layout)?;
 
     remove_file_if_present(&layout.app_exe)?;
     remove_file_if_present(&layout.icon_file)?;

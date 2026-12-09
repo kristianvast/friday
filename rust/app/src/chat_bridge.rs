@@ -171,6 +171,26 @@ pub(crate) fn handle_drop_new(app: &AppHandle) {
     let _emitted = app.emit("chat-store-updated", json!({}));
 }
 
+pub(crate) fn open_chat(app: &AppHandle) {
+    let launched = friday_core::subagents::desk_locate::installed_location().is_some_and(|chat| {
+        match std::process::Command::new(&chat.executable).spawn() {
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    let _exit = child.wait();
+                });
+                true
+            }
+            Err(err) => {
+                Log::write(&format!("chat: could not open Friday Chat: {err}"));
+                false
+            }
+        }
+    });
+    if !launched {
+        open_chat_window(app);
+    }
+}
+
 pub(crate) fn open_chat_window(app: &AppHandle) {
     if let Some(existing) = app.get_webview_window(CHAT_WINDOW_LABEL) {
         let _u = existing.unminimize();
@@ -197,6 +217,7 @@ pub(crate) fn open_chat_window(app: &AppHandle) {
     };
     match builder.build() {
         Ok(win) => {
+            crate::tray::set_window_icon(&win);
             let _f = win.set_focus();
         }
         Err(err) => Log::write(&format!("chat: failed to open chat window: {err}")),

@@ -3,7 +3,7 @@ use friday_core::log::Log;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Wry};
+use tauri::{AppHandle, WebviewWindow, Wry};
 
 use crate::{chat_bridge, dashboard, links, onboarding_bridge, signin};
 
@@ -18,6 +18,14 @@ const ID_RESTART: &str = "tray-restart";
 const ID_QUIT: &str = "tray-quit";
 
 const ICON_BYTES: &[u8] = include_bytes!("../icons/32x32.png");
+const WINDOW_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128@2x.png");
+
+pub(crate) fn set_window_icon(window: &WebviewWindow) {
+    match Image::from_bytes(WINDOW_ICON_BYTES).and_then(|icon| window.set_icon(icon)) {
+        Ok(()) => {}
+        Err(err) => Log::write(&format!("app: window icon not set: {err}")),
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TrayMenuModel {
@@ -134,7 +142,7 @@ pub(crate) fn update_menu(app: &AppHandle, state: &AccountState) {
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
-        ID_CHAT => chat_bridge::open_chat_window(app),
+        ID_CHAT => chat_bridge::open_chat(app),
         ID_DASHBOARD => dashboard::open_dashboard_window(app, None),
         ID_ONBOARDING => onboarding_bridge::replay(app),
         ID_SIGN_IN => signin::start_sign_in(app),

@@ -2,6 +2,22 @@ use std::sync::Arc;
 
 use friday_platform::{DesktopEnv, Input, PlatformError, Screen, TalkKey, TextField};
 
+pub(crate) fn claim_taskbar_identity() {
+    #[cfg(windows)]
+    if let Err(err) = friday_platform_windows::claim_taskbar_identity() {
+        friday_core::log::Log::write(&format!("app: taskbar identity not set: {err}"));
+    }
+}
+
+pub(crate) fn show_on_desktop(show: bool) {
+    #[cfg(windows)]
+    if let Err(err) = friday_platform_windows::show_on_desktop(show) {
+        friday_core::log::Log::write(&format!("app: desktop shortcut not updated: {err}"));
+    }
+    #[cfg(not(windows))]
+    let _ = show;
+}
+
 pub(crate) struct Host {
     screen: Arc<dyn Screen>,
     input: Arc<dyn Input>,
