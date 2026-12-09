@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launchedAtLogin = false
     private var registered: Set<Permissions.Kind> = []
     private var quitConfirmed = false
+    private let launchedAt = Date()
     private var menuPublisher: Timer?
     private var publishedMenu = Data()
 
@@ -240,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         #endif
         LaunchAtLogin.syncOnLaunch()
-        Log.write("app: launched\(launchedAtLogin ? " at login" : "")\(Config.ready ? "" : ", not configured")")
+        Log.write("app: launched \(BuildInfo.current.label)\(launchedAtLogin ? " at login" : "")\(Config.ready ? "" : ", not configured")")
         Permissions.shared.changed = { [weak self] in self?.permission($0, $1) }
         Task { await Permissions.shared.refresh() }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { _ in
@@ -506,7 +507,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let updateItem = item(updater.menuTitle, symbol: updateSymbol, #selector(openUpdates))
         updateItem.isEnabled = !updater.isBusy
         menu.addItem(updateItem)
-        menu.addItem(item("Restart Friday", symbol: "arrow.clockwise", #selector(restartFromMenu)))
+        let running = item("Friday \(BuildInfo.current.label)", symbol: "info.circle", nil)
+        running.isEnabled = false
+        menu.addItem(running)
+        let restartTitle = BuildInfo.installed(after: launchedAt).map { "Restart to Load Build \($0.build) · \($0.shortCommit)" } ?? "Restart Friday"
+        menu.addItem(item(restartTitle, symbol: "arrow.clockwise", #selector(restartFromMenu)))
         if !dock { menu.addItem(item("Quit", symbol: "power", #selector(quit), key: "q", modifiers: [.command])) }
     }
 

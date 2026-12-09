@@ -22,8 +22,25 @@ struct BuildInfo: Equatable, Sendable {
         build > 0 ? "\(version) (\(build))" : version
     }
 
-    static let current: BuildInfo = {
-        let info = Bundle.main.infoDictionary ?? [:]
+    var label: String {
+        shortCommit.isEmpty ? displayVersion : "\(displayVersion) · \(shortCommit)"
+    }
+
+    static let current = BuildInfo(info: Bundle.main.infoDictionary ?? [:])
+
+    /// The build on disk at this app's path, when it was installed after `date` (while this process was already running).
+    static func installed(after date: Date) -> BuildInfo? {
+        guard let binary = Bundle.main.executableURL,
+              let written = try? binary.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              written > date,
+              let info = NSDictionary(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")) as? [String: Any]
+        else { return nil }
+        return BuildInfo(info: info)
+    }
+}
+
+extension BuildInfo {
+    private init(info: [String: Any]) {
         let version = (info["CFBundleShortVersionString"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "0.2.0"
         let build = Int((info["CFBundleVersion"] as? String) ?? "") ?? 0
         let rawChannel = (info["FridayBuildChannel"] as? String)?.lowercased()
@@ -32,8 +49,8 @@ struct BuildInfo: Equatable, Sendable {
         let branch = (info["FridayBuildBranch"] as? String) ?? ""
         let dirtyAtBuild = (info["FridayBuildDirty"] as? Bool) ?? false
         let plistRepo = (info["FridaySourceRepo"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let sourceRepo: String? = channel == .local ? (plistRepo ?? detectCheckoutRoot()) : nil
-        return BuildInfo(
+        let sourceRepo: String? = channel == .local ? (plistRepo ?? Self.detectCheckoutRoot()) : nil
+        self.init(
             version: version,
             build: build,
             channel: channel,
@@ -42,7 +59,7 @@ struct BuildInfo: Equatable, Sendable {
             dirtyAtBuild: dirtyAtBuild,
             sourceRepo: sourceRepo
         )
-    }()
+    }
 
     static func detectCheckoutRoot(startingAt start: URL = Bundle.main.bundleURL) -> String? {
         let fm = FileManager.default

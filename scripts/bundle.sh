@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 
 CONFIG="release"
 RELAUNCH=0
+ALLOW_OLDER=0
 SKIP_INSTALL="${FRIDAY_SKIP_INSTALL:-0}"
 for arg in "$@"; do
     case "$arg" in
@@ -11,8 +12,9 @@ for arg in "$@"; do
         --release) CONFIG="release" ;;
         --relaunch) RELAUNCH=1 ;;
         --no-install) SKIP_INSTALL=1 ;;
+        --allow-older) ALLOW_OLDER=1 ;;
         -h|--help)
-            echo "Usage: scripts/bundle.sh [--debug|--release] [--relaunch] [--no-install]"
+            echo "Usage: scripts/bundle.sh [--debug|--release] [--relaunch] [--no-install] [--allow-older]"
             exit 0
             ;;
         *)
@@ -24,6 +26,20 @@ done
 
 cert_authority() {
     codesign -dvv "$1" 2>&1 | awk -F= '/^Authority=/{print $2; exit}'
+}
+
+cdhash() {
+    codesign -dvvv "$1" 2>&1 | awk -F= '/^CDHash=/{print $2; exit}'
+}
+
+chat_source_key() {
+    git -C "$1" rev-parse HEAD >/dev/null 2>&1 || return 0
+    {
+        echo "$IDENTITY"
+        git -C "$1" rev-parse HEAD
+        git -C "$1" status --porcelain
+        (cd "$1" && git ls-files -z -m -o --exclude-standard | xargs -0 shasum 2>/dev/null) || true
+    } | shasum | awk '{print $1}'
 }
 
 identity() {
@@ -70,6 +86,15 @@ fi
 PREV_AUTHORITY=""
 [ -d "$INSTALL" ] && PREV_AUTHORITY="$(cert_authority "$INSTALL" || true)"
 
+if [ "$SKIP_INSTALL" != "1" ] && [ "$ALLOW_OLDER" != "1" ] && [ -d "$INSTALL" ]; then
+    INSTALLED_COMMIT="$(/usr/libexec/PlistBuddy -c "Print FridayBuildCommit" "$INSTALL/Contents/Info.plist" 2>/dev/null || true)"
+    if [ -n "$INSTALLED_COMMIT" ] && ! git merge-base --is-ancestor "$INSTALLED_COMMIT" HEAD 2>/dev/null; then
+        echo "Not installing: $INSTALL was built from ${INSTALLED_COMMIT:0:7}, which this checkout (${BRANCH:-detached} at ${COMMIT:0:7}) does not contain. Installing would go back to older code."
+        echo "Merge that commit first, pass --allow-older to install anyway, or --no-install to only build."
+        exit 1
+    fi
+fi
+
 AGENTS_INSTALL="/Applications/Friday Chat.app"
 AGENTS_LEGACY_INSTALL="/Applications/Friday Agents Chat.app"
 AGENTS_STAGED="$HOME/Library/Application Support/Friday/Pending/Friday Chat.app"
@@ -79,6 +104,8 @@ BIN="$(swift build -c "$CONFIG" --show-bin-path)/Friday"
 
 AGENTS_APP="${FRIDAY_AGENTS_APP:-}"
 AGENTS_STAGE=""
+CHAT_STAMP=".build/friday-chat.stamp"
+CHAT_KEY=""
 trap 'if [ -n "$AGENTS_STAGE" ]; then rm -rf "$AGENTS_STAGE"; fi' EXIT
 
 if [ -z "$AGENTS_APP" ] && [ "${FRIDAY_SKIP_AGENTS:-0}" != "1" ]; then
@@ -87,23 +114,30 @@ if [ -z "$AGENTS_APP" ] && [ "${FRIDAY_SKIP_AGENTS:-0}" != "1" ]; then
         echo "Friday Chat source not found at $AGENTS_SOURCE. Clone kristianvast/friday-chat there, set FRIDAY_AGENTS_SOURCE, or set FRIDAY_SKIP_AGENTS=1 to build Friday without it."
         exit 1
     fi
-    AGENTS_STAGE="$(mktemp -d)"
-    echo "Building Friday Chat from $AGENTS_SOURCE at $(git -C "$AGENTS_SOURCE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-    (
-        cd "$AGENTS_SOURCE"
-        if ! command -v pnpm >/dev/null; then
-            mkdir -p "$AGENTS_STAGE/bin"
-            printf '#!/bin/sh\nexec corepack pnpm "$@"\n' > "$AGENTS_STAGE/bin/pnpm"
-            chmod +x "$AGENTS_STAGE/bin/pnpm"
-            PATH="$AGENTS_STAGE/bin:$PATH"
+    CHAT_KEY="$(chat_source_key "$AGENTS_SOURCE")"
+    CHAT_CURRENT="$AGENTS_INSTALL"
+    [ -d "$AGENTS_STAGED" ] && CHAT_CURRENT="$AGENTS_STAGED"
+    if [ "$SKIP_INSTALL" != "1" ] && [ -n "$CHAT_KEY" ] && [ "$(cat "$CHAT_STAMP" 2>/dev/null)" = "$CHAT_KEY $(cdhash "$CHAT_CURRENT")" ]; then
+        echo "Friday Chat source in $AGENTS_SOURCE is unchanged since the last build; keeping $CHAT_CURRENT"
+    else
+        AGENTS_STAGE="$(mktemp -d)"
+        echo "Building Friday Chat from $AGENTS_SOURCE at $(git -C "$AGENTS_SOURCE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+        (
+            cd "$AGENTS_SOURCE"
+            if ! command -v pnpm >/dev/null; then
+                mkdir -p "$AGENTS_STAGE/bin"
+                printf '#!/bin/sh\nexec corepack pnpm "$@"\n' > "$AGENTS_STAGE/bin/pnpm"
+                chmod +x "$AGENTS_STAGE/bin/pnpm"
+                PATH="$AGENTS_STAGE/bin:$PATH"
+            fi
+            CSC_NAME="${IDENTITY#*: }" PATH="$PWD/node_modules/.bin:$PATH" \
+                node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --signed --output-dir "$AGENTS_STAGE"
+        )
+        AGENTS_APP="$(find "$AGENTS_STAGE" -maxdepth 3 -name 'Friday Chat.app' -type d | head -1 || true)"
+        if [ -z "$AGENTS_APP" ]; then
+            echo "The Friday Chat build in $AGENTS_SOURCE produced no 'Friday Chat.app'."
+            exit 1
         fi
-        CSC_NAME="${IDENTITY#*: }" PATH="$PWD/node_modules/.bin:$PATH" \
-            node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --signed --output-dir "$AGENTS_STAGE"
-    )
-    AGENTS_APP="$(find "$AGENTS_STAGE" -maxdepth 3 -name 'Friday Chat.app' -type d | head -1 || true)"
-    if [ -z "$AGENTS_APP" ]; then
-        echo "The Friday Chat build in $AGENTS_SOURCE produced no 'Friday Chat.app'."
-        exit 1
     fi
 fi
 
@@ -210,6 +244,7 @@ if [ -d "$AGENTS_APP" ]; then
         /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$AGENTS_INSTALL"
         echo "INSTALLED $AGENTS_INSTALL"
     fi
+    [ -z "$CHAT_KEY" ] || echo "$CHAT_KEY $(cdhash "$AGENTS_APP")" > "$CHAT_STAMP"
 fi
 
 if [ -n "$PREV_AUTHORITY" ] && [ -n "$NEW_AUTHORITY" ] && [ "$PREV_AUTHORITY" != "$NEW_AUTHORITY" ]; then
