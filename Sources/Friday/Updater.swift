@@ -50,6 +50,7 @@ final class Updater: ObservableObject {
     private var lastNotifiedKey: String?
     private var started = false
     private var chatStaged = false
+    private let launched = Date()
 
     static var stagedRelease: URL { Config.home.appendingPathComponent("Pending/Friday.app") }
 
@@ -112,10 +113,10 @@ final class Updater: ObservableObject {
         if build.channel == .release {
             let staged = (NSDictionary(contentsOf: Self.stagedRelease.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String).flatMap(Int.init)
             if let staged, staged > build.build { readyBuild = staged } else { try? FileManager.default.removeItem(at: Self.stagedRelease) }
-            IdleMonitor.shared.start()
-            awayTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-                Task { @MainActor in await self?.installWhenAway() }
-            }
+        }
+        IdleMonitor.shared.start()
+        awayTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.installWhenAway() }
         }
         Task {
             try? await Task.sleep(for: .seconds(8))
@@ -214,7 +215,10 @@ final class Updater: ObservableObject {
             guard IdleMonitor.shared.isUserAway, await inUse?() == false else { return }
         }
         let chatWaiting = FridayAgents.runningApp != nil && FileManager.default.fileExists(atPath: FridayAgents.stagedApp)
-        if readyBuild != nil || chatWaiting {
+        let newBuild = build.channel == .local
+            ? BuildInfo.installed(after: launched) != nil || Plugins.shared.changedOnDisk
+            : readyBuild != nil
+        if newBuild || chatWaiting {
             Log.write("updater: installing while away")
             restart?(true)
         } else {
@@ -225,7 +229,7 @@ final class Updater: ObservableObject {
     private func announceUpdate() {
         let last = UserDefaults.standard.integer(forKey: "lastLaunchedBuild")
         UserDefaults.standard.set(build.build, forKey: "lastLaunchedBuild")
-        if build.channel == .release, last > 0, build.build > last {
+        if last > 0, build.build > last {
             deliverNudge?("Friday updated to \(build.displayVersion).")
         }
     }

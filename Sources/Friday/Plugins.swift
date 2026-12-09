@@ -299,6 +299,9 @@ final class Plugins: ObservableObject {
         }
     }
 
+    /// `bun scripts/install.ts` in ../friday-extensions rewrites plugins.json; this Friday loads that only on a restart.
+    var changedOnDisk: Bool { Self.readSaved() != installed }
+
     func applyStagedUpdates() async {
         guard !staged.isEmpty else { return }
         for listing in staged {

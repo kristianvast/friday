@@ -75,6 +75,25 @@ struct UpdatesPage: View {
             }
 
             phaseStatusView
+
+            DashboardDivider()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Update automatically")
+                        .font(.body)
+                    Text(updater.build.channel == .local
+                        ? "Restarts into newer Friday, Friday Chat and extension builds you installed while you're away, never while an agent is working."
+                        : "Friday, Friday Chat and extensions download in the background and install while you're away, never while an agent is working.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: $autoUpdate).labelsHidden().toggleStyle(.switch)
+            }
+            .onChange(of: autoUpdate) { _, on in
+                if on, updater.build.channel == .release { Task { await updater.checkNow(userInitiated: false) } }
+            }
         }
     }
 
@@ -194,23 +213,6 @@ struct UpdatesPage: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            DashboardDivider()
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Update automatically")
-                        .font(.body)
-                    Text("Friday, Friday Chat and extensions download in the background and install while you're away, never while an agent is working.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: $autoUpdate).labelsHidden().toggleStyle(.switch)
-            }
-            .onChange(of: autoUpdate) { _, on in
-                if on { Task { await updater.checkNow(userInitiated: false) } }
             }
         }
     }
