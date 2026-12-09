@@ -104,36 +104,6 @@ struct NotchWidgetWaveformView: View {
     }
 }
 
-struct NotchWidgetInteractiveCompactWaveform: View {
-    let notchWidget: NotchWidgetState
-    let reduceMotion: Bool
-    let onTogglePlay: () -> Void
-
-    @State private var hovering = false
-
-    var body: some View {
-        ZStack {
-            NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
-            .scaleEffect(hovering ? 1.25 : 1.0)
-            .blur(radius: hovering ? 3.2 : 0)
-            .saturation(hovering ? 1.5 : 1.0)
-            .brightness(hovering ? 0.12 : 0)
-
-            Image(systemName: notchWidget.media.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(NotchWidgetPalette.stoneBrighter)
-                .scaleEffect(hovering ? 1.0 : 0.3)
-                .blur(radius: hovering ? 0 : 3)
-                .opacity(hovering ? 1 : 0)
-        }
-        .frame(width: 26, height: 22)
-        .contentShape(Rectangle())
-        .animation(reduceMotion ? .linear(duration: 0.08) : .spring(duration: 0.28, bounce: 0.2), value: hovering)
-        .onHover { hovering = $0 }
-        .onTapGesture { onTogglePlay() }
-    }
-}
-
 struct NotchWidgetHUDContent<FaceContent: View>: View {
     let notchWidget: NotchWidgetState
     let notchWidth: CGFloat

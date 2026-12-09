@@ -842,11 +842,18 @@ struct IslandRootView: View {
 
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
-                face()
-                    .frame(width: 34, height: notchH - 4)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onFaceClick() }
-                    .frame(width: wingW, height: notchH, alignment: .center)
+                HStack(spacing: 6) {
+                    if let notchWidget = activeUnifiedNotchWidget, notchWidget.showsMediaCompact {
+                        NotchWidgetArtworkView(media: notchWidget.media, size: 20, cornerRadius: 5, showGlow: false, allowFlip: !notchWidget.disableArtworkFlip, reduceMotion: reduceMotion)
+                            .contentShape(Rectangle())
+                            .onTapGesture { onToggleNotchWidget() }
+                    }
+                    face()
+                        .frame(width: 34, height: notchH - 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onFaceClick() }
+                }
+                .frame(width: wingW, height: notchH, alignment: .center)
 
                 Color.clear.frame(width: notchW)
 
@@ -854,21 +861,23 @@ struct IslandRootView: View {
                     ForEach(DropAction.allCases, id: \.self) { action in
                         hoverIconButton(for: action)
                     }
-                    if activeUnifiedNotchWidget != nil {
+                    if let notchWidget = activeUnifiedNotchWidget {
                         Button {
                             onToggleNotchWidget()
                         } label: {
-                            RoundedRectangle(cornerRadius: IslandTheme.Radius.button, style: .continuous)
-                                .fill(Color.clear)
-                                .frame(width: IslandTheme.Size.hoverButton, height: IslandTheme.Size.hoverButton)
-                                .overlay(
+                            Group {
+                                if notchWidget.showsMediaCompact {
+                                    NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
+                                } else {
                                     Image(systemName: "waveform")
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(IslandTheme.Colors.hoverIcon)
-                                )
+                                }
+                            }
+                            .frame(width: IslandTheme.Size.hoverButton, height: IslandTheme.Size.hoverButton)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .opacity(model.hoverIconsShown ? 1 : 0)
                         .help("Open Friday Notch")
                     }
                 }
@@ -1114,7 +1123,6 @@ struct IslandRootView: View {
                                         reduceMotion: reduceMotion
                                     )
                                     .onHover { onArtworkHoverPeekChanged($0) }
-                                    .onTapGesture { onNotchWidgetAction("media_open", [:]) }
                                 }
                                 face()
                                     .frame(width: (compactNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: tunedH)
@@ -1242,11 +1250,7 @@ struct IslandRootView: View {
                         .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
                 } else if notchWidget.showsMediaCompact {
                     if notchWidget.liveWaveform && !notchWidget.disableCompactWaveform {
-                        NotchWidgetInteractiveCompactWaveform(
-                            notchWidget: notchWidget,
-                            reduceMotion: reduceMotion,
-                            onTogglePlay: { onNotchWidgetAction("media_toggle", [:]) }
-                        )
+                        NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
                     } else {
                         Image(systemName: notchWidget.media.isPlaying ? "music.note" : "pause.fill")
                             .font(.system(size: 11, weight: .semibold))

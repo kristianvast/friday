@@ -2634,8 +2634,16 @@ public final class IslandController {
         guard !model.isHovered && !model.isComposing && !model.isAgentHome else { return }
         let layout = IslandSurfaceLayout.resolve(state: state, model: model)
         let dropRect = dropScreenRect(panelFrame: panel.frame, layout: layout)
-        guard dropRect.contains(NSEvent.mouseLocation) else { return }
+        let mouse = NSEvent.mouseLocation
+        guard dropRect.contains(mouse) else { return }
         IslandHaptics.play(.optionSelected)
+        if model.placement.edge == .notch, state.phase == .idle, let notchWidget = state.notchWidget, notchWidget.enabled, notchWidget.hasCompactLiveActivity {
+            let eyesMaxX = dropRect.midX - (model.screen.notchWidth + CGFloat(notchWidget.notchAdjustedWidth)) / 2
+            if !(eyesMaxX - 34...eyesMaxX).contains(mouse.x) {
+                toggleNotchWidgetFromUI()
+                return
+            }
+        }
         openCompose(animated: true, focus: true)
     }
 
