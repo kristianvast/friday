@@ -113,7 +113,7 @@ struct NotchWidgetInteractiveCompactWaveform: View {
 
     var body: some View {
         ZStack {
-            NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 4.5, reduceMotion: reduceMotion)
+            NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
             .scaleEffect(hovering ? 1.25 : 1.0)
             .blur(radius: hovering ? 3.2 : 0)
             .saturation(hovering ? 1.5 : 1.0)
@@ -386,7 +386,7 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                     }
                     .buttonStyle(.plain)
                 } else if peek.kind == "media" && notchWidget.media.active {
-                    NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 5.5, reduceMotion: reduceMotion)
+                    NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
                 }
             }
             .padding(.horizontal, earRadius + 14)
@@ -543,7 +543,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
         .onPreferenceChange(NotchWidgetExpandedHeightKey.self) { onContentHeight($0) }
     }
 
-    private static var waveformWidth: CGFloat { 6.5 * 3 }
+    private static var waveformWidth: CGFloat { 7 * 3 }
 
     @ViewBuilder
     private var expandedBody: some View {
@@ -613,7 +613,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                     Color.clear.frame(width: 30, height: 1)
                 }
                 if notchWidget.liveWaveform && media.active {
-                    NotchWidgetWaveformView(media: media, style: notchWidget.waveformStyle, size: 6.5, reduceMotion: reduceMotion)
+                    NotchWidgetWaveformView(media: media, style: notchWidget.waveformStyle, size: 7, reduceMotion: reduceMotion)
                     .frame(width: Self.waveformWidth)
                 } else if reservesEyes {
                     Color.clear.frame(width: Self.waveformWidth, height: 1)
