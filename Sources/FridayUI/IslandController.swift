@@ -8,7 +8,6 @@ enum DropCanvasMode: Equatable {
     case hover
     case compose
     case agentHome
-    case nudge
     case dragging
     case notchWidgetHUD
     case notchWidgetPeek
@@ -462,21 +461,6 @@ struct IslandSurfaceLayout: Equatable {
             originX = (panelW - dropW) * 0.5
             originY = 0
 
-        case .nudge:
-            bubbleMaxH = 120
-            let stackReserve: CGFloat = bubbleMaxH + IslandTheme.Spacing.bubbleStackOffset + 8
-            if isVerticalEdge {
-                panelW = bubbleColW + 18
-                panelH = max(dropH, 66) + stackReserve + 8
-                originX = edge == .right ? (panelW - dropW) : 0
-                originY = stackUp ? (panelH - dropH - 4) : 4
-            } else {
-                panelW = max(dropW, bubbleColW + 20)
-                panelH = dropH + stackReserve
-                originX = (panelW - dropW) * 0.5
-                originY = edge == .bottom ? panelH - dropH : 0
-            }
-
         case .compact, .dragging:
             panelW = dropW
             panelH = dropH
@@ -660,6 +644,7 @@ public final class IslandController {
     private var tooltipTimer: Timer?
     private var errorPeekTimer: Timer?
     private var canvasShrinkTimer: Timer?
+    private var nudgeSeen = false
     private var composeRevealTimer: Timer?
     private var composeClosedAt: Date?
     private(set) var composeOpenedAt: Date?
@@ -1492,8 +1477,6 @@ public final class IslandController {
             if notchWidget.showsHUD { return .notchWidgetHUD }
             if notchWidget.showsPeek { return .notchWidgetPeek }
         }
-        if !state.fridayPrompts.isEmpty { return .compact }
-        if !state.nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nudge }
         return .compact
     }
 
@@ -2009,10 +1992,26 @@ public final class IslandController {
                 if self.state?.phase != .idle || model.isComposing || model.isAgentHome || model.isHovered || model.isOrb {
                     self.cancelNoticeGlance()
                 }
-                if !model.isHovered && !model.isComposing && !model.isAgentHome && !model.isOrb && !self.forcedHover && !self.forcedCompose && !self.forcedAgentHome && (model.canvasMode == .compact || model.canvasMode == .nudge) {
+                if !model.isHovered && !model.isComposing && !model.isAgentHome && !model.isOrb && !self.forcedHover && !self.forcedCompose && !self.forcedAgentHome && model.canvasMode == .compact {
                     model.canvasMode = self.desiredRestCanvasMode()
                 }
                 self.relayout(animated: false)
+            }
+            .store(in: &cancellables)
+
+        state.$nudge
+            .combineLatest(model.$canvasMode)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] nudge, mode in
+                guard let self, let state = self.state else { return }
+                if nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.nudgeSeen = false
+                } else if mode == .hover || mode == .compose {
+                    self.nudgeSeen = true
+                } else if self.nudgeSeen {
+                    self.nudgeSeen = false
+                    state.nudge = ""
+                }
             }
             .store(in: &cancellables)
 

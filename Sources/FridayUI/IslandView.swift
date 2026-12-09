@@ -320,11 +320,8 @@ struct IslandRootView: View {
     }
 
     private var showsBubbleStack: Bool {
-        if model.isAgentHome { return false }
-        if model.isComposing || model.bubblesExiting {
-            return state.projectPickerOpen || activeComposePrompt != nil || !bubbleItems.isEmpty || state.chatReplying
-        }
-        return model.canvasMode == .nudge && hasNudge && !model.isHovered && !model.isOrb
+        guard !model.isAgentHome, model.isComposing || model.bubblesExiting else { return false }
+        return state.projectPickerOpen || activeComposePrompt != nil || !bubbleItems.isEmpty || state.chatReplying
     }
 
     private var activeMorphAnimation: Animation {
@@ -347,7 +344,7 @@ struct IslandRootView: View {
         if model.canvasMode == .agentHome {
             return model.placement.edge == .right ? .topTrailing : .topLeading
         }
-        let anchorBottom = model.canvasMode == .compose || model.canvasMode == .nudge
+        let anchorBottom = model.canvasMode == .compose
             ? layout.stackUp
             : layout.hoverGrowsUp
         if model.placement.edge == .right {
@@ -365,11 +362,10 @@ struct IslandRootView: View {
             return layout.hoverGrowsUp
                 ? EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0)
                 : EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)
-        case .compose, .nudge:
-            let pad: CGFloat = model.canvasMode == .compose ? 6 : 4
+        case .compose:
             return layout.stackUp
-                ? EdgeInsets(top: 0, leading: 0, bottom: pad, trailing: 0)
-                : EdgeInsets(top: pad, leading: 0, bottom: 0, trailing: 0)
+                ? EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0)
+                : EdgeInsets(top: 6, leading: 0, bottom: 0, trailing: 0)
         default:
             return EdgeInsets()
         }
@@ -794,11 +790,8 @@ struct IslandRootView: View {
     }
 
     private var bubbleStackOverlay: some View {
-        let isNudgeOnly = !model.isComposing && !model.bubblesExiting
-        let promptForStack = isNudgeOnly ? nil : activeComposePrompt
-        let rows: [DropBubbleItem] = isNudgeOnly
-            ? [DropBubbleItem(id: "proactive-nudge", fromUser: false, text: trimmedNudge, isNudge: true)]
-            : bubbleItems
+        let promptForStack = activeComposePrompt
+        let rows = bubbleItems
 
         let stackX: CGFloat = {
             let stackVisualW = layout.bubbleColumnWidth + 36
@@ -844,12 +837,12 @@ struct IslandRootView: View {
                     promptCount: state.allPrompts.count,
                     promptIndex: activePromptIndex,
                     model: model,
-                    isReplying: !isNudgeOnly && promptForStack == nil && state.chatReplying && !state.chatStreaming,
-                    streaming: !isNudgeOnly && state.chatStreaming,
+                    isReplying: promptForStack == nil && state.chatReplying && !state.chatStreaming,
+                    streaming: state.chatStreaming,
                     actionText: state.chatAction,
                     stackUp: layout.stackUp,
-                    visible: isNudgeOnly ? true : model.bubblesVisible,
-                    exiting: isNudgeOnly ? false : model.bubblesExiting,
+                    visible: model.bubblesVisible,
+                    exiting: model.bubblesExiting,
                     columnWidth: layout.bubbleColumnWidth,
                     maxHeight: min(layout.bubbleMaxHeight, stackHeight),
                     glassStyle: effectiveGlassStyle,
