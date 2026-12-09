@@ -182,8 +182,29 @@ import FridayUI
                 if let restored = focusedElement(), restored == el { restored.select(selection) }
             }
         }
-        for _ in 0..<40 where focusedElement() != el { try? await Task.sleep(for: .milliseconds(25)) }
-        return snapshot(el)
+        func settle() async { for _ in 0..<40 where focusedElement() != el { try? await Task.sleep(for: .milliseconds(25)) } }
+        await settle()
+        var pid: pid_t = 0
+        guard focusedElement() != el, ownWindow == nil, AXUIElementGetPid(el, &pid) == .success else { return snapshot(el) }
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        await settle()
+        if focusedElement() == el { el.select(selection); return snapshot(el) }
+        var owner: pid_t = 0
+        guard el.read(kAXRoleAttribute, as: String.self) == nil, let now = focused(),
+              AXUIElementGetPid(now, &owner) == .success, owner == pid else { return nil }
+        Log.write("writer: original field was replaced; using the field now focused in the same app")
+        return snapshot(now)
+    }
+
+    private func lostField(_ words: String, at rect: CGRect, _ what: String) {
+        let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "none"
+        let role = focusedElement()?.read(kAXRoleAttribute, as: String.self) ?? "nothing"
+        Log.write("writer: \(what) cancelled: original field no longer focused (front \(front), focused \(role))")
+        cancel()
+        guard !words.isEmpty else { status("The original field is no longer focused.", rect); return }
+        _ = Clipboard.put(words)
+        status("The field lost focus. Your words are on the clipboard.", rect)
     }
 
     func edit(_ el: AXUIElement) {
@@ -200,8 +221,7 @@ import FridayUI
                     self.lastWords = (instruction, NSRunningApplication(processIdentifier: t.pid)?.localizedName ?? "", Date())
                 }
                 guard let current = await self.restoreFocus(to: el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
-                    Log.write("writer: edit cancelled: original field no longer focused")
-                    self.cancel(); self.status("The original field is no longer focused.", t.rect); return
+                    self.lostField(instruction, at: t.rect, "edit"); return
                 }
                 self.start(current, instruction: instruction.isEmpty ? nil : instruction, dictated: dictated,
                            gesture: instruction.isEmpty ? "tap" : dictated ? "dictate" : "twice",
@@ -244,8 +264,7 @@ import FridayUI
                         Task { @MainActor in
                             guard let self else { return }
                             guard let current = await self.restoreFocus(to: t.el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
-                                Log.write("writer: clarify cancelled: original field no longer focused")
-                                self.cancel(); self.status("The original field is no longer focused.", t.rect); return
+                                self.lostField(answer, at: t.rect, "clarify"); return
                             }
                             self.start(current, instruction: instruction, dictated: dictated,
                                        clarifications: clarifications + [ClarifyTurn(question: question, answer: answer)],
