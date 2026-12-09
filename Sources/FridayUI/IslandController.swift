@@ -72,6 +72,7 @@ final class IslandModel: ObservableObject {
     @Published var notchWidgetContentShown: Bool = false
     @Published var notchWidgetEyeBounceTick: Int = 0
     @Published var notchWidgetArtworkHoverPeek: Bool = false
+    @Published var notchWidgetExpandedContentHeight: CGFloat = 0
 
     var isOrb: Bool { isDragging || isFlying }
     @Published var showsBriefError: Bool = false
@@ -293,12 +294,13 @@ struct IslandSurfaceLayout: Equatable {
         let ear: CGFloat
         let outR: CGFloat
 
-        let unifiedNotchWidget: NotchWidgetState? = {
-            guard isNotchEdge, state.phase == .idle, let a = state.notchWidget, a.enabled, !a.isSuppressedByContext else { return nil }
+        let compactNotchWidget: NotchWidgetState? = {
+            guard isNotchEdge, state.phase != .error, let a = state.notchWidget, a.enabled, !a.isSuppressedByContext else { return nil }
             return a
         }()
-        let tunedNotchW = screen.notchWidth + CGFloat(unifiedNotchWidget?.notchAdjustedWidth ?? 0)
-        let tunedNotchH = max(screen.notchHeight, 32) + CGFloat(unifiedNotchWidget?.notchAdjustedHeight ?? 0)
+        let unifiedNotchWidget = state.phase == .idle ? compactNotchWidget : nil
+        let tunedNotchW = screen.notchWidth + CGFloat(compactNotchWidget?.notchAdjustedWidth ?? 0)
+        let tunedNotchH = max(screen.notchHeight, 32) + CGFloat(compactNotchWidget?.notchAdjustedHeight ?? 0)
 
         if model.isAgentHome || model.isComposing {
             let bodyW = model.isAgentHome ? homeBodyW : bubbleColW
@@ -310,16 +312,21 @@ struct IslandSurfaceLayout: Equatable {
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetExpanded || notchWidget.showsExpanded {
             ear = 12
             outR = 24
-            let minSingle = max(436, (isHardwareNotch ? tunedNotchW : 160) + 228)
-            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(520, minSingle + 82) : minSingle
+            let notchBase = isHardwareNotch ? tunedNotchW : 160
+            let bodyW: CGFloat
+            switch notchWidget.expandedMode {
+            case .nowPlaying: bodyW = max(330, notchBase + 160)
+            case .calendar: bodyW = max(436, notchBase + 228)
+            case .duo: bodyW = max(520, notchBase + 310)
+            }
             dropW = min(screen.visibleFrame.width - 32, bodyW + ear * 2)
-            let bodyH: CGFloat = (notchWidget.expandedMode == .calendar && notchWidget.alwaysShowMonthView) ? 178 : 164
-            dropH = tunedNotchH + bodyH
+            let measured = model.notchWidgetExpandedContentHeight
+            dropH = measured > 0 ? max(tunedNotchH, measured) : tunedNotchH + (notchWidget.expandedMode == .nowPlaying ? 142 : 178)
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetHUD || notchWidget.showsHUD {
             ear = 10
             outR = 14
             let baseW = isHardwareNotch ? tunedNotchW : 140
-            dropW = baseW + 220 + ear * 2
+            dropW = baseW + 200 + ear * 2
             dropH = tunedNotchH
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetPeek || notchWidget.showsPeek {
             ear = 11
@@ -351,7 +358,7 @@ struct IslandSurfaceLayout: Equatable {
                     dropW = max(screen.notchWidth + 68, 252) + ear * 2
                     dropH = notchH + 26
                     outR = 16
-                } else if let notchWidget = unifiedNotchWidget, notchWidget.hasCompactLiveActivity {
+                } else if let notchWidget = compactNotchWidget, notchWidget.hasCompactLiveActivity {
                     let artworkPeek = model.notchWidgetArtworkHoverPeek && notchWidget.showsMediaCompact
                     dropW = tunedNotchW + (artworkPeek ? 148 : 128) + ear * 2
                     dropH = tunedNotchH + (artworkPeek ? 30 : 0)
@@ -655,6 +662,8 @@ public final class IslandController {
     private var lastNotchWidgetHUDSeq = 0
     private var lastNotchWidgetPeekSeq = 0
     private var lastNotchWidgetMode: NotchWidgetExpandedMode = .duo
+    private var lastNotchWidgetTrackFlip = 0
+    private var notchWidgetTrackPeekTimer: Timer?
     private var lastSwipeAt: TimeInterval = 0
 
     public init() {}
@@ -842,14 +851,14 @@ public final class IslandController {
             onCloseNotchWidget: { [weak self] in
                 self?.collapseNotchWidget()
             },
-            onNotchWidgetModeSelected: { [weak self] mode in
-                self?.selectNotchWidgetMode(mode)
-            },
             onNotchWidgetAction: { [weak self] action, payload in
                 self?.handleNotchWidgetAction(action, payload: payload)
             },
             onArtworkHoverPeekChanged: { [weak self] active in
                 self?.setArtworkHoverPeek(active)
+            },
+            onNotchWidgetContentHeight: { [weak self] height in
+                self?.setNotchWidgetContentHeight(height)
             }
         )
         let hostingView = NSHostingView(rootView: rootView.onDrop(of: [.fileURL, .url], isTargeted: nil) { [weak state] providers in
@@ -1521,6 +1530,12 @@ public final class IslandController {
         state.performNotchWidgetAction(action, payload)
     }
 
+    private func setNotchWidgetContentHeight(_ height: CGFloat) {
+        guard let model, abs(model.notchWidgetExpandedContentHeight - height) > 0.5 else { return }
+        model.notchWidgetExpandedContentHeight = height
+        if model.canvasMode == .notchWidgetExpanded { relayout(animated: true) }
+    }
+
     private func setArtworkHoverPeek(_ active: Bool) {
         guard let model, model.canvasMode == .compact else { return }
         guard model.notchWidgetArtworkHoverPeek != active else { return }
@@ -1621,6 +1636,20 @@ public final class IslandController {
         } else if nowPeek && peekSeq != lastNotchWidgetPeekSeq {
             model.notchWidgetEyeBounceTick += 1
             triggerNotchWidgetEyeAnimation(.peekReact, duration: 1.4)
+        }
+
+        let trackFlip = notchWidget?.media.artworkFlipCount ?? 0
+        if trackFlip != lastNotchWidgetTrackFlip {
+            lastNotchWidgetTrackFlip = trackFlip
+            if notchWidget?.showsMediaCompact == true && !nowExpanded && !nowHUD && !nowPeek {
+                setArtworkHoverPeek(true)
+                notchWidgetTrackPeekTimer?.invalidate()
+                notchWidgetTrackPeekTimer = Timer.scheduledTimer(withTimeInterval: 2.2, repeats: false) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.setArtworkHoverPeek(false)
+                    }
+                }
+            }
         }
 
         lastNotchWidgetExpanded = nowExpanded

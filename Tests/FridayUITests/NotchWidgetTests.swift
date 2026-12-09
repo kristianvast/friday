@@ -117,12 +117,17 @@ final class NotchWidgetTests: XCTestCase {
         state.notchWidget?.expandedMode = .duo
         model.canvasMode = .notchWidgetExpanded
         let duoLayout = IslandSurfaceLayout.resolve(state: state, model: model)
-        XCTAssertEqual(duoLayout.dropHeight, screen.notchHeight + 164)
+        XCTAssertEqual(duoLayout.dropHeight, screen.notchHeight + 178)
         XCTAssertGreaterThan(duoLayout.dropWidth, 515)
+
+        model.notchWidgetExpandedContentHeight = 263
+        XCTAssertEqual(IslandSurfaceLayout.resolve(state: state, model: model).dropHeight, 263)
+        model.notchWidgetExpandedContentHeight = 0
 
         state.notchWidget?.expandedMode = .nowPlaying
         let musicLayout = IslandSurfaceLayout.resolve(state: state, model: model)
         XCTAssertLessThan(musicLayout.dropWidth, duoLayout.dropWidth)
+        XCTAssertEqual(musicLayout.dropHeight, screen.notchHeight + 142)
 
         state.notchWidget?.expandedMode = .calendar
         state.notchWidget?.alwaysShowMonthView = true

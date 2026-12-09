@@ -167,7 +167,7 @@ MainActor.assumeIsolated {
             repeatMode: "all",
             isFavorited: true,
             isExplicit: true,
-            artworkBase64: "",
+            artworkBase64: ProcessInfo.processInfo.environment["NOTCH_DEMO_ART"].flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)).base64EncodedString() } ?? "",
             artworkColorHex: "#F43F5E",
             artworkSecondaryHex: "#8B5CF6",
             waveform: [0.38, 0.78, 0.94, 0.62, 0.44]
@@ -228,7 +228,7 @@ MainActor.assumeIsolated {
         )
         switch notchWidgetKind {
         case "hud", "volume", "glow":
-            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "volume", value: 0.72, muted: false, label: "Volume", icon: "speaker.wave.3.fill", edgeDirection: notchWidgetKind == "glow" ? 1 : 0, edgeStretch: notchWidgetKind == "glow" ? 0.6 : 0, sequence: 1)
+            demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "volume", value: 0.72, muted: false, label: "Sound", icon: "speaker.wave.3.fill", edgeDirection: notchWidgetKind == "glow" ? 1 : 0, edgeStretch: notchWidgetKind == "glow" ? 0.6 : 0, sequence: 1)
         case "brightness":
             demoNotchWidget.hud = NotchWidgetHUDState(active: true, kind: "brightness", value: 0.80, muted: false, label: "Display", icon: "sun.max.fill", sequence: 1)
         case "peek", "airpods":

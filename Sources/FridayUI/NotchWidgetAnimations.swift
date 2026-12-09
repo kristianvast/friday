@@ -2,52 +2,6 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-struct NotchWidgetArtworkCutoutBackdrop: View {
-    let media: NotchWidgetMediaState
-    let reduceMotion: Bool
-
-    var body: some View {
-        let primary = Color(notchWidgetHex: media.artworkColorHex)
-        let secondary = Color(notchWidgetHex: media.artworkSecondaryHex)
-        ZStack {
-            if let nsImage = NotchWidgetArtworkCache.shared.image(for: media.artworkBase64) {
-                Image(nsImage: nsImage)
-                    .resizable()
-                    .interpolation(.low)
-                    .aspectRatio(contentMode: .fill)
-                    .blur(radius: 34)
-                    .saturation(1.65)
-                    .opacity(media.isPlaying ? 0.34 : 0.16)
-                    .scaleEffect(1.25)
-            } else {
-                RadialGradient(
-                    colors: [
-                        primary.opacity(media.isPlaying ? 0.32 : 0.14),
-                        secondary.opacity(media.isPlaying ? 0.16 : 0.06),
-                        Color.clear,
-                    ],
-                    center: UnitPoint(x: 0.22, y: 0.45),
-                    startRadius: 8,
-                    endRadius: 210
-                )
-            }
-
-            LinearGradient(
-                stops: [
-                    .init(color: Color.black.opacity(0.75), location: 0.0),
-                    .init(color: Color.black.opacity(0.32), location: 0.28),
-                    .init(color: Color.black.opacity(0.55), location: 0.72),
-                    .init(color: Color.black.opacity(0.88), location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .allowsHitTesting(false)
-        .animation(reduceMotion ? .linear(duration: 0.1) : .easeInOut(duration: 0.55), value: media.artworkColorHex)
-    }
-}
-
 struct NotchWidgetMarqueeText: View {
     let text: String
     let font: Font
@@ -316,23 +270,17 @@ struct NotchWidgetMediaScrubber: View {
 
     var body: some View {
         let shown = dragFraction ?? progress
-        let barH: CGFloat = (isHovering || dragFraction != nil) ? 7.5 : 4.2
+        let engaged = isHovering || dragFraction != nil
+        let barH: CGFloat = engaged ? 8 : 5
         GeometryReader { geo in
             let w = max(1, geo.size.width)
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.14))
+                    .fill(Color.white.opacity(0.22))
                     .frame(height: barH)
                 Capsule(style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: active ? [accent.opacity(0.90), Color.white.opacity(0.95)] : [Color.white.opacity(0.26), Color.white.opacity(0.26)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(active ? (engaged ? Color.white : accent) : Color.white.opacity(0.26))
                     .frame(width: max(barH, w * min(1, max(0, shown))), height: barH)
-                    .shadow(color: (isHovering || dragFraction != nil) ? accent.opacity(0.55) : .clear, radius: 6, x: 0, y: 0)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

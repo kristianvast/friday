@@ -39,9 +39,9 @@ struct IslandRootView: View {
     let onPromptLeaveUnread: (() -> Void)?
     let onToggleNotchWidget: () -> Void
     let onCloseNotchWidget: () -> Void
-    let onNotchWidgetModeSelected: (NotchWidgetExpandedMode) -> Void
     let onNotchWidgetAction: (String, [String: Any]) -> Void
     let onArtworkHoverPeekChanged: (Bool) -> Void
+    let onNotchWidgetContentHeight: (CGFloat) -> Void
 
     @AppStorage(GlassSettings.styleKey) private var glassStyleRaw = GlassSettings.defaultStyle.rawValue
     @AppStorage(GlassSettings.clarityKey) private var glassClarity = GlassSettings.defaultClarity
@@ -94,9 +94,9 @@ struct IslandRootView: View {
         state.nudge.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var activeUnifiedNotchWidget: NotchWidgetState? {
+    private var compactNotchWidget: NotchWidgetState? {
         guard layout.isHardwareNotch || layout.isFakeNotch,
-              state.phase == .idle,
+              state.phase != .error,
               !model.isComposing,
               !model.isAgentHome,
               !model.isOrb,
@@ -105,6 +105,10 @@ struct IslandRootView: View {
               !notchWidget.isSuppressedByContext
         else { return nil }
         return notchWidget
+    }
+
+    private var activeUnifiedNotchWidget: NotchWidgetState? {
+        state.phase == .idle ? compactNotchWidget : nil
     }
 
     private var notchWidgetEyeCheer: Bool {
@@ -537,10 +541,11 @@ struct IslandRootView: View {
                 earRadius: ear,
                 outerCornerRadius: layout.outerCornerRadius
             )
+            let rimAccent = compactNotchWidget == nil ? accentColor : .clear
             ZStack {
-                shape.fill(IslandTheme.Colors.surface)
+                shape.fill(compactNotchWidget == nil ? IslandTheme.Colors.surface : .black)
 
-                if accentColor != .clear && !model.isComposing && !model.isAgentHome {
+                if rimAccent != .clear && !model.isComposing && !model.isAgentHome {
                     shape.fill(
                         RadialGradient(
                             colors: [accentColor.opacity(state.phase == .error ? 0.16 : 0.10), Color.clear],
@@ -557,7 +562,7 @@ struct IslandRootView: View {
                             stops: [
                                 .init(color: IslandTheme.Colors.rimSubtle, location: 0),
                                 .init(color: IslandTheme.Colors.rimNeutral, location: 0.35),
-                                .init(color: accentColor == .clear ? IslandTheme.Colors.rimNeutral : accentColor.opacity(0.45), location: 0.5),
+                                .init(color: rimAccent == .clear ? IslandTheme.Colors.rimNeutral : rimAccent.opacity(0.45), location: 0.5),
                                 .init(color: IslandTheme.Colors.rimNeutral, location: 0.65),
                                 .init(color: IslandTheme.Colors.rimSubtle, location: 1)
                             ],
@@ -595,9 +600,8 @@ struct IslandRootView: View {
                     onCloseNotchWidget()
                     onFaceClick()
                 },
-                onClose: onCloseNotchWidget,
-                onSwitchMode: onNotchWidgetModeSelected,
                 onAction: onNotchWidgetAction,
+                onContentHeight: onNotchWidgetContentHeight,
                 faceView: { face() }
             )
         } else if let notchWidget = activeUnifiedNotchWidget, model.canvasMode == .notchWidgetHUD || notchWidget.showsHUD {
@@ -1085,22 +1089,22 @@ struct IslandRootView: View {
 
     private var hardwareNotchCompactContent: some View {
         let tuck = activeTuckRender
-        let tunedW = model.screen.notchWidth + CGFloat(activeUnifiedNotchWidget?.notchAdjustedWidth ?? 0)
-        let tunedH = notchHeight + CGFloat(activeUnifiedNotchWidget?.notchAdjustedHeight ?? 0)
+        let tunedW = model.screen.notchWidth + CGFloat(compactNotchWidget?.notchAdjustedWidth ?? 0)
+        let tunedH = notchHeight + CGFloat(compactNotchWidget?.notchAdjustedHeight ?? 0)
         let dropW = model.isTuckAnimating ? tuck.dropSize.width : layout.dropWidth
         let ear = model.isTuckAnimating ? tuck.earRadius : layout.earRadius
         let bodyW = max(0, dropW - ear * 2)
         let wingW = max(0, (bodyW - tunedW) * 0.5)
-        let showingArtworkPeek = model.notchWidgetArtworkHoverPeek && (activeUnifiedNotchWidget?.showsMediaCompact == true)
+        let showingArtworkPeek = model.notchWidgetArtworkHoverPeek && (compactNotchWidget?.showsMediaCompact == true)
 
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if wingW > 0.5 {
                     Color.clear
                         .frame(width: wingW, height: tunedH)
-                        .overlay {
-                            HStack(spacing: 5) {
-                                if let notchWidget = activeUnifiedNotchWidget, notchWidget.showsMediaCompact {
+                        .overlay(alignment: .trailing) {
+                            HStack(spacing: 6) {
+                                if let notchWidget = compactNotchWidget, notchWidget.showsMediaCompact {
                                     NotchWidgetArtworkView(
                                         media: notchWidget.media,
                                         size: showingArtworkPeek ? 22 : 19,
@@ -1113,7 +1117,7 @@ struct IslandRootView: View {
                                     .onTapGesture { onNotchWidgetAction("media_open", [:]) }
                                 }
                                 face()
-                                    .frame(width: (activeUnifiedNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: tunedH)
+                                    .frame(width: (compactNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: tunedH)
                                     .scaleEffect(model.isPointerOver ? 1.08 : 1.0)
                                     .scaleEffect(x: tuck.eyeScaleX, y: tuck.eyeScaleY)
                                     .offset(tuck.contentOffset)
@@ -1139,13 +1143,13 @@ struct IslandRootView: View {
             .padding(.horizontal, ear)
             .frame(height: tunedH)
 
-            if showingArtworkPeek, let notchWidget = activeUnifiedNotchWidget {
+            if showingArtworkPeek, let notchWidget = compactNotchWidget {
                 let shownTitle = notchWidget.hideMediaTitleExtras ? notchWidget.media.cleanTitle : notchWidget.media.title
                 let marqueeLine = notchWidget.media.artist.isEmpty ? shownTitle : "\(shownTitle)  ∙  \(notchWidget.media.artist)"
                 HStack(spacing: 5) {
                     Image(systemName: "music.note")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.65))
+                        .foregroundStyle(Color.white.opacity(0.8))
                     NotchWidgetMarqueeText(
                         text: marqueeLine,
                         font: .system(size: 11.5, weight: .semibold),
@@ -1155,6 +1159,7 @@ struct IslandRootView: View {
                 }
                 .padding(.horizontal, ear + 14)
                 .padding(.bottom, 7)
+                .frame(maxWidth: .infinity)
                 .transition(.opacity)
             } else if state.phase == .error && model.showsBriefError && !trimmedError.isEmpty {
                 HStack(spacing: 5) {

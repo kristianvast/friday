@@ -38,7 +38,6 @@ struct NotchWidgetArtworkView: View {
 
     var body: some View {
         let primary = Color(notchWidgetHex: media.artworkColorHex)
-        let secondary = Color(notchWidgetHex: media.artworkSecondaryHex)
         ZStack(alignment: .bottomTrailing) {
             Group {
                 if let nsImage = NotchWidgetArtworkCache.shared.image(for: media.artworkBase64) {
@@ -48,21 +47,14 @@ struct NotchWidgetArtworkView: View {
                         .aspectRatio(contentMode: .fill)
                         .frame(width: size, height: size)
                         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                } else {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [primary.opacity(0.95), secondary.opacity(0.86)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                } else if let appIcon = NotchWidgetAppIconCache.shared.icon(for: media.bundleID) {
+                    Image(nsImage: appIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: size * 1.12, height: size * 1.12)
                         .frame(width: size, height: size)
-                        .overlay(
-                            Image(systemName: media.active ? "music.note" : "waveform")
-                                .font(.system(size: size * 0.40, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.94))
-                        )
+                } else {
+                    Color.clear.frame(width: size, height: size)
                 }
             }
             .background {
@@ -73,11 +65,6 @@ struct NotchWidgetArtworkView: View {
                         .blur(radius: 11)
                 }
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
-                    .frame(width: size, height: size)
-            )
             .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
 
             if showAppBadge && !media.bundleID.isEmpty {
@@ -122,6 +109,12 @@ struct NotchWidgetWaveformView: View {
             }
         }
         .frame(height: height)
+        .saturation(tintsFromArtwork ? 0.4 : 1)
+        .brightness(tintsFromArtwork ? 0.14 : 0)
+    }
+
+    private var tintsFromArtwork: Bool {
+        !["mono", "color", "gradient"].contains(style)
     }
 
     private func barFill(index: Int, primary: Color, secondary: Color) -> AnyShapeStyle {
@@ -135,7 +128,7 @@ struct NotchWidgetWaveformView: View {
                 LinearGradient(colors: [primary, secondary], startPoint: .bottom, endPoint: .top)
             )
         default:
-            return AnyShapeStyle(index.isMultiple(of: 2) ? primary : primary.opacity(0.82))
+            return AnyShapeStyle(primary.opacity(playing ? 0.92 : 0.5))
         }
     }
 }
@@ -155,9 +148,9 @@ struct NotchWidgetInteractiveCompactWaveform: View {
                 style: notchWidget.waveformStyle,
                 primaryHex: notchWidget.media.artworkColorHex,
                 secondaryHex: notchWidget.media.artworkSecondaryHex,
-                height: 14,
-                barWidth: 2.3,
-                spacing: 1.8,
+                height: 13,
+                barWidth: 2,
+                spacing: 2.4,
                 reduceMotion: reduceMotion
             )
             .scaleEffect(hovering ? 1.25 : 1.0)
@@ -194,7 +187,6 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
         let hud = notchWidget.hud
         let bodyW = max(0, dropWidth - earRadius * 2)
         let wingW = max(0, (bodyW - notchWidth) * 0.5)
-        let pct = Int((hud.muted ? 0 : hud.value * 100).rounded())
         let stretchShift: CGFloat = (notchWidget.hudEdgeStretch && !reduceMotion) ? CGFloat(hud.edgeDirection) * CGFloat(hud.edgeStretch) * 5.0 : 0
         let barAnim: Animation = {
             if reduceMotion || notchWidget.hudSpeed == "instant" { return .linear(duration: 0.04) }
@@ -206,24 +198,25 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
             Color.clear
                 .frame(width: wingW, height: notchHeight)
                 .overlay {
-                    HStack(spacing: 6) {
-                        if showsFridayEyes {
+                    HStack(spacing: 7) {
+                        if showsFridayEyes && wingW >= 128 {
                             faceView()
                                 .frame(width: 28, height: notchHeight - 4)
                         }
                         Image(systemName: hud.icon)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(hudAccent(hud))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(hud.muted ? 0.5 : 1))
                             .symbolEffect(.bounce, value: hud.sequence)
-                            .frame(width: 18)
-                        if !notchWidget.hudHideLabel && wingW > 118 {
+                        if !notchWidget.hudHideLabel {
                             Text(hud.label)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.85))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
                                 .lineLimit(1)
+                                .fixedSize()
                         }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.leading, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .clipped()
 
@@ -235,13 +228,12 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
                     HStack(spacing: 6) {
                         progressBar(hud: hud, anim: barAnim)
                         if notchWidget.hudShowPercentage {
-                            Text(hud.muted ? "Off" : "\(pct)%")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(NotchWidgetPalette.stoneBrighter.opacity(0.80))
-                                .frame(width: 26, alignment: .trailing)
+                            Text(hud.muted ? "Off" : "\(Int((hud.value * 100).rounded()))")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.white)
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 12)
                 }
                 .clipped()
         }
@@ -269,7 +261,7 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.16))
+                        .fill(Color.white.opacity(0.22))
                     Capsule(style: .continuous)
                         .fill(hudBarFill(hud))
                         .frame(width: max(fillFraction > 0.01 ? 5.5 : 0, geo.size.width * fillFraction))
@@ -277,7 +269,7 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
                         .animation(anim, value: fillFraction)
                 }
             }
-            .frame(height: 5.5)
+            .frame(height: 6)
         }
     }
 
@@ -292,18 +284,10 @@ struct NotchWidgetHUDContent<FaceContent: View>: View {
 
     private func hudBarFill(_ hud: NotchWidgetHUDState) -> AnyShapeStyle {
         switch notchWidget.hudProgressStyle {
-        case "white":
-            return AnyShapeStyle(NotchWidgetPalette.stoneBrighter)
         case "accent", "glow":
             return AnyShapeStyle(hudAccent(hud))
         default:
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [NotchWidgetPalette.stoneBrighter, hudAccent(hud)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+            return AnyShapeStyle(Color.white)
         }
     }
 }
@@ -486,6 +470,25 @@ struct NotchWidgetBatteryRing: View {
     }
 }
 
+private struct NotchWidgetExpandedHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct NotchWidgetReveal: ViewModifier {
+    let shown: Bool
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .blur(radius: (reduceMotion || shown) ? 0 : 5)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.22), value: shown)
+    }
+}
+
 struct NotchWidgetExpandedContent<FaceContent: View>: View {
     let notchWidget: NotchWidgetState
     let notchWidth: CGFloat
@@ -496,9 +499,8 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
     let contentShown: Bool
     let reduceMotion: Bool
     let onFaceClick: () -> Void
-    let onClose: () -> Void
-    let onSwitchMode: (NotchWidgetExpandedMode) -> Void
     let onAction: (String, [String: Any]) -> Void
+    let onContentHeight: (CGFloat) -> Void
     let faceView: () -> FaceContent
 
     @State private var selectedDayKey: String = Self.todayKey()
@@ -507,116 +509,90 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
         let bodyW = max(0, dropWidth - earRadius * 2)
         let wingW = max(0, (bodyW - notchWidth) * 0.5)
 
-        ZStack(alignment: .top) {
-            if (notchWidget.expandedMode == .nowPlaying || notchWidget.expandedMode == .duo) && notchWidget.media.active {
-                NotchWidgetArtworkCutoutBackdrop(media: notchWidget.media, reduceMotion: reduceMotion)
-            }
-
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    Color.clear
-                        .frame(width: wingW, height: notchHeight)
-                        .overlay {
-                            HStack(spacing: 6) {
-                                if showsFridayEyes {
-                                    faceView()
-                                        .frame(width: 34, height: notchHeight - 4)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { onFaceClick() }
-                                        .help("Chat with Friday")
-                                }
-                                if notchWidget.focusEnabled && notchWidget.focus.active {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: notchWidget.focus.symbol)
-                                            .font(.system(size: 9.5, weight: .semibold))
-                                        if wingW > 135 {
-                                            Text(notchWidget.focus.name)
-                                                .font(.system(size: 9.5, weight: .semibold))
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2.5)
-                                    .background(Color(notchWidgetHex: notchWidget.focus.colorHex).opacity(0.18), in: Capsule())
-                                } else if notchWidget.battery.hasBattery && (notchWidget.battery.isCharging || notchWidget.battery.percentage <= 20) {
-                                    let isLow = !notchWidget.battery.isCharging && notchWidget.battery.percentage <= 20
-                                    HStack(spacing: 2) {
-                                        Image(systemName: notchWidget.battery.isCharging ? "bolt.fill" : "battery.25")
-                                            .font(.system(size: 9, weight: .bold))
-                                        Text("\(notchWidget.battery.percentage)%")
-                                            .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                                    }
-                                    .foregroundStyle(isLow ? NotchWidgetPalette.lowBattery : NotchWidgetPalette.charging)
-                                }
-                            }
-                            .padding(.leading, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            if notchWidget.expandedMode == .nowPlaying {
+                nowPlayingPane(compact: false)
+                    .padding(.horizontal, earRadius + 18)
+                    .padding(.top, 18)
+                    .padding(.bottom, 22)
+                    .modifier(NotchWidgetReveal(shown: contentShown, reduceMotion: reduceMotion))
+                    .overlay(alignment: .topTrailing) {
+                        if showsFridayEyes {
+                            faceView()
+                                .frame(width: 30, height: 22)
+                                .contentShape(Rectangle())
+                                .onTapGesture { onFaceClick() }
+                                .help("Chat with Friday")
+                                .padding(.top, 16)
+                                .padding(.trailing, earRadius + 18 + Self.waveformWidth + 8)
                         }
-                        .clipped()
-
-                    Color.clear.frame(width: min(notchWidth, bodyW))
-
-                    Color.clear
-                        .frame(width: wingW, height: notchHeight)
-                        .overlay {
-                            HStack(spacing: 2) {
-                                Button {
-                                    onAction("toggle_keep_awake", [:])
-                                } label: {
-                                    Image(systemName: notchWidget.keepAwake ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    }
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+            Color.clear
+                .frame(width: wingW, height: notchHeight)
+                .overlay {
+                    HStack(spacing: 6) {
+                        if showsFridayEyes {
+                            faceView()
+                                .frame(width: 34, height: notchHeight - 4)
+                                .contentShape(Rectangle())
+                                .onTapGesture { onFaceClick() }
+                                .help("Chat with Friday")
+                        }
+                        if notchWidget.focusEnabled && notchWidget.focus.active {
+                            HStack(spacing: 3) {
+                                Image(systemName: notchWidget.focus.symbol)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                if wingW > 135 {
+                                    Text(notchWidget.focus.name)
                                         .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundStyle(notchWidget.keepAwake ? NotchWidgetPalette.amberBrighter : Color.white.opacity(0.38))
-                                        .frame(width: 20, height: 20)
-                                        .background(notchWidget.keepAwake ? NotchWidgetPalette.amberBrighter.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .lineLimit(1)
                                 }
-                                .buttonStyle(.plain)
-                                .help(notchWidget.keepAwake ? "Keep Awake On" : "Keep Awake Off")
-
-                                ForEach(NotchWidgetExpandedMode.allCases, id: \.self) { mode in
-                                    let selected = notchWidget.expandedMode == mode
-                                    Button {
-                                        onSwitchMode(mode)
-                                    } label: {
-                                        Image(systemName: mode.symbol)
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(selected ? NotchWidgetPalette.stoneBrighter : Color.white.opacity(0.42))
-                                            .frame(width: 20, height: 20)
-                                            .background(selected ? NotchWidgetPalette.buttonFocusFill : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help(mode.label)
-                                }
-                                Button {
-                                    onClose()
-                                } label: {
-                                    Image(systemName: "chevron.up")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(Color.white.opacity(0.55))
-                                        .frame(width: 18, height: 20)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Collapse Notch")
                             }
-                            .padding(.trailing, 6)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .foregroundStyle(Color(notchWidgetHex: notchWidget.focus.colorHex))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2.5)
+                            .background(Color(notchWidgetHex: notchWidget.focus.colorHex).opacity(0.18), in: Capsule())
+                        } else if notchWidget.battery.hasBattery && (notchWidget.battery.isCharging || notchWidget.battery.percentage <= 20) {
+                            let isLow = !notchWidget.battery.isCharging && notchWidget.battery.percentage <= 20
+                            HStack(spacing: 2) {
+                                Image(systemName: notchWidget.battery.isCharging ? "bolt.fill" : "battery.25")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("\(notchWidget.battery.percentage)%")
+                                    .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+                            }
+                            .foregroundStyle(isLow ? NotchWidgetPalette.lowBattery : NotchWidgetPalette.charging)
                         }
-                        .clipped()
+                    }
+                    .padding(.leading, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, earRadius)
-                .frame(height: notchHeight)
+                .clipped()
 
-                expandedBody
-                    .padding(.horizontal, earRadius + 15)
-                    .padding(.top, 8)
-                    .padding(.bottom, 14)
-                    .opacity(contentShown ? 1 : 0)
-                    .blur(radius: (reduceMotion || contentShown) ? 0 : 5)
-                    .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.22), value: contentShown)
+                        Color.clear.frame(width: min(notchWidth, bodyW) + wingW, height: notchHeight)
+                    }
+                    .padding(.horizontal, earRadius)
+                    .frame(height: notchHeight)
+
+                    expandedBody
+                        .padding(.horizontal, earRadius + 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 18)
+                        .modifier(NotchWidgetReveal(shown: contentShown, reduceMotion: reduceMotion))
+                }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: NotchWidgetExpandedHeightKey.self, value: geo.size.height)
+        })
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(NotchWidgetExpandedHeightKey.self) { onContentHeight($0) }
     }
+
+    private static var waveformWidth: CGFloat { 5 * 2.6 + 4 * 2.4 }
 
     @ViewBuilder
     private var expandedBody: some View {
@@ -641,69 +617,50 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
 
     private func nowPlayingPane(compact: Bool) -> some View {
         let media = notchWidget.media
-        let accent = Color(notchWidgetHex: media.artworkColorHex)
         let shownTitle = notchWidget.hideMediaTitleExtras ? media.cleanTitle : media.title
+        let reservesEyes = showsFridayEyes && !compact
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
                 NotchWidgetArtworkView(
                     media: media,
-                    size: compact ? 56 : 64,
-                    cornerRadius: 14,
-                    showGlow: media.active,
-                    showAppBadge: media.active,
+                    size: compact ? 48 : 56,
+                    cornerRadius: 12,
+                    showGlow: false,
+                    showAppBadge: false,
                     allowFlip: !notchWidget.disableArtworkFlip,
                     reduceMotion: reduceMotion
                 )
                 .onTapGesture {
                     if media.active { onAction("media_open", [:]) }
                 }
+                .contextMenu {
+                    Button(media.isFavorited ? "Remove from Favorites" : "Favorite") { onAction("media_favorite", [:]) }
+                    Button(media.recentlyCopied ? "Link Copied" : "Copy Link") { onAction("media_copy_link", [:]) }
+                    Button("Playback Speed \(String(format: "%.2gx", max(0.5, media.playbackRate)))") { onAction("media_speed", [:]) }
+                }
                 .help(media.active && !media.appName.isEmpty ? "Show in \(media.appName)" : "Now Playing")
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        NotchWidgetMarqueeText(
-                            text: media.active && !shownTitle.isEmpty ? shownTitle : "Not Playing",
-                            font: .system(size: 14, weight: .semibold),
-                            color: media.active ? NotchWidgetPalette.stoneBrighter : Color.white.opacity(0.50),
-                            reduceMotion: reduceMotion
-                        )
-                        if media.active && media.isExplicit && notchWidget.titleBadge == "explicit" {
-                            Text("E")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(Color.black.opacity(0.85))
-                                .padding(.horizontal, 3.5)
-                                .padding(.vertical, 1)
-                                .background(NotchWidgetPalette.stoneMuted.opacity(0.85), in: RoundedRectangle(cornerRadius: 3))
-                        }
-                    }
-
+                VStack(alignment: .leading, spacing: 2) {
                     NotchWidgetMarqueeText(
-                        text: media.active && !media.artist.isEmpty ? media.artist : "Play music in Spotify, Music, or any browser",
-                        font: .system(size: 11.5, weight: .regular),
-                        color: NotchWidgetPalette.stoneMuted.opacity(0.68),
+                        text: media.active && !shownTitle.isEmpty ? shownTitle : "Not Playing",
+                        font: .system(size: 14, weight: .semibold),
+                        color: .white,
                         reduceMotion: reduceMotion
                     )
-
-                    if media.active && !media.appName.isEmpty {
-                        HStack(spacing: 6) {
-                            Text(media.appName)
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(accent)
-                            if abs(media.playbackRate - 1.0) > 0.05 {
-                                Text("\(String(format: "%.2gx", media.playbackRate))")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(NotchWidgetPalette.stoneBrighter)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(NotchWidgetPalette.buttonFocusFill, in: Capsule())
-                            }
-                        }
-                    }
+                    NotchWidgetMarqueeText(
+                        text: media.active ? media.artist : "Play music in Spotify, Music, or a browser",
+                        font: .system(size: 14),
+                        color: Color.white.opacity(0.5),
+                        reduceMotion: reduceMotion
+                    )
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, compact ? 6 : 21)
 
-                Spacer(minLength: 4)
-
+                if reservesEyes {
+                    Color.clear.frame(width: 30, height: 1)
+                }
                 if notchWidget.liveWaveform && media.active {
                     NotchWidgetWaveformView(
                         levels: media.waveform,
@@ -711,114 +668,67 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                         style: notchWidget.waveformStyle,
                         primaryHex: media.artworkColorHex,
                         secondaryHex: media.artworkSecondaryHex,
-                        height: 20,
-                        barWidth: 2.8,
-                        spacing: 2.2,
+                        height: 18,
+                        barWidth: 2.6,
+                        spacing: 2.4,
                         reduceMotion: reduceMotion
                     )
+                    .frame(width: Self.waveformWidth)
+                } else if reservesEyes {
+                    Color.clear.frame(width: Self.waveformWidth, height: 1)
                 }
             }
 
-            VStack(spacing: 3) {
+            HStack(spacing: 10) {
+                Text(Self.formatTime(media.active ? media.elapsed : 0))
+                    .frame(minWidth: 30, alignment: .leading)
                 NotchWidgetMediaScrubber(
                     progress: media.progress,
                     duration: media.duration,
                     active: media.active,
-                    accent: accent,
+                    accent: Color.white.opacity(0.6),
                     reduceMotion: reduceMotion
                 ) { pos in
                     onAction("media_seek", ["position": pos])
                 }
-
-                HStack {
-                    Text(Self.formatTime(media.active ? media.elapsed : 0))
-                    Spacer()
-                    Text(media.active && media.duration > 0 ? "-\(Self.formatTime(max(0, media.duration - media.elapsed)))" : "0:00")
-                }
-                .font(.system(size: 9.5, weight: .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(NotchWidgetPalette.stoneMuted.opacity(0.50))
+                Text(media.active && media.duration > 0 ? "-\(Self.formatTime(max(0, media.duration - media.elapsed)))" : "0:00")
+                    .frame(minWidth: 34, alignment: .trailing)
             }
+            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .foregroundStyle(Color.white.opacity(0.55))
+            .padding(.top, compact ? 10 : 14)
 
-            HStack(spacing: compact ? 10 : 14) {
-                transportButton(
-                    media.isFavorited ? "heart.fill" : "heart",
-                    size: 12,
-                    active: media.isFavorited,
-                    accent: NotchWidgetPalette.roseBright,
-                    helpText: "Favorite"
-                ) {
-                    onAction("media_favorite", [:])
+            HStack(spacing: 0) {
+                transportButton("shuffle", size: 16, color: media.isShuffling ? .white : Color.white.opacity(0.4), helpText: "Shuffle") {
+                    onAction("media_shuffle", [:])
                 }
-
-                if !compact {
-                    transportButton("shuffle", size: 12, active: media.isShuffling, accent: accent, helpText: "Shuffle") {
-                        onAction("media_shuffle", [:])
-                    }
-                }
-
-                transportButton("backward.fill", size: 14, active: false, accent: accent, helpText: "Previous") {
+                Spacer(minLength: 0)
+                transportButton("backward.fill", size: 21, color: .white, helpText: "Previous") {
                     onAction("media_previous", [:])
                 }
-
-                Button {
+                Spacer(minLength: 0)
+                transportButton(media.isPlaying ? "pause.fill" : "play.fill", size: 27, color: .white, helpText: media.isPlaying ? "Pause" : "Play") {
                     onAction("media_toggle", [:])
-                } label: {
-                    Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(Color.black)
-                        .frame(width: 34, height: 34)
-                        .background(NotchWidgetPalette.stoneBrighter, in: Circle())
-                        .shadow(color: Color.black.opacity(0.35), radius: 6, x: 0, y: 2)
                 }
-                .buttonStyle(.plain)
-
-                transportButton("forward.fill", size: 14, active: false, accent: accent, helpText: "Next") {
+                Spacer(minLength: 0)
+                transportButton("forward.fill", size: 21, color: .white, helpText: "Next") {
                     onAction("media_next", [:])
                 }
-
-                if !compact {
-                    let repeatIcon = media.repeatMode == "one" ? "repeat.1" : "repeat"
-                    transportButton(repeatIcon, size: 12, active: media.repeatMode != "off", accent: accent, helpText: "Repeat") {
-                        onAction("media_repeat", [:])
-                    }
-                }
-
-                transportButton(
-                    media.recentlyCopied ? "checkmark" : "link",
-                    size: 11.5,
-                    active: media.recentlyCopied,
-                    accent: NotchWidgetPalette.charging,
-                    helpText: "Copy Link"
-                ) {
-                    onAction("media_copy_link", [:])
-                }
-
-                if !compact {
-                    Button {
-                        onAction("media_speed", [:])
-                    } label: {
-                        Text("\(String(format: "%.2gx", max(0.5, media.playbackRate)))")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(abs(media.playbackRate - 1.0) > 0.05 ? accent : Color.white.opacity(0.65))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(NotchWidgetPalette.buttonFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(NotchWidgetPalette.buttonBorder, lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Playback Speed")
+                Spacer(minLength: 0)
+                transportButton(media.repeatMode == "one" ? "repeat.1" : "repeat", size: 16, color: media.repeatMode != "off" ? .white : Color.white.opacity(0.4), helpText: "Repeat") {
+                    onAction("media_repeat", [:])
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, compact ? 10 : 16)
         }
     }
 
-    private func transportButton(_ symbol: String, size: CGFloat, active: Bool, accent: Color, helpText: String, action: @escaping () -> Void) -> some View {
+    private func transportButton(_ symbol: String, size: CGFloat, color: Color, helpText: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(active ? accent : NotchWidgetPalette.stoneBrighter.opacity(0.84))
-                .frame(width: 26, height: 26)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(color)
+                .frame(width: 40, height: 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

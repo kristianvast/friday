@@ -7,6 +7,8 @@ public final class NotchWidgetFallbackController {
 
     private var panel: NSPanel?
     private let model = NotchWidgetFallbackModel()
+    private var expandedContentHeight: CGFloat = 0
+    private var lastFridayEdge: DropEdge = .notch
 
     private init() {}
 
@@ -23,6 +25,7 @@ public final class NotchWidgetFallbackController {
 
         model.state = state
         model.screen = screen
+        lastFridayEdge = fridayEdge
 
         guard shouldShow, let notchWidget = state.notchWidget else {
             hide()
@@ -66,6 +69,12 @@ public final class NotchWidgetFallbackController {
         }
     }
 
+    fileprivate func setContentHeight(_ height: CGFloat) {
+        guard abs(expandedContentHeight - height) > 0.5 else { return }
+        expandedContentHeight = height
+        sync(state: model.state, fridayEdge: lastFridayEdge, screen: model.screen)
+    }
+
     public func hide() {
         panel?.orderOut(nil)
     }
@@ -84,17 +93,21 @@ public final class NotchWidgetFallbackController {
 
         if notchWidget.showsExpanded {
             ear = 12
-            let minSingle = max(432, notchW + 224)
-            let bodyW: CGFloat = notchWidget.expandedMode == .duo ? max(516, minSingle + 82) : minSingle
+            let bodyW: CGFloat
+            switch notchWidget.expandedMode {
+            case .nowPlaying: bodyW = max(330, notchW + 136)
+            case .calendar: bodyW = max(436, notchW + 228)
+            case .duo: bodyW = max(520, notchW + 310)
+            }
             dropW = bodyW + ear * 2
-            dropH = notchH + (notchWidget.expandedMode == .calendar && notchWidget.alwaysShowMonthView ? 174 : 162)
+            dropH = expandedContentHeight > 0 ? max(notchH, expandedContentHeight) : notchH + (notchWidget.expandedMode == .nowPlaying ? 142 : 178)
         } else if notchWidget.showsPeek {
             ear = 11
             dropW = max(notchW + 156, 356) + ear * 2
             dropH = notchH + 54
         } else if notchWidget.showsHUD {
             ear = 10
-            dropW = notchW + 190 + ear * 2
+            dropW = notchW + 200 + ear * 2
             dropH = notchH
         } else {
             ear = 10
@@ -149,15 +162,10 @@ private struct NotchWidgetFallbackRootView: View {
                             contentShown: true,
                             reduceMotion: reduceMotion,
                             onFaceClick: {},
-                            onClose: {
-                                model.state.performNotchWidgetAction("expand", ["open": false])
-                            },
-                            onSwitchMode: { mode in
-                                model.state.performNotchWidgetAction("set_mode", ["mode": mode.rawValue])
-                            },
                             onAction: { action, payload in
                                 model.state.performNotchWidgetAction(action, payload)
                             },
+                            onContentHeight: { NotchWidgetFallbackController.shared.setContentHeight($0) },
                             faceView: { EmptyView() }
                         )
                     } else if notchWidget.showsPeek {
