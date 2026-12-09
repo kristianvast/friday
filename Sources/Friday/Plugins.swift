@@ -110,6 +110,7 @@ final class Plugins: ObservableObject {
     private nonisolated let snapshot = Snapshot()
     private var deliver: ((String) -> Void)?
     private var timers: [Timer] = []
+    private var staged: [Listing] = []
 
     private nonisolated static var folder: URL { Config.home.appendingPathComponent("plugins") }
     private nonisolated static var file: URL { folder.appendingPathComponent("plugins.json") }
@@ -123,7 +124,11 @@ final class Plugins: ObservableObject {
 
     nonisolated static func installedVersion(_ listing: Listing) -> String? {
         guard let app = listing.app else { return nil }
-        return Bundle(url: appsFolder.appendingPathComponent(app))?.infoDictionary?["CFBundleShortVersionString"] as? String
+        return version(at: appsFolder.appendingPathComponent(app))
+    }
+
+    nonisolated static func version(at app: URL) -> String? {
+        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
     }
 
     var fridayChatListing: Listing? { store.first { $0.id == Self.fridayChatID } }
@@ -248,9 +253,10 @@ final class Plugins: ObservableObject {
         do {
             let data = try await Self.download(listing.url, listing.sha256)
             if let app = listing.app {
-                try await installApp(listing, app, data, open: open)
+                try await installApp(listing, app, data, to: Self.appsFolder.appendingPathComponent(app), open: open)
                 problems[listing.id] = nil
                 if listing.id == Self.fridayChatID {
+                    try? FileManager.default.removeItem(atPath: FridayAgents.stagedApp)
                     if !(await OmoInstaller.shared.install()) { report(listing.id, OmoInstaller.shared.status) }
                     return
                 }
@@ -262,6 +268,52 @@ final class Plugins: ObservableObject {
         } catch {
             report(listing.id, Self.message(error))
         }
+    }
+
+    /// Downloads newer installed extensions and Friday Chat without touching what runs; returns whether a new Friday Chat was staged.
+    func stageUpdates() async -> Bool {
+        await refreshStore()
+        for item in installed {
+            guard let listing = store.first(where: { $0.id == item.listing.id }), listing.app == nil,
+                  listing != item.listing, !staged.contains(listing) else { continue }
+            do {
+                try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+                try await Self.download(listing.url, listing.sha256).write(to: Self.library(listing), options: .atomic)
+                staged.removeAll { $0.id == listing.id }
+                staged.append(listing)
+            } catch {
+                Log.write("plugins: \(listing.id): update failed: \(Self.message(error))")
+            }
+        }
+        let pending = URL(fileURLWithPath: FridayAgents.stagedApp)
+        guard FridayAgents.installed, let chat = fridayChatListing, let app = chat.app,
+              Self.version(at: URL(fileURLWithPath: FridayAgents.app)) != chat.version,
+              Self.version(at: pending) != chat.version else { return false }
+        do {
+            try await installApp(chat, app, try await Self.download(chat.url, chat.sha256), to: pending, open: false)
+            Log.write("plugins: Friday Chat \(chat.version) staged")
+            return true
+        } catch {
+            Log.write("plugins: Friday Chat update failed: \(Self.message(error))")
+            return false
+        }
+    }
+
+    func applyStagedUpdates() async {
+        guard !staged.isEmpty else { return }
+        for listing in staged {
+            guard let index = installed.firstIndex(where: { $0.listing.id == listing.id }) else {
+                try? FileManager.default.removeItem(at: Self.library(listing))
+                continue
+            }
+            let old = installed[index].listing
+            if Self.library(old) != Self.library(listing) { try? FileManager.default.removeItem(at: Self.library(old)) }
+            installed[index].listing = listing
+        }
+        Log.write("plugins: updated \(staged.map(\.id).joined(separator: ", "))")
+        staged = []
+        save()
+        await begin(reload())
     }
 
     private nonisolated static func download(_ address: String, _ sha256: String) async throws -> Data {
@@ -381,7 +433,7 @@ final class Plugins: ObservableObject {
         snapshot.set([])
     }
 
-    private func installApp(_ listing: Listing, _ name: String, _ data: Data, open: Bool) async throws {
+    private func installApp(_ listing: Listing, _ name: String, _ data: Data, to target: URL, open: Bool) async throws {
         let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: work) }
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -392,7 +444,7 @@ final class Plugins: ObservableObject {
         }
         let staged = work.appendingPathComponent(name)
         if case .failure(let error) = await Updater.verifyAppSignature(at: staged, expectedTeamID: Config.expectedTeamID) { throw error }
-        let target = Self.appsFolder.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
         try FileManager.default.moveItem(at: staged, to: target)
         if open { NSWorkspace.shared.open(target) }

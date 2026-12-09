@@ -4,6 +4,7 @@ import SwiftUI
 struct UpdatesPage: View {
     @ObservedObject private var updater = Updater.shared
     @State private var showCLADocument = false
+    @AppStorage("autoUpdate") private var autoUpdate = true
 
     private static let relativeDate: RelativeDateTimeFormatter = {
         let fmt = RelativeDateTimeFormatter()
@@ -96,9 +97,6 @@ struct UpdatesPage: View {
         case .verifying:
             DashboardDivider()
             busyRow("Verifying SHA-256 checksum and Developer ID signature…")
-        case .installing:
-            DashboardDivider()
-            busyRow("Installing update and restarting Friday…")
         case .merging:
             DashboardDivider()
             busyRow("Merging upstream main into your local branch…")
@@ -166,17 +164,17 @@ struct UpdatesPage: View {
                         .background(DashboardTileBackground(selected: false))
                     }
 
+                    if updater.readyBuild == manifest.build {
+                        Text(autoUpdate ? "Downloaded. Friday installs it the next time you're away." : "Downloaded and ready to install.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                     HStack(spacing: FridayStyle.Space.sm) {
-                        Button("Download & Install") {
+                        Button(updater.readyBuild == manifest.build ? "Restart Now" : "Download & Install") {
                             Task { await updater.installReleaseUpdate() }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(updater.isBusy)
-
-                        Button("Skip Build") {
-                            updater.skipAvailableRelease()
-                        }
-                        .buttonStyle(.bordered)
                         .disabled(updater.isBusy)
 
                         if let url = URL(string: manifest.url) {
@@ -196,6 +194,23 @@ struct UpdatesPage: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            DashboardDivider()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Update automatically")
+                        .font(.body)
+                    Text("Friday, Friday Chat and extensions download in the background and install while you're away, never while an agent is working.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: $autoUpdate).labelsHidden().toggleStyle(.switch)
+            }
+            .onChange(of: autoUpdate) { _, on in
+                if on { Task { await updater.checkNow(userInitiated: false) } }
             }
         }
     }

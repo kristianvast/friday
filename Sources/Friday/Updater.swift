@@ -16,7 +16,6 @@ final class Updater: ObservableObject {
         case checking
         case downloading(Double)
         case verifying
-        case installing
         case merging
         case building
         case error(String)
@@ -27,6 +26,7 @@ final class Updater: ObservableObject {
     @Published private(set) var manifest: ReleaseManifest?
     @Published private(set) var localStatus: LocalRepoStatus?
     @Published private(set) var lastChecked: Date?
+    @Published private(set) var readyBuild: Int?
     @Published private(set) var statusMessage: String = ""
     @Published private(set) var claStatus: CLAStatus = .unknown
     @Published private(set) var claDocument: String = ""
@@ -43,9 +43,15 @@ final class Updater: ObservableObject {
     }
 
     private var timer: Timer?
+    private var awayTimer: Timer?
     private var deliverNudge: ((String) -> Void)?
+    private var inUse: (() async -> Bool)?
+    private var restart: ((Bool) -> Void)?
     private var lastNotifiedKey: String?
     private var started = false
+    private var chatStaged = false
+
+    static var stagedRelease: URL { Config.home.appendingPathComponent("Pending/Friday.app") }
 
     init(build: BuildInfo = .current) {
         self.build = build
@@ -55,13 +61,18 @@ final class Updater: ObservableObject {
     var isBusy: Bool {
         switch phase {
         case .idle, .error: return false
-        case .checking, .downloading, .verifying, .installing, .merging, .building: return true
+        case .checking, .downloading, .verifying, .merging, .building: return true
         }
     }
 
     var releaseUpdateAvailable: Bool {
         guard build.channel == .release, let manifest else { return false }
-        return manifest.isNewer(than: build) && manifest.build != Config.skippedUpdateBuild
+        return manifest.isNewer(than: build)
+    }
+
+    var stagedSwap: (staged: String, destination: String)? {
+        guard readyBuild != nil, let destination = installDestination() else { return nil }
+        return (Self.stagedRelease.path, destination.path)
     }
 
     var localUpdateAvailable: Bool {
@@ -78,7 +89,6 @@ final class Updater: ObservableObject {
         case .downloading(let progress):
             return "Downloading Update (\(Int(progress * 100))%)…"
         case .verifying: return "Verifying Update…"
-        case .installing: return "Installing Update…"
         case .merging: return "Merging main…"
         case .building: return "Rebuilding Friday…"
         default:
@@ -92,10 +102,21 @@ final class Updater: ObservableObject {
         }
     }
 
-    func start(deliverNudge: @escaping (String) -> Void) {
+    func start(deliverNudge: @escaping (String) -> Void, inUse: @escaping () async -> Bool, restart: @escaping (Bool) -> Void) {
         self.deliverNudge = deliverNudge
+        self.inUse = inUse
+        self.restart = restart
         guard !started else { return }
         started = true
+        announceUpdate()
+        if build.channel == .release {
+            let staged = (NSDictionary(contentsOf: Self.stagedRelease.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String).flatMap(Int.init)
+            if let staged, staged > build.build { readyBuild = staged } else { try? FileManager.default.removeItem(at: Self.stagedRelease) }
+            IdleMonitor.shared.start()
+            awayTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.installWhenAway() }
+            }
+        }
         Task {
             try? await Task.sleep(for: .seconds(8))
             await checkNow(userInitiated: false)
@@ -143,15 +164,20 @@ final class Updater: ObservableObject {
                 manifest = fetched
                 phase = .idle
                 if fetched.isNewer(than: build) {
-                    if userInitiated && Config.skippedUpdateBuild == fetched.build {
-                        Config.skippedUpdateBuild = 0
-                    }
-                    if !userInitiated && Config.skippedUpdateBuild != fetched.build {
+                    if Config.autoUpdate {
+                        if readyBuild != fetched.build {
+                            do { try await stageRelease(fetched) } catch {
+                                Log.write("updater: download failed: \(error.localizedDescription)")
+                                phase = userInitiated ? .error(error.localizedDescription) : .idle
+                            }
+                        }
+                    } else if !userInitiated {
                         notifyReleaseUpdate(fetched)
                     }
                 } else if userInitiated {
                     statusMessage = "Friday \(build.displayVersion) is up to date."
                 }
+                if Config.autoUpdate, await Plugins.shared.stageUpdates() { chatStaged = true }
             } catch {
                 Log.write("updater: check failed: \(error.localizedDescription)")
                 if userInitiated {
@@ -167,21 +193,49 @@ final class Updater: ObservableObject {
         }
     }
 
-    func skipAvailableRelease() {
-        guard let manifest else { return }
-        Config.skippedUpdateBuild = manifest.build
-        statusMessage = "Skipped build \(manifest.build)."
-    }
-
     func installReleaseUpdate() async {
         guard !isBusy, let manifest else { return }
-        guard let downloadURL = Config.validServiceURL(manifest.url) else {
-            phase = .error("Release download URL is invalid.")
-            return
+        if readyBuild != manifest.build {
+            do { try await stageRelease(manifest) } catch {
+                Log.write("updater: install failed: \(error.localizedDescription)")
+                phase = .error(error.localizedDescription)
+                return
+            }
         }
-        guard let destination = installDestination() else {
-            phase = .error("Cannot write to \(Bundle.main.bundlePath). Move Friday.app to /Applications and try again.")
-            return
+        restart?(false)
+    }
+
+    private func installWhenAway() async {
+        guard Config.autoUpdate, !isBusy, IdleMonitor.shared.isUserAway, await inUse?() == false else { return }
+        await Plugins.shared.applyStagedUpdates()
+        if chatStaged {
+            chatStaged = false
+            await OmoInstaller.shared.install()
+            guard IdleMonitor.shared.isUserAway, await inUse?() == false else { return }
+        }
+        let chatWaiting = FridayAgents.runningApp != nil && FileManager.default.fileExists(atPath: FridayAgents.stagedApp)
+        if readyBuild != nil || chatWaiting {
+            Log.write("updater: installing while away")
+            restart?(true)
+        } else {
+            FridayAgents.applyStagedUpdateIfNeeded()
+        }
+    }
+
+    private func announceUpdate() {
+        let last = UserDefaults.standard.integer(forKey: "lastLaunchedBuild")
+        UserDefaults.standard.set(build.build, forKey: "lastLaunchedBuild")
+        if build.channel == .release, last > 0, build.build > last {
+            deliverNudge?("Friday updated to \(build.displayVersion).")
+        }
+    }
+
+    private func stageRelease(_ manifest: ReleaseManifest) async throws {
+        guard let downloadURL = Config.validServiceURL(manifest.url) else {
+            throw FridayError("Release download URL is invalid.")
+        }
+        guard installDestination() != nil else {
+            throw FridayError("Cannot write to \(Bundle.main.bundlePath). Move Friday.app to /Applications and try again.")
         }
 
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("friday-update-\(UUID().uuidString)", isDirectory: true)
@@ -195,43 +249,33 @@ final class Updater: ObservableObject {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
-        do {
-            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-            phase = .downloading(0)
-            let actualSHA = try await downloadAndHash(from: downloadURL, to: dmgURL, expectedSize: manifest.size)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        phase = .downloading(0)
+        let actualSHA = try await downloadAndHash(from: downloadURL, to: dmgURL, expectedSize: manifest.size)
 
-            phase = .verifying
-            guard actualSHA.lowercased() == manifest.sha256.lowercased() else {
-                throw FridayError("Downloaded DMG failed SHA-256 verification.")
-            }
-
-            let mounted = try await Self.mountDMG(at: dmgURL)
-            mountedVolume = mounted.mountPoint
-
-            let sig = await Self.verifyAppSignature(at: mounted.appURL, expectedTeamID: Config.expectedTeamID)
-            if case .failure(let err) = sig { throw err }
-
-            phase = .installing
-            let parent = destination.deletingLastPathComponent()
-            let staged = parent.appendingPathComponent(".Friday-update-\(UUID().uuidString).app")
-            let copyResult = await Self.runProcess("/usr/bin/ditto", [mounted.appURL.path, staged.path])
-            guard copyResult.succeeded else {
-                try? FileManager.default.removeItem(at: staged)
-                throw FridayError("Could not stage updated app: \(copyResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-            }
-
-            if let vol = mountedVolume {
-                _ = await Self.runProcess("/usr/bin/hdiutil", ["detach", vol.path, "-quiet"])
-                mountedVolume = nil
-            }
-            try? FileManager.default.removeItem(at: tempDir)
-
-            try spawnAtomicSwapAndRelaunch(staged: staged, destination: destination)
-            NSApp.terminate(nil)
-        } catch {
-            Log.write("updater: install failed: \(error.localizedDescription)")
-            phase = .error(error.localizedDescription)
+        phase = .verifying
+        guard actualSHA.lowercased() == manifest.sha256.lowercased() else {
+            throw FridayError("Downloaded DMG failed SHA-256 verification.")
         }
+
+        let mounted = try await Self.mountDMG(at: dmgURL)
+        mountedVolume = mounted.mountPoint
+
+        let sig = await Self.verifyAppSignature(at: mounted.appURL, expectedTeamID: Config.expectedTeamID)
+        if case .failure(let err) = sig { throw err }
+
+        let staged = Self.stagedRelease
+        try? FileManager.default.removeItem(at: staged)
+        readyBuild = nil
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let copyResult = await Self.runProcess("/usr/bin/ditto", [mounted.appURL.path, staged.path])
+        guard copyResult.succeeded else {
+            try? FileManager.default.removeItem(at: staged)
+            throw FridayError("Could not stage updated app: \(copyResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        readyBuild = manifest.build
+        phase = .idle
+        Log.write("updater: build \(manifest.build) ready")
     }
 
     func mergeUpstreamAndRebuild() async {
@@ -542,40 +586,6 @@ final class Updater: ObservableObject {
         phase = .downloading(1)
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    private func spawnAtomicSwapAndRelaunch(staged: URL, destination: URL) throws {
-        let backup = destination.deletingLastPathComponent()
-            .appendingPathComponent(".Friday-backup-\(UUID().uuidString).app")
-        let pid = getpid()
-        let script = """
-        PID="$1"
-        STAGED="$2"
-        DEST="$3"
-        BACKUP="$4"
-        n=0
-        while kill -0 "$PID" 2>/dev/null; do
-            n=$((n + 1))
-            [ "$n" -gt 50 ] && kill -9 "$PID" 2>/dev/null || true
-            sleep 0.2
-        done
-        rm -rf "$BACKUP"
-        if [ -e "$DEST" ]; then
-            mv "$DEST" "$BACKUP" || exit 1
-        fi
-        if ! mv "$STAGED" "$DEST"; then
-            [ -e "$BACKUP" ] && mv "$BACKUP" "$DEST"
-            exit 1
-        fi
-        rm -rf "$BACKUP"
-        xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
-        open "$DEST"
-        """
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", script, "_", String(pid), staged.path, destination.path, backup.path]
-        try proc.run()
     }
 
     static func fetchManifest(from url: URL) async throws -> ReleaseManifest {

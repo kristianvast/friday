@@ -205,9 +205,8 @@ enum Config {
         }
     }
 
-    static var skippedUpdateBuild: Int {
-        get { UserDefaults.standard.integer(forKey: "skippedUpdateBuild") }
-        set { UserDefaults.standard.set(newValue, forKey: "skippedUpdateBuild") }
+    static var autoUpdate: Bool {
+        UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true
     }
 
     static var wakeWord: Bool {

@@ -152,10 +152,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             full["action"] = action
             Plugins.shared.notifyEvent("notch_action", payload: full)
         }
-        Updater.shared.start { [weak self] message in
+        Updater.shared.start(deliverNudge: { [weak self] message in
             guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive else { return }
             if state.nudge.isEmpty { state.nudge = message }
-        }
+        }, inUse: { [weak self] in
+            guard let self, !Onboarding.shared.isNeeded, !self.agent.isActive, !Meeting.shared.isRecording else { return true }
+            return await Subagents.shared.runningAgentThreads() > 0
+        }, restart: { [weak self] unattended in self?.restart(unattended: unattended) })
         onDefault({ FaceSettings.hidesDuringVideo }) { [weak self] in self?.watchFullScreen($0) }
         state.perform = { [weak self] action in self?.perform(action) }
         state.saveDropped = { [weak state] url in
@@ -394,16 +397,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             relaunch.environment = FridayAgents.environment
             let wait = "n=0; while kill -0 \(getpid()) 2>/dev/null; do n=$((n+1)); [ $n -gt 25 ] && kill -9 \(getpid()); sleep 0.2; done; sleep 0.3"
             let swap = "if [ -d \"$3/Contents\" ]; then rm -rf \"$1.old\"; [ -e \"$1\" ] && mv \"$1\" \"$1.old\"; if mv \"$3\" \"$1\"; then rm -rf \"$1.old\" \"$4\"; else [ -e \"$1.old\" ] && mv \"$1.old\" \"$1\"; fi; fi"
-            var script = wait
+            let update = Updater.shared.stagedSwap
+            let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+            var script = wait + "; if [ -d \"$5/Contents\" ]; then rm -rf \"$6.old\"; [ -e \"$6\" ] && mv \"$6\" \"$6.old\"; if mv \"$5\" \"$6\"; then rm -rf \"$6.old\"; xattr -dr com.apple.quarantine \"$6\" 2>/dev/null; \(lsregister) -f \"$6\" >/dev/null 2>&1; else [ -e \"$6.old\" ] && mv \"$6.old\" \"$6\"; fi; fi"
             // Friday's launch reads the project list, which takes the chat's data lock while no chat server runs, so the chat comes back first.
             if withChat, let chat = FridayAgents.runningApp {
                 script += "; n=0; while { kill -0 \(chat.processIdentifier) 2>/dev/null || pgrep -f \"^($1|$4)/Contents/\" >/dev/null 2>&1; } && [ $n -lt 50 ]; do n=$((n+1)); sleep 0.2; done; \(swap); open -g -a \"$1\"; n=0; until [ -f \"$2\" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 0.2; done"
             } else if !keepChat {
                 script += "; \(swap)"
             }
-            script += "; open -n \"$0\" || { sleep 1; open -n \"$0\"; }"
+            script += "; open -n \"$6\" || { sleep 1; open -n \"$6\"; }"
             let serverRecord = (Config.agentsHome as NSString).expandingTildeInPath + "/userdata/server-runtime.json"
-            relaunch.arguments = ["-c", script, Bundle.main.bundlePath, FridayAgents.primaryApp, serverRecord, FridayAgents.stagedApp, FridayAgents.legacyApp]
+            relaunch.arguments = ["-c", script, Bundle.main.bundlePath, FridayAgents.primaryApp, serverRecord, FridayAgents.stagedApp, FridayAgents.legacyApp, update?.staged ?? "", update?.destination ?? Bundle.main.bundlePath]
             do { try relaunch.run() } catch { Log.write("app: restart failed: \(error.localizedDescription)"); return }
             quitConfirmed = true
             NSApp.terminate(nil)
