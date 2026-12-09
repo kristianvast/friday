@@ -23,7 +23,7 @@ Library target (47 Swift files, ~19k lines incl. `FridayOnboarding/`) with the p
 | Voice previews | `VoicePreviews/*.m4a` | six bundled samples; the voice picker comes before sign-in, so never generate them live |
 
 ## ISLANDDEMO (`swift run IslandDemo ...`)
-- Island: `--phase <phase> [--edge left|right|top|bottom|notch] [--fraction f] [--hover] [--hover-action chat|dashboard] [--compose] [--projects] [--replying] [--draft t] [--nudge] [--mic-closed] [--hover-after s] [--compose-after s] [--shot out.png]`.
+- Island: `--phase <phase> [--edge left|right|top|bottom|notch] [--fraction f] [--hover] [--hover-action chat|dashboard] [--compose] [--empty-chat] [--projects] [--replying] [--draft t] [--nudge] [--mic-closed] [--hover-after s] [--compose-after s] [--shot out.png]`.
 - Look: `--appearance light|dark --glass tinted|clear|solid --clarity f --avatar a --eye-color c --mood m [--caption|--action|--error t]`.
 - Agents: `--agent-notice|--agent-question|--agent-long-question|--agent-finished|--agent-short-finished|--agents [--agent-open n]|--agent-home|--agent-home-empty|--agent-launch|--agent-launch-notify|--zoo [--zoo-hover] [--zoo-count n] [--zoo-pointer f] [--zoo-shot out.png]`.
 - Motion and overlays: `--throw`, `--hoop`, `--cursor`, `--ink [program.js] [--ink-shot out.png] [--ink-shot-after n] [--ink-hidden]`.
@@ -32,7 +32,7 @@ Library target (47 Swift files, ~19k lines incl. `FridayOnboarding/`) with the p
 
 ## CONVENTIONS
 - The app uses only `IslandController.shared.install` / `currentFrame` / `openCompose` (plus secondary heads). `setEdge`, `setPlacement`, `setForcedHover`, `setForcedCompose`, `setForcedAgentHome`, `triggerAnimated*` exist for `IslandDemo`.
-- Clicking Friday's face (compact or hover) opens the small chat (`openCompose`); clicking the zoo opens Agent Home (`AgentZooController.onOpen`); a sub-agent head's click toggles its own card. Hovering still opens the hover menu. Holding + dragging >= 5 pt keeps the orb drag/throw.
+- Clicking Friday's face (compact or hover) opens the small chat (`openCompose`); on a hardware notch, pressing the Notch artwork, waveform or peek opens it too, and while the chat is empty Friday Notch's expanded cards sit under the composer (`IslandSurfaceLayout.composeNotchWidget`) with a dashboard button right of the camera; clicking the zoo opens Agent Home (`AgentZooController.onOpen`); a sub-agent head's click toggles its own card. Hovering still opens the hover menu. Holding + dragging >= 5 pt keeps the orb drag/throw.
 - Rest mode precedence: nudge > compact.
 - Hover opens after `Motion.hoverOpenDelay` (0.35 s), closes 0.26 s after the pointer leaves. Placement persists under `friday.drop.placement.v1`, fraction clamped to 0.08...0.92.
 - SwiftUI springs live in `IslandTheme.Motion`; panel frame moves use the custom damped spring in `animatePanel` (60 Hz), skipped under reduce motion.

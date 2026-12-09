@@ -598,7 +598,7 @@ MainActor.assumeIsolated {
         state.prompts = [sampleQuestionItem, sampleFinishedItem]
     }
 
-    if options.compose || options.animateComposeDelay != nil {
+    if (options.compose || options.animateComposeDelay != nil) && !options.emptyChat {
         state.chat = [
             ChatLine(fromUser: true, text: "What’s left on my list before 3 PM?"),
             ChatLine(fromUser: false, text: "Two things: **Review Q2 pricing sheet** and reply to Sara about the Thursday launch notes."),

@@ -78,6 +78,7 @@ final class IslandModel: ObservableObject {
     var isOrb: Bool { isDragging || isFlying }
     @Published var showsBriefError: Bool = false
     @Published var measuredComposerHeight: CGFloat = IslandTheme.Size.composerMinHeight
+    @Published var composeNotchCardsHeight: CGFloat = 0
     @Published var measuredBubbleStackHeight: CGFloat = 0
     @Published var lastTransitionWasClose: Bool = false
 
@@ -215,6 +216,7 @@ struct IslandSurfaceLayout: Equatable {
     let agentHomeMaxBodyHeight: CGFloat
     let showsExtraHoverInfo: Bool
     let hoverGrowsUp: Bool
+    let composeNotchWidget: NotchWidgetState?
 
     @MainActor
     static func resolve(state: AppState, model: IslandModel) -> IslandSurfaceLayout {
@@ -286,7 +288,8 @@ struct IslandSurfaceLayout: Equatable {
                 bubbleMaxHeight: 0,
                 agentHomeMaxBodyHeight: homeMaxBodyH,
                 showsExtraHoverInfo: false,
-                hoverGrowsUp: false
+                hoverGrowsUp: false,
+                composeNotchWidget: nil
             )
         }
 
@@ -302,10 +305,23 @@ struct IslandSurfaceLayout: Equatable {
         let unifiedNotchWidget = state.phase == .idle ? compactNotchWidget : nil
         let tunedNotchW = screen.notchWidth + CGFloat(compactNotchWidget?.notchAdjustedWidth ?? 0)
         let tunedNotchH = max(screen.notchHeight, 32) + CGFloat(compactNotchWidget?.notchAdjustedHeight ?? 0)
+        let notchCardsW = { (notchWidget: NotchWidgetState) -> CGFloat in
+            let notchBase = isHardwareNotch ? tunedNotchW : 160
+            switch notchWidget.expandedMode {
+            case .nowPlaying: return max(330, notchBase + 160)
+            case .calendar: return max(436, notchBase + 228)
+            case .duo: return max(520, notchBase + 310)
+            }
+        }
+        let composeNotchWidget = model.isComposing && isHardwareNotch && state.chat.isEmpty && !state.chatReplying
+            && activeComposePrompt == nil && !state.projectPickerOpen ? unifiedNotchWidget : nil
+        let composeCardsH: CGFloat = composeNotchWidget.map {
+            model.composeNotchCardsHeight > 0 ? model.composeNotchCardsHeight : ($0.expandedMode == .nowPlaying ? 130 : 160)
+        } ?? 0
 
         if model.isAgentHome || model.isComposing {
-            let bodyW = model.isAgentHome ? homeBodyW : bubbleColW
-            let bodyH = model.isAgentHome ? homeBodyH : composerH
+            let bodyW = model.isAgentHome ? homeBodyW : max(bubbleColW, composeNotchWidget.map(notchCardsW) ?? 0)
+            let bodyH = model.isAgentHome ? homeBodyH : composerH + composeCardsH
             ear = 11
             outR = IslandTheme.Radius.composer
             dropW = isVerticalEdge ? bodyW : bodyW + ear * 2
@@ -313,14 +329,7 @@ struct IslandSurfaceLayout: Equatable {
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetExpanded || notchWidget.showsExpanded {
             ear = 12
             outR = 24
-            let notchBase = isHardwareNotch ? tunedNotchW : 160
-            let bodyW: CGFloat
-            switch notchWidget.expandedMode {
-            case .nowPlaying: bodyW = max(330, notchBase + 160)
-            case .calendar: bodyW = max(436, notchBase + 228)
-            case .duo: bodyW = max(520, notchBase + 310)
-            }
-            dropW = min(screen.visibleFrame.width - 32, bodyW + ear * 2)
+            dropW = min(screen.visibleFrame.width - 32, notchCardsW(notchWidget) + ear * 2)
             let measured = model.notchWidgetExpandedContentHeight
             dropH = measured > 0 ? max(tunedNotchH, measured) : tunedNotchH + (notchWidget.expandedMode == .nowPlaying ? 142 : 178)
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetHUD || notchWidget.showsHUD {
@@ -390,7 +399,7 @@ struct IslandSurfaceLayout: Equatable {
         switch model.canvasMode {
         case .compose:
             let hasBubbles = state.projectPickerOpen || activeComposePrompt != nil || !state.chat.isEmpty || state.chatReplying || hasNudge
-            let baseComposerH = isHardwareNotch ? (notchH + composerH) : (isVerticalEdge ? (composerH + 22) : composerH)
+            let baseComposerH = isHardwareNotch ? (notchH + composerH + composeCardsH) : (isVerticalEdge ? (composerH + 22) : composerH)
             bubbleMaxH = hasBubbles
                 ? MiniChatSizing.maxStackHeight(
                     isVerticalEdge: isVerticalEdge,
@@ -411,7 +420,7 @@ struct IslandSurfaceLayout: Equatable {
                 originX = edge == .right ? (panelW - dropW) : 0
                 originY = stackUp ? (panelH - dropH - 6) : 6
             } else {
-                panelW = bubbleColW + 44
+                panelW = max(bubbleColW + 44, dropW + 24)
                 panelH = baseComposerH + stackReserve + 18
                 originX = (panelW - dropW) * 0.5
                 originY = edge == .bottom ? panelH - dropH : 0
@@ -490,7 +499,8 @@ struct IslandSurfaceLayout: Equatable {
             bubbleMaxHeight: bubbleMaxH,
             agentHomeMaxBodyHeight: homeMaxBodyH,
             showsExtraHoverInfo: showsExtra,
-            hoverGrowsUp: hoverGrowsUp
+            hoverGrowsUp: hoverGrowsUp,
+            composeNotchWidget: composeNotchWidget
         )
     }
 }
@@ -875,6 +885,10 @@ public final class IslandController {
             },
             onNotchWidgetContentHeight: { [weak self] height in
                 self?.setNotchWidgetContentHeight(height)
+            },
+            onComposeNotchCardsHeight: { [weak self] height in
+                guard let model = self?.model, abs(model.composeNotchCardsHeight - height) > 0.5 else { return }
+                model.composeNotchCardsHeight = height
             }
         )
         let hostingView = NSHostingView(rootView: rootView.onDrop(of: [.fileURL, .url], isTargeted: nil) { [weak state] providers in
@@ -1508,8 +1522,12 @@ public final class IslandController {
     }
 
     private func toggleNotchWidgetFromUI() {
-        guard let state else { return }
+        guard let state, let model else { return }
         let currentlyOpen = state.notchWidget?.expanded == true
+        if !currentlyOpen, model.placement.edge == .notch, model.screen.hasNotch {
+            openCompose(animated: true, focus: true)
+            return
+        }
         closeHover()
         if var notchWidget = state.notchWidget {
             notchWidget.expanded = !currentlyOpen
@@ -1938,6 +1956,7 @@ public final class IslandController {
             state.$projectPickerOpen.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             state.$chatAction.map { _ in () }.eraseToAnyPublisher(),
             model.$measuredComposerHeight.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            model.$composeNotchCardsHeight.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             model.$measuredBubbleStackHeight.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             model.$measuredAgentHomeHeight.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             model.$composeShowsPrompt.removeDuplicates().map { _ in () }.eraseToAnyPublisher()

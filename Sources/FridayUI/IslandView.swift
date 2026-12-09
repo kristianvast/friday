@@ -42,6 +42,7 @@ struct IslandRootView: View {
     let onNotchWidgetAction: (String, [String: Any]) -> Void
     let onArtworkHoverPeekChanged: (Bool) -> Void
     let onNotchWidgetContentHeight: (CGFloat) -> Void
+    let onComposeNotchCardsHeight: (CGFloat) -> Void
 
     @AppStorage(GlassSettings.styleKey) private var glassStyleRaw = GlassSettings.defaultStyle.rawValue
     @AppStorage(GlassSettings.clarityKey) private var glassClarity = GlassSettings.defaultClarity
@@ -693,7 +694,15 @@ struct IslandRootView: View {
 
         return VStack(spacing: 0) {
             if topPad > 0 {
-                Color.clear.frame(height: topPad)
+                Color.clear
+                    .frame(height: topPad)
+                    .overlay(alignment: .trailing) {
+                        if layout.isHardwareNotch {
+                            composeDashboardButton
+                                .padding(.trailing, sidePad + 10)
+                                .opacity(shown ? 1 : 0)
+                        }
+                    }
             }
 
             DropComposerBar(
@@ -744,11 +753,44 @@ struct IslandRootView: View {
                 value: shown
             )
 
+            if let notchWidget = layout.composeNotchWidget {
+                NotchWidgetExpandedContent(
+                    notchWidget: notchWidget,
+                    notchWidth: model.screen.notchWidth,
+                    notchHeight: notchHeight,
+                    earRadius: layout.earRadius,
+                    dropWidth: layout.dropWidth,
+                    showsFridayEyes: false,
+                    showsHeader: false,
+                    reduceMotion: reduceMotion,
+                    onFaceClick: {},
+                    onAction: onNotchWidgetAction,
+                    onContentHeight: onComposeNotchCardsHeight,
+                    faceView: { EmptyView() }
+                )
+                .opacity(shown ? 1 : 0)
+                .animation(.easeOut(duration: shown ? IslandTheme.Motion.contentFadeIn : IslandTheme.Motion.contentExit), value: shown)
+            }
+
             if bottomPad > 0 {
                 Color.clear.frame(height: bottomPad)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var composeDashboardButton: some View {
+        Button {
+            onCloseCompose()
+            state.perform(.dashboard)
+        } label: {
+            DropIcon(kind: DropIconKind(action: .dashboard), size: IslandTheme.Size.hoverIconGlyph, lineWidth: 1.5)
+                .foregroundStyle(IslandTheme.Colors.hoverIcon)
+                .frame(width: IslandTheme.Size.hoverButton, height: IslandTheme.Size.hoverButton)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(DropAction.dashboard.tooltipTitle)
     }
 
     private var bubbleStackOverlay: some View {

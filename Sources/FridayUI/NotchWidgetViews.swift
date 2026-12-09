@@ -390,6 +390,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
     let earRadius: CGFloat
     let dropWidth: CGFloat
     let showsFridayEyes: Bool
+    var showsHeader = true
     let reduceMotion: Bool
     let onFaceClick: () -> Void
     let onAction: (String, [String: Any]) -> Void
@@ -403,7 +404,12 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
         let wingW = max(0, (bodyW - notchWidth) * 0.5)
 
         Group {
-            if notchWidget.expandedMode == .nowPlaying {
+            if !showsHeader {
+                expandedBody
+                    .padding(.horizontal, earRadius + 18)
+                    .padding(.top, 6)
+                    .padding(.bottom, 18)
+            } else if notchWidget.expandedMode == .nowPlaying {
                 nowPlayingPane(compact: false)
                     .padding(.horizontal, earRadius + 18)
                     .padding(.top, 18)

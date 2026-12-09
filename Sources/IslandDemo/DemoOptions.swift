@@ -23,6 +23,7 @@ struct DemoOptions {
     var hover = false
     var hoverAction: DropAction?
     var compose = false
+    var emptyChat = false
     var projects = false
     var replying = false
     var draftOverride: String?
@@ -112,6 +113,9 @@ struct DemoOptions {
                 opts.hoverAction = parseEnum(next, label: "hover action")
             case "--compose":
                 opts.compose = true
+            case "--empty-chat":
+                opts.compose = true
+                opts.emptyChat = true
             case "--projects":
                 opts.compose = true
                 opts.projects = true
