@@ -63,7 +63,7 @@ final class Onboarding {
 
     func start(
         state: AppState,
-        signIn: @escaping () -> Void,
+        signIn: @escaping (Set<GoogleAccounts.Service>) -> Void,
         isSignedIn: @escaping () -> Bool,
         endConversation: @escaping () -> Void,
         startVoice: @escaping (String?) -> Void = { _ in },
@@ -85,7 +85,10 @@ final class Onboarding {
         coordinator.state.canDrive = { !Plugins.shared.narrated.isEmpty }
         coordinator.state.onModelPath = { [weak self] path in
             switch path {
-            case .signIn: if !isSignedIn() { signIn() }
+            case .signIn:
+                let services: [GoogleAccounts.Service: Bool] = [.calendar: coordinator.state.connectCalendar, .mail: coordinator.state.connectMail]
+                if !isSignedIn() { signIn(Set(services.filter(\.value).keys)) }
+            case .signInEmail: if !isSignedIn() { Account.shared.signInWithEmail() }
             case .local: DashboardWindow.shared.show(page: .store)
             case .ownKey: DashboardWindow.shared.show(page: .account)
             }
@@ -93,6 +96,12 @@ final class Onboarding {
             self?.modelWait = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
                 Task { @MainActor in
                     guard coordinator.state.waitingForModel != nil else { return timer.invalidate() }
+                    if coordinator.state.waitingForModel == .signIn, !Account.shared.signingIn, let error = Account.shared.signInError {
+                        timer.invalidate()
+                        coordinator.state.signInError = error
+                        coordinator.state.waitingForModel = nil
+                        return
+                    }
                     guard isSignedIn() || Provider.shared.canTalk else { return }
                     timer.invalidate()
                     coordinator.state.completeLocalSignIn()
@@ -140,7 +149,7 @@ final class Onboarding {
         }
     }
 
-    private func offerModel(signIn: @escaping () -> Void) {
+    private func offerModel(signIn: @escaping (Set<GoogleAccounts.Service>) -> Void) {
         Task {
             let answer = await AgentBridge.shared.askQuestion(questions: [PromptQuestion(
                 id: "model", header: "Friday is asleep",
@@ -152,7 +161,7 @@ final class Onboarding {
                 ]
             )])
             let picked = ((answer["answers"] as? JSON)?["model"] as? JSON)?["selected"] as? [String]
-            if picked == ["Sign in"] { signIn() }
+            if picked == ["Sign in"] { signIn([.calendar]) }
             if picked == ["Local models"] { DashboardWindow.shared.show(page: .store) }
         }
     }

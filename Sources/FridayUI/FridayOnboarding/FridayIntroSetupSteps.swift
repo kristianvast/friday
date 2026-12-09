@@ -314,6 +314,17 @@ struct ReadyToStartStepView: View {
                 }
                 .buttonStyle(FridayGelButtonStyle(fill: .white, foreground: .black))
 
+                HStack(spacing: 14) {
+                    Toggle("Calendar", isOn: $state.connectCalendar)
+                    Toggle("Gmail", isOn: $state.connectMail)
+                    Button("Email instead") { state.chooseModelPath(.signInEmail) }
+                        .buttonStyle(.plain)
+                        .underline()
+                }
+                .toggleStyle(.checkbox)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.7))
+
                 Button {
                     state.chooseModelPath(.local)
                 } label: {
@@ -331,7 +342,7 @@ struct ReadyToStartStepView: View {
                 .buttonStyle(FridaySecondaryButtonStyle())
 
                 if let path = state.waitingForModel {
-                    Text(path == .signIn ? "Finish signing in in your browser." : "Finish in the dashboard. I continue when I can think.")
+                    Text(path == .signIn || path == .signInEmail ? "Finish signing in in your browser." : "Finish in the dashboard. I continue when I can think.")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.55))
                 }

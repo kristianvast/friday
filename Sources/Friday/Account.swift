@@ -11,6 +11,8 @@ final class Account: ObservableObject {
     @Published private(set) var invitesLoaded = false
     @Published private(set) var invitesLeft: Int?
     @Published private(set) var sentInvites: [SentInvite] = []
+    @Published private(set) var signingIn = false
+    @Published private(set) var signInError: String?
 
     struct SentInvite: Identifiable, Equatable {
         let email: String
@@ -62,7 +64,26 @@ final class Account: ObservableObject {
         }
     }
 
-    func signIn() {
+    /// Google sign-in on this Mac: the Google ID token signs in to Friday's Firebase project, and the same grant gives
+    /// Friday the chosen services. Google's tokens never leave the Mac.
+    func signIn(services: Set<GoogleAccounts.Service> = [.calendar]) {
+        guard !signingIn else { return }
+        signingIn = true
+        signInError = nil
+        Task {
+            defer { signingIn = false }
+            do {
+                let google = try await GoogleAccounts.shared.signIn(services)
+                let (token, email) = try await firebaseSignIn(googleIDToken: google.idToken)
+                try adopt(token: token, email: email ?? google.email)
+            } catch {
+                signInError = error.localizedDescription
+                Log.write("account: Google sign-in failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func signInWithEmail() {
         guard let gateway = Config.gatewayURL,
               var url = URLComponents(url: gateway.appendingPathComponent("signin"), resolvingAgainstBaseURL: false)
         else { return }
@@ -142,21 +163,39 @@ final class Account: ObservableObject {
         }
         guard let pendingState, pendingState.expires > Date(), value("state") == pendingState.value,
               let token = value("refresh_token"), !token.isEmpty else { return false }
-        let email = value("email").flatMap { $0.isEmpty ? nil : $0 }
         do {
-            try store(Credentials(refreshToken: token, email: email))
+            try adopt(token: token, email: value("email").flatMap { $0.isEmpty ? nil : $0 })
             self.pendingState = nil
-            resetRefresh()
-            refreshToken = token
-            self.email = email
-            CloudContext.shared.accountChanged()
-            CloudCoding.accountChanged()
-            checkAccess()
             return true
         } catch {
             Log.write("account: could not save the sign-in: \(error.localizedDescription)")
             return false
         }
+    }
+
+    private func adopt(token: String, email: String?) throws {
+        try store(Credentials(refreshToken: token, email: email))
+        resetRefresh()
+        refreshToken = token
+        self.email = email
+        CloudContext.shared.accountChanged()
+        CloudCoding.accountChanged()
+        checkAccess()
+    }
+
+    private func firebaseSignIn(googleIDToken: String) async throws -> (token: String, email: String?) {
+        guard let key = Config.firebaseAPIKey else { throw FridayError("Firebase API key is not configured") }
+        var request = URLRequest(url: URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=\(key)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = encodeJSON(["postBody": "id_token=\(googleIDToken)&providerId=google.com", "requestUri": "http://localhost",
+                                       "returnSecureToken": true, "returnIdpCredential": true])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let reply = decodeJSON(data) ?? [:]
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let token = reply["refreshToken"] as? String, !token.isEmpty else {
+            throw FridayError("Friday Cloud didn't accept the Google sign-in: \(((reply["error"] as? JSON)?["message"] as? String) ?? "unknown")")
+        }
+        return (token, reply["email"] as? String)
     }
 
     func idToken() async throws -> String {

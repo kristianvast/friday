@@ -107,7 +107,7 @@ public enum FridayPermissionStepKind: String, CaseIterable, Identifiable, Sendab
 }
 
 public enum FridayModelPath: String, Sendable {
-    case signIn, local, ownKey
+    case signIn, signInEmail, local, ownKey
 }
 
 public enum FridayNotchCardPhase: String, Equatable, Sendable {

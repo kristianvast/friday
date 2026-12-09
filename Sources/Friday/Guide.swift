@@ -119,9 +119,10 @@ enum Guide {
             Google Calendar: Friday books, finds, changes and deletes events on your Google Workspace and Gmail calendars through \
             the Calendar API, reading each one back and waiting for your yes before saving, moving, changing guests or \
             deleting. Ask who is in a meeting, what it is about or where it is and she reads its guests and their replies, \
-            the description, the place and the call link. Each Workspace needs an Internal OAuth app with a Desktop client (scope calendar.events), Gmail an \
-            External one, published so its sign-in doesn't lapse after 7 days; save it with \
-            `Friday --set-google-client <client file> <domain or gmail.com>`, then click Connect under Friday in other apps. \
+            the description, the place and the call link. Signing in to Friday with Google connects that account's calendar \
+            (Gmail too if you tick it); add more Google accounts and switch Calendar and Gmail per account under Friday in \
+            other apps in Dashboard > Connections. Gmail: she searches your mail, reads threads and writes drafts that wait \
+            in Drafts for you to send; she never sends mail herself. \
             Without a connected calendar she opens the filled-in Google Calendar form in Chrome and you click Save.
             """,
         "account": """

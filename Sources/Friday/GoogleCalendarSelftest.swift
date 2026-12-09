@@ -8,15 +8,16 @@ extension GoogleCalendar {
             print("google-calendar: \(condition ? "ok" : "FAILED") \(label)")
             ok = ok && condition
         }
-        let calendar = GoogleCalendar()
+        let google = GoogleAccounts()
+        var keys = [GoogleAccounts.accountsKey: "ada@example.com", GoogleAccounts.refreshKey("ada@example.com"): "refresh", GoogleAccounts.servicesKey("ada@example.com"): "calendar"]
+        google.secret = { keys[$0] }
+        google.store = { keys[$1] = $0 }
+        let calendar = GoogleCalendar(google: google)
         calendar.zone = TimeZone(identifier: "Europe/London")!
         var clock = ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z")!
         var turn = Date.distantPast
         calendar.now = { clock }
         calendar.lastTurn = { turn }
-        var keys = [scoped(clientIDKey, "example.com"): "client", domainsKey: "example.com", scoped(refreshKey, "ada@example.com"): "refresh", accountsKey: "ada@example.com"]
-        calendar.secret = { keys[$0] }
-        calendar.store = { keys[$1] = $0 }
 
         var events: [String: JSON] = [
             "gym": ["id": "gym", "summary": "Prepare for a meeting",
@@ -58,6 +59,7 @@ extension GoogleCalendar {
             default: return (encodeJSON(event), 200)
             }
         }
+        google.http = calendar.http
         func say() { turn = clock.addingTimeInterval(1); clock = clock.addingTimeInterval(2) }
 
         CalendarEvent.lastOpened = ("Prepare for a meeting", ISO8601DateFormatter().date(from: "2026-12-10T08:30:00Z")!, "ada@example.com")
@@ -111,9 +113,9 @@ extension GoogleCalendar {
         let several = await calendar.run("calendar_find", ["day": "2026-12-07"])
         check(((several["events"] as? [JSON]) ?? []).count == 2 && several["note"] != nil, "two events that day: both listed with a note to ask")
 
-        check(calendar.connected && calendar.hasClient, "connected before disconnect")
-        await calendar.disconnect("ada@example.com")
-        check(!calendar.connected && (keys[scoped(refreshKey, "ada@example.com")] ?? "").isEmpty && calendar.accounts.isEmpty && calendar.hasClient, "disconnect clears the sign-in, keeps the client")
+        check(calendar.connected, "connected before disconnect")
+        await google.disconnect("ada@example.com")
+        check(!calendar.connected && (keys[GoogleAccounts.refreshKey("ada@example.com")] ?? "").isEmpty && google.known.isEmpty, "disconnect clears the sign-in and the account")
 
         let off = await calendar.run("calendar_find", ["last": true])
         check(((off["error"] as? String) ?? "").contains("calendar_day"), "not connected says to use calendar_day")
@@ -176,15 +178,17 @@ extension GoogleCalendar {
             print("calendar-book: \(condition ? "ok" : "FAILED") \(label)")
             ok = ok && condition
         }
-        let calendar = GoogleCalendar()
+        let google = GoogleAccounts()
+        let keys = [GoogleAccounts.accountsKey: "ada@example.com", GoogleAccounts.refreshKey("ada@example.com"): "refresh", GoogleAccounts.servicesKey("ada@example.com"): "calendar"]
+        google.secret = { keys[$0] }
+        google.store = { _, _ in }
+        let calendar = GoogleCalendar(google: google)
         let london = TimeZone(identifier: "Europe/London")!
         calendar.zone = london
         var clock = ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z")!
         var turn = Date.distantPast
         calendar.now = { clock }
         calendar.lastTurn = { turn }
-        let keys = [scoped(clientIDKey, "example.com"): "client", domainsKey: "example.com", scoped(refreshKey, "ada@example.com"): "refresh", accountsKey: "ada@example.com"]
-        calendar.secret = { keys[$0] }
         var made: [(query: String, body: JSON)] = []
         calendar.http = { request in
             let url = request.url!
@@ -197,6 +201,7 @@ extension GoogleCalendar {
             }
             return (encodeJSON(["summary": "ada@example.com", "items": []]), 200)
         }
+        google.http = calendar.http
         func say() { turn = clock.addingTimeInterval(1); clock = clock.addingTimeInterval(2) }
         let gym: JSON = ["title": "Gym", "start": "2026-12-10T08:30", "account": "ada@example.com"]
 
@@ -257,18 +262,18 @@ extension GoogleCalendar {
             ok = ok && condition
         }
         let pp = "ada@example.com", mm = "ada@example.org"
-        let calendar = GoogleCalendar()
+        let google = GoogleAccounts()
+        var keys = [GoogleAccounts.refreshKey(pp): "r-pp", GoogleAccounts.servicesKey(pp): "calendar",
+                    GoogleAccounts.refreshKey(mm): "r-mm", GoogleAccounts.servicesKey(mm): "calendar,mail", GoogleAccounts.accountsKey: mm + "," + pp]
+        google.secret = { keys[$0] }
+        google.store = { keys[$1] = $0 }
+        let calendar = GoogleCalendar(google: google)
         calendar.zone = TimeZone(identifier: "Europe/London")!
         var clock = ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z")!
         var turn = Date.distantPast
         calendar.now = { clock }
         calendar.lastTurn = { turn }
         func say() { turn = clock.addingTimeInterval(1); clock = clock.addingTimeInterval(2) }
-        var keys = [scoped(clientIDKey, "example.com"): "client-pp", scoped(refreshKey, pp): "r-pp",
-                    scoped(clientIDKey, "example.org"): "client-mm", domainsKey: "example.org,example.com",
-                    scoped(refreshKey, mm): "r-mm", accountsKey: mm + "," + pp]
-        calendar.secret = { keys[$0] }
-        calendar.store = { keys[$1] = $0 }
         let owner = ["tok:r-pp": pp, "tok:r-mm": mm]
         var clients: [String: String] = [:]
         var events: [String: [String: JSON]] = [
@@ -287,7 +292,7 @@ extension GoogleCalendar {
                     })
                 if url.path == "/revoke" { revoked.append(form["token"] ?? ""); return (Data(), 200) }
                 let refresh = form["refresh_token"] ?? ""
-                clients[refresh] = form["client_id"]
+                clients[refresh] = form["client_id"] ?? ""
                 return (encodeJSON(["access_token": "tok:" + refresh, "expires_in": 3600]), 200)
             }
             let token = String((request.value(forHTTPHeaderField: "Authorization") ?? "").dropFirst("Bearer ".count))
@@ -311,10 +316,11 @@ extension GoogleCalendar {
             }
             return (encodeJSON(event), 200)
         }
+        google.http = calendar.http
 
         let both = await calendar.run("calendar_find", ["day": "2026-12-10"])
         check(calendar.accounts == [mm, pp], "both accounts connected: \(calendar.accounts)")
-        check(clients["r-pp"] == "client-pp" && clients["r-mm"] == "client-mm", "each account uses its Workspace's client: \(clients)")
+        check(clients.keys.sorted() == ["r-mm", "r-pp"] && Set(clients.values) == [Config.googleClientID], "each account refreshes its own sign-in with Friday's client: \(clients)")
 
         let found = (both["events"] as? [JSON]) ?? []
         check(found.map { $0["id"] as? String } == ["mm1", "pp1"] && found.map { $0["account"] as? String } == [mm, pp], "found on both, labelled: \(found)")
@@ -342,24 +348,18 @@ extension GoogleCalendar {
         let saved = await calendar.book(booking)
         check(saved["done"] != nil && events[mm]?["new"] != nil && events[pp]?["new"] == nil, "saved on example.org only")
 
-        await calendar.disconnect(mm)
-        check(calendar.accounts == [pp] && revoked == ["r-mm"], "example.org disconnected and revoked, example.com kept")
+        _ = await google.set(.calendar, on: false, for: mm)
+        check(calendar.accounts == [pp] && google.accounts(for: .mail) == [mm] && revoked.isEmpty, "Calendar off on example.org keeps its Gmail and sign-in")
+        _ = await google.set(.mail, on: false, for: mm)
+        check(google.accounts == [pp] && google.known == [mm, pp] && revoked == ["r-mm"], "both off revokes the sign-in and keeps the account listed")
         let after = await calendar.run("calendar_find", ["day": "2026-12-10"])
         check(((after["events"] as? [JSON]) ?? []).map { $0["account"] as? String } == [pp], "search now covers example.com only")
-        let rows = await calendar.rows()
-        check(rows == [Row(email: pp, domain: "example.com", connected: true), Row(email: nil, domain: "example.org", connected: false)], "rows: \(rows)")
 
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("friday-google-client.json")
-        try? encodeJSON(["installed": ["client_id": "id-example", "client_secret": "secret-example"]]).write(to: file)
-        let status = setClient([file.path, "Example.org"])
-        Secrets.reload()
-        check(status == 0 && Secrets.read(scoped(clientIDKey, "example.org")) == "id-example"
-              && (Secrets.read(domainsKey) ?? "").split(separator: ",").contains("example.org"), "set-google-client saves the client for example.org")
-        Secrets.write("", scoped(clientIDKey, "example.org"))
-        Secrets.write("", scoped(clientSecretKey, "example.org"))
-        Secrets.write("", domainsKey)
-        try? FileManager.default.removeItem(at: file)
-        check(setClient([file.path]) == 2, "missing domain refused")
+        func jwt(_ claims: JSON) -> String { "x." + encodeJSON(claims).base64EncodedString().replacingOccurrences(of: "=", with: "") + ".y" }
+        let sam = try? google.save(["access_token": "a", "refresh_token": "r-sam", "id_token": jwt(["email": "Sam@Example.net"]),
+                                    "scope": "openid email " + GoogleAccounts.Service.calendar.scopes.joined(separator: " ")], wanted: [.calendar, .mail])
+        check(sam?.email == "sam@example.net" && google.services("sam@example.net") == [.calendar], "a Gmail box left unticked on Google's page stays off: \(google.services("sam@example.net"))")
+        check(google.known == [mm, pp, "sam@example.net"], "the new account is listed: \(google.known)")
         return ok
     }
 }

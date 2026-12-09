@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::platform::Platform;
 
 pub use declarations::{
-    agent_sessions, agent_sessions_chat, calendar_day, calendar_event, chat_only, github,
+    agent_sessions, agent_sessions_chat, calendar_day, calendar_event, chat_only, github, gmail,
     google_calendar, guide, hand_off, handoff_voice, keyboard, list_projects, list_threads,
     live_only, mouse, open_thread, reminders, report_issue, seeing, shared, web_search, writer,
 };
@@ -80,6 +80,7 @@ pub fn all_builtin(platform: Platform) -> Vec<Value> {
     out.push(calendar_event(platform));
     out.push(calendar_day());
     out.extend(google_calendar());
+    out.extend(gmail());
     out.extend(github());
     out.push(web_search());
     out
@@ -115,6 +116,7 @@ pub fn declarations(options: &DeclarationOptions<'_>) -> Vec<Value> {
     list.push(calendar_event(platform));
     list.push(calendar_day());
     list.extend(google_calendar());
+    list.extend(gmail());
     list.extend(github());
     list.extend(agent_tools);
     list.extend(options.extra_tools.iter().cloned());

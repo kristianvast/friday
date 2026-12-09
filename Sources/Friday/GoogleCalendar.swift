@@ -1,8 +1,5 @@
-import AppKit
-import CryptoKit
 import Foundation
 import FridayUI
-import Network
 
 /// When the user last spoke or typed to Friday. A save or big change only goes through on a second, identical
 /// call made after the user answered the read-back.
@@ -11,85 +8,43 @@ enum UserTurns {
     static func heard() { last = Date() }
 }
 
-/// Google Calendar through the Calendar API. Sign-in is a Desktop OAuth client (Internal app for a Workspace, External
-/// for gmail.com), scope calendar.events only. One client per domain (`google-client-id:<domain>`), one sign-in per
-/// email (`google-calendar-refresh:<email>`), listed in `google-calendar-accounts`; all in `Secrets`.
+/// Google Calendar through the Calendar API, for the accounts with Calendar on in `GoogleAccounts`.
 @MainActor
 final class GoogleCalendar {
     static let shared = GoogleCalendar()
 
-    static let scope = "https://www.googleapis.com/auth/calendar.events"
-    static let clientIDKey = "google-client-id"
-    static let clientSecretKey = "google-client-secret"
-    static let refreshKey = "google-calendar-refresh"
-    static let accountsKey = "google-calendar-accounts"
-    static let domainsKey = "google-client-domains"
-    static let personalDomain = "gmail.com"
-    static func scoped(_ key: String, _ suffix: String) -> String { key + ":" + suffix }
+    let google: GoogleAccounts
+    init(google: GoogleAccounts = .shared) { self.google = google }
 
     var http: (URLRequest) async throws -> (Data, Int) = { request in
         let (data, response) = try await URLSession.shared.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
-    var secret: (String) -> String? = { Secrets.read($0) }
-    var store: (String, String) -> Void = { Secrets.write($0, $1) }
     var now: () -> Date = { Date() }
     var lastTurn: () -> Date = { UserTurns.last }
     var zone = TimeZone.current
 
     private(set) var lastEvent: (id: String, title: String, account: String)?
     private var pending: (fingerprint: String, at: Date)?
-    private var access: [String: (token: String, expires: Date)] = [:]
     private let iso = ISO8601DateFormatter()
-    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    private static func csv(_ value: String) -> [String] {
-        value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
-    }
-    private func names(_ key: String) -> [String] { Self.csv(secret(key) ?? "") }
-    private func setNames(_ key: String, _ values: [String]) {
-        var seen = Set<String>()
-        store(values.filter { seen.insert($0).inserted }.joined(separator: ","), key)
-    }
     static func domain(_ email: String) -> String { email.split(separator: "@").last.map { String($0).lowercased() } ?? "" }
 
-    var accounts: [String] { names(Self.accountsKey).filter { secret(Self.scoped(Self.refreshKey, $0))?.isEmpty == false } }
+    var accounts: [String] { google.accounts(for: .calendar) }
     var connected: Bool { !accounts.isEmpty }
-    var clientDomains: [String] { names(Self.domainsKey) }
-    var hasClient: Bool { !clientDomains.isEmpty }
 
-    func client(for domain: String) -> (id: String, secret: String)? {
-        guard let id = secret(Self.scoped(Self.clientIDKey, domain)), !id.isEmpty else { return nil }
-        return (id, secret(Self.scoped(Self.clientSecretKey, domain)) ?? "")
-    }
-
-    /// For the Connections page: one row per connected account, then each Workspace with a client but no account.
-    struct Row: Equatable { let email: String?; let domain: String?; let connected: Bool }
-    func rows() async -> [Row] {
-        Secrets.reload()
-        let signedIn = accounts
-        let signedInDomains = Set(signedIn.map(Self.domain))
-        var rows = signedIn.map { Row(email: $0, domain: Self.domain($0), connected: true) }
-        for domain in clientDomains where !signedInDomains.contains(domain) {
-            rows.append(Row(email: nil, domain: domain, connected: false))
+    func connect(account: String?) async -> JSON {
+        if let account, google.known.contains(account) {
+            if let error = await google.set(.calendar, on: true, for: account) { return ["error": error] }
+            return ["done": "Google Calendar \(account) is connected."]
         }
-        return rows
-    }
-
-    func disconnect(_ email: String) async {
-        let key = Self.scoped(Self.refreshKey, email)
-        if let refresh = secret(key), !refresh.isEmpty {
-            var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/revoke")!)
-            request.httpMethod = "POST"
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.httpBody = Data("token=\(refresh)".utf8)
-            _ = try? await http(request)
+        do {
+            let signedIn = try await google.signIn([.calendar], account: account)
+            guard google.services(signedIn.email).contains(.calendar) else { return ["error": "Google didn't allow calendar access for \(signedIn.email)."] }
+            return ["done": "Google Calendar \(signedIn.email) is connected."]
+        } catch {
+            return ["error": "Google sign-in failed: \(error.localizedDescription)"]
         }
-        store("", key)
-        setNames(Self.accountsKey, names(Self.accountsKey).filter { $0 != email })
-        access[email] = nil
-        if lastEvent?.account == email { lastEvent = nil }
-        Log.write("google-calendar: disconnected \(email)")
     }
 
     private func calendarName(_ email: String) -> String {
@@ -246,7 +201,7 @@ final class GoogleCalendar {
             patch["end"] = ["dateTime": stamp(newEnd, eventZone), "timeZone": eventZone.identifier]
             said.append(newStart != start ? "move it to \(CalendarEvent.spoken(newStart, newEnd, eventZone))" : "make it \(Int(newEnd.timeIntervalSince(newStart) / 60)) minutes")
         }
-        let add = Self.csv(text("add_guests")), remove = Self.csv(text("remove_guests"))
+        let add = GoogleAccounts.csv(text("add_guests")), remove = GoogleAccounts.csv(text("remove_guests"))
         if let bad = (add + remove).first(where: { !$0.contains("@") }) { return ["error": "“\(bad)” is not a full email address."] }
         if !add.isEmpty || !remove.isEmpty {
             var attendees = (event["attendees"] as? [JSON]) ?? []
@@ -388,9 +343,9 @@ final class GoogleCalendar {
 
     private func send(_ account: String, _ method: String, _ path: String, query: [(String, String)], body: JSON?) async throws -> JSON {
         do {
-            return try await raw(try await accessToken(account), method, path, query: query, body: body)
+            return try await raw(try await google.accessToken(account, for: .calendar), method, path, query: query, body: body)
         } catch let error as FridayError where error.status == 401 {
-            access[account] = nil
+            google.forgetAccess(account)
             throw error
         }
     }
@@ -411,112 +366,6 @@ final class GoogleCalendar {
             throw FridayError(message, status: status)
         }
         return data.isEmpty ? [:] : (decodeJSON(data) ?? [:])
-    }
-
-    private func accessToken(_ account: String) async throws -> String {
-        if let cached = access[account], cached.expires > now().addingTimeInterval(60) { return cached.token }
-        guard let refresh = secret(Self.scoped(Self.refreshKey, account)), !refresh.isEmpty, let client = client(for: Self.domain(account)) else {
-            throw FridayError("\(account) isn't connected")
-        }
-        let reply = try await token(["grant_type": "refresh_token", "refresh_token": refresh, "client_id": client.id, "client_secret": client.secret])
-        guard let token = reply["access_token"] as? String else {
-            throw FridayError("the sign-in for \(account) expired; connect it again")
-        }
-        access[account] = (token, now().addingTimeInterval(Double((reply["expires_in"] as? NSNumber)?.intValue ?? 3000)))
-        return token
-    }
-
-    private func token(_ form: [String: String]) async throws -> JSON {
-        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(form.map { "\($0.key)=\(escape($0.value))" }.joined(separator: "&").utf8)
-        let (data, _) = try await http(request)
-        return decodeJSON(data) ?? [:]
-    }
-
-    func connect(account: String? = nil, domain: String? = nil) async -> JSON {
-        Secrets.reload()
-        let signedIn = accounts
-        let workspace = account.map(Self.domain) ?? domain
-            ?? { let open = clientDomains.filter { d in !signedIn.contains { Self.domain($0) == d } }; return open.count == 1 ? open[0] : nil }()
-        guard let client = client(for: workspace ?? "") else {
-            return ["error": "Friday has no Google sign-in client\(workspace.map { " for \($0)" } ?? "") yet. Set one up first: Friday --set-google-client <downloaded client file> <Workspace domain, or gmail.com>."]
-        }
-        let verifier = Self.randomString(64)
-        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        let state = Self.randomString(24)
-        guard let (port, codeTask) = Self.waitForCode(state: state) else { return ["error": "Could not listen for Google's reply on this Mac."] }
-        let redirect = "http://127.0.0.1:\(port)"
-        var link = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        link.queryItems = [URLQueryItem(name: "client_id", value: client.id), URLQueryItem(name: "redirect_uri", value: redirect),
-                           URLQueryItem(name: "response_type", value: "code"), URLQueryItem(name: "scope", value: Self.scope),
-                           URLQueryItem(name: "code_challenge", value: challenge), URLQueryItem(name: "code_challenge_method", value: "S256"),
-                           URLQueryItem(name: "access_type", value: "offline"), URLQueryItem(name: "prompt", value: "consent"),
-                           URLQueryItem(name: "state", value: state)]
-        if let account { link.queryItems?.append(URLQueryItem(name: "login_hint", value: account)) }
-        if let workspace, workspace != Self.personalDomain { link.queryItems?.append(URLQueryItem(name: "hd", value: workspace)) }
-        NSWorkspace.shared.open(link.url!)
-        guard let code = await codeTask.value else { return ["error": "Google sign-in didn't finish within 3 minutes."] }
-        do {
-            let reply = try await token(["grant_type": "authorization_code", "code": code, "code_verifier": verifier, "client_id": client.id,
-                                         "client_secret": client.secret, "redirect_uri": redirect])
-            guard let refresh = reply["refresh_token"] as? String, let token = reply["access_token"] as? String else {
-                return ["error": "Google didn't return a lasting sign-in: \(reply["error_description"] ?? reply["error"] ?? "unknown")"]
-            }
-            let email = ((try await raw(token, "GET", "events", query: [("maxResults", "1")], body: nil)["summary"] as? String) ?? "").lowercased()
-            guard email.contains("@") else { return ["error": "Signed in, but Google didn't say which calendar it is. Try again."] }
-            store(refresh, Self.scoped(Self.refreshKey, email))
-            setNames(Self.accountsKey, names(Self.accountsKey) + [email])
-            access[email] = (token, now().addingTimeInterval(Double((reply["expires_in"] as? NSNumber)?.intValue ?? 3000)))
-            Log.write("google-calendar: connected \(email)")
-            return ["done": "Google Calendar \(email) is connected."]
-        } catch {
-            return ["error": "Google sign-in failed: \(error.localizedDescription)"]
-        }
-    }
-
-    private nonisolated static func waitForCode(state: String) -> (UInt16, Task<String?, Never>)? {
-        guard let listener = try? NWListener(using: .tcp, on: .any) else { return nil }
-        let ready = DispatchSemaphore(value: 0)
-        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
-        let box = CodeBox()
-        listener.newConnectionHandler = { connection in
-            connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
-                let line = String(data: data ?? Data(), encoding: .utf8)?.split(separator: "\r\n").first ?? ""
-                let target = line.split(separator: " ").dropFirst().first.map(String.init) ?? ""
-                let items = URLComponents(string: "http://x" + target)?.queryItems ?? []
-                let code = items.first { $0.name == "code" }?.value
-                let ok = code != nil && items.first { $0.name == "state" }?.value == state
-                let page = ok ? "Friday is connected to Google Calendar. You can close this tab." : "Friday's Google sign-in didn't finish. You can close this tab and try again."
-                let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n\(page)"
-                connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
-                if ok, let code { box.finish(code) } else if target.contains("error=") { box.finish(nil) }
-            }
-        }
-        listener.start(queue: .global())
-        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port?.rawValue else { listener.cancel(); return nil }
-        let task = Task<String?, Never> {
-            let code = await box.wait(seconds: 180)
-            listener.cancel()
-            return code
-        }
-        return (port, task)
-    }
-
-    private final class CodeBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var code: String??
-        func finish(_ value: String?) { lock.withLock { if code == nil { code = .some(value) } } }
-        func wait(seconds: Int) async -> String? {
-            for _ in 0..<(seconds * 4) {
-                if let value = lock.withLock({ code }) { return value }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            return nil
-        }
     }
 
     private func summary(_ event: JSON, _ account: String) -> JSON {
@@ -577,28 +426,5 @@ final class GoogleCalendar {
         return formatter.string(from: date)
     }
 
-    private func escape(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? value
-    }
-
-    /// `Friday --set-google-client <client json> <domain>`: saves a Workspace's (or gmail.com's) Desktop client.
-    static func setClient(_ arguments: [String]) -> Int32 {
-        guard arguments.count >= 2, let data = FileManager.default.contents(atPath: arguments[0]),
-              let installed = decodeJSON(data)?["installed"] as? JSON, let id = installed["client_id"] as? String, !id.isEmpty else {
-            print("Give the Desktop client file from Google Cloud and the Workspace domain (or gmail.com), for example: client_secret_....json example.com")
-            return 2
-        }
-        let domain = arguments[1].lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
-        guard domain.contains("."), !domain.contains("@") else { print("The second argument is the Workspace domain, for example example.com"); return 2 }
-        let domains = csv(Secrets.read(domainsKey) ?? "").filter { $0 != domain } + [domain]
-        guard Secrets.write(id, scoped(clientIDKey, domain)), Secrets.write((installed["client_secret"] as? String) ?? "", scoped(clientSecretKey, domain)),
-              Secrets.write(domains.joined(separator: ","), domainsKey) else { print("Could not save \(Secrets.file.path)."); return 1 }
-        print("Saved the Google client for \(domain).")
-        return 0
-    }
-
-    private static func randomString(_ count: Int) -> String {
-        let characters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        return String((0..<count).map { _ in characters.randomElement()! })
-    }
+    private func escape(_ value: String) -> String { GoogleAccounts.escape(value) }
 }

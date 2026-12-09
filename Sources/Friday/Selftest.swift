@@ -46,6 +46,7 @@ final class Selftest {
         case "google-calendar": passed = await GoogleCalendar.selftest()
         case "calendar-book": passed = await GoogleCalendar.bookSelftest()
         case "calendar-accounts": passed = await GoogleCalendar.accountsSelftest()
+        case "gmail": passed = await Gmail.selftest()
         case "google-calendar-live": passed = await GoogleCalendar.liveSelftest()
         case "github": passed = await GitHub.selftest()
         case "chat": passed = await Chat.selftest()

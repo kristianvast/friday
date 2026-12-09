@@ -880,6 +880,51 @@ pub fn google_calendar() -> Vec<Value> {
     ]
 }
 
+pub fn gmail() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "mail_find",
+            "description": "Search the user's Gmail with Gmail search words, for example from:sam, subject:invoice, newer_than:7d, is:unread. account only when the user named one, else every account with Gmail on is searched. Returns up to 5 threads, newest first, with id, account, subject, from, date, message count, unread and a snippet. Read the matches out briefly; mail_read gives the whole thread.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "query": {"type": "STRING", "description": "Gmail search words"},
+                    "account": {"type": "STRING", "description": "Email of the account to search, only when the user named one"}
+                },
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": "mail_read",
+            "description": "Read a Gmail thread found with mail_find: each message's sender, recipients, date and text, the latest 8 messages.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "id": {"type": "STRING", "description": "Thread id from mail_find"},
+                    "account": {"type": "STRING", "description": "The thread's account from mail_find"}
+                },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "mail_draft",
+            "description": "Save a Gmail draft. Friday never sends mail: the draft waits in Gmail's Drafts for the user to check and send. To reply, pass thread_id from mail_find; to and subject then default to the thread's. Write the body in the user's voice and keep it short unless they asked for more.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "body": {"type": "STRING", "description": "The text of the email"},
+                    "to": {"type": "STRING", "description": "Recipient addresses, comma-separated; default the thread's sender when replying"},
+                    "cc": {"type": "STRING", "description": "Cc addresses, comma-separated"},
+                    "subject": {"type": "STRING", "description": "Subject; default Re: the thread's subject when replying"},
+                    "thread_id": {"type": "STRING", "description": "Thread id from mail_find, to reply in that thread"},
+                    "account": {"type": "STRING", "description": "Account the draft is saved in; the thread's account when replying"}
+                },
+                "required": ["body"]
+            }
+        }),
+    ]
+}
+
 pub fn github() -> Vec<Value> {
     vec![
         json!({

@@ -27,6 +27,8 @@ public final class FridayOnboardingState: ObservableObject {
     @Published public var signedInFirstName = NSFullUserName().split(separator: " ").first.map(String.init) ?? "friend"
     @Published public var signInError: String?
     @Published public var waitingForModel: FridayModelPath?
+    @Published public var connectCalendar = true
+    @Published public var connectMail = false
 
     @Published public var notchCardPhase: FridayNotchCardPhase = .permissionIntro
     @Published public var activePermissionStep: FridayPermissionStepKind = .microphone

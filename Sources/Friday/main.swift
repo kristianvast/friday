@@ -5,9 +5,6 @@ MCPCommandLine.runIfRequested()
 if let flag = CommandLine.arguments.firstIndex(of: "--agent-relay"), flag + 1 < CommandLine.arguments.count {
     AgentBridgeSocket.relay(path: CommandLine.arguments[flag + 1])
 }
-if let flag = CommandLine.arguments.firstIndex(of: "--set-google-client") {
-    exit(MainActor.assumeIsolated { GoogleCalendar.setClient(Array(CommandLine.arguments[(flag + 1)...])) })
-}
 let application = NSApplication.shared
 application.setActivationPolicy(FridayAgents.dockPolicy(chatOpen: FridayAgents.runningApp != nil))
 

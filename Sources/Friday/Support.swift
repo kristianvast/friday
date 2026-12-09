@@ -119,6 +119,10 @@ enum Config {
         return validServiceURL(candidate)
     }
 
+    /// Friday's Desktop OAuth client for Google, written into Info.plist by scripts/bundle.sh from the Keychain.
+    static var googleClientID: String { infoString("FridayGoogleClientID") ?? "" }
+    static var googleClientSecret: String { infoString("FridayGoogleClientSecret") ?? "" }
+
     static var firebaseAPIKey: String? {
         UserDefaults.standard.string(forKey: "firebaseAPIKey").flatMap { $0.isEmpty ? nil : $0 }
             ?? infoString("FirebaseAPIKey")

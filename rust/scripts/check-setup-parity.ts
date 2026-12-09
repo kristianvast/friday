@@ -682,6 +682,9 @@ function parseToolSets(
         ...(live ? (groups.handoffVoice ?? []) : []),
       ];
     }
+    if (t === "mail") {
+      return groups.gmail ?? [];
+    }
     if (t === "agentTools") {
       const sessions = groups.agentSessions ?? [];
       return live

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Secrets that don't belong in a settings file (Google Calendar clients and sign-ins, the GitHub token), as JSON in
+/// Secrets that don't belong in a settings file (Google sign-ins, the GitHub token), as JSON in
 /// `secrets.json` (0600) under `Config.home`, like `account.json`. They used to sit in one Keychain item, which macOS
 /// asks for again on every differently signed build and sometimes refuses outright (-25293), so a saved sign-in read
 /// as "not connected". That item is copied over once, the first time it can be read.
@@ -16,7 +16,7 @@ enum Secrets {
         lock.withLock { load()[key] }
     }
 
-    /// Drops the in-memory copy so a value written by another Friday process (`--set-google-client`) is seen.
+    /// Drops the in-memory copy so a value written by another Friday process is seen.
     static func reload() {
         lock.withLock { cache = nil }
     }

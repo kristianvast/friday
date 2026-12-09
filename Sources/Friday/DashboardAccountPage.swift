@@ -329,13 +329,16 @@ struct AccountPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Config.usingCustomGateway ? "Custom Friday Gateway" : "Friday Cloud")
                         .font(.headline)
-                    Text(account.usageText)
+                    Text(account.signingIn ? "Finish signing in with Google in your browser…" : account.signInError ?? account.usageText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Sign in") { account.signIn() }
+                Button("Use email") { account.signInWithEmail() }
+                    .buttonStyle(.bordered)
+                Button("Sign in with Google") { account.signIn() }
                     .buttonStyle(.borderedProminent)
+                    .disabled(account.signingIn)
             }
         }
 

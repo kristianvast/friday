@@ -63,7 +63,7 @@ struct ConnectionsPage: View {
             }
 
             DashboardSection("Friday in other apps", collapseKey: "collapsed.connections.apps") {
-                GoogleCalendarRows()
+                GoogleRows()
                 DashboardDivider()
                 GitHubRow()
                 DashboardDivider()
@@ -270,66 +270,77 @@ struct ConnectionsPage: View {
     }
 }
 
-/// Google Calendar in "Friday in other apps", styled like the MCP client rows: one row per connected account, and
-/// one per Workspace with a sign-in client but no account yet.
-private struct GoogleCalendarRows: View {
-    @State private var rows: [GoogleCalendar.Row]?
+/// Google in "Friday in other apps": each account with its Calendar and Gmail switches, and a button to add one.
+private struct GoogleRows: View {
+    @State private var known: [String] = []
+    @State private var services: [String: Set<GoogleAccounts.Service>] = [:]
     @State private var busy: String?
     @State private var message: String?
 
     var body: some View {
-        let list = rows ?? []
         VStack(alignment: .leading, spacing: FridayStyle.Space.md) {
-            if list.isEmpty {
-                row(dot: FridayStyle.statusMuted, title: "Google Calendar",
-                    line: rows == nil ? "Checking…" : "Not set up: run Friday --set-google-client <client file> <domain>", button: nil)
+            ForEach(known, id: \.self) { email in
+                accountRow(email)
+                DashboardDivider()
             }
-            ForEach(Array(list.enumerated()), id: \.offset) { index, item in
-                if index > 0 { DashboardDivider() }
-                let key = item.email ?? item.domain ?? ""
-                if busy == key {
-                    row(dot: FridayStyle.statusWarn, title: "Google Calendar", line: "Waiting for Google sign-in in your browser…", button: nil)
-                } else if let email = item.email {
-                    row(dot: FridayStyle.statusOK, title: "Google Calendar", line: "Connected · \(email)",
-                        button: ("Disconnect", { await GoogleCalendar.shared.disconnect(email) }))
-                } else {
-                    row(dot: FridayStyle.statusMuted, title: "Google Calendar", line: item.domain.map { "Not connected · \($0)" } ?? "Not connected",
-                        button: ("Connect", { await connect(item.domain, key) }))
+            HStack(spacing: FridayStyle.Space.md) {
+                StatusDot(color: busy == "" ? FridayStyle.statusWarn : FridayStyle.statusMuted)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Google").font(.body.weight(.medium))
+                    Text(busy == "" ? "Waiting for Google sign-in in your browser…" : known.isEmpty ? "Calendar and Gmail for your Google accounts" : "Add another Google account")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
+                Button("Add account") { run("") { do { _ = try await GoogleAccounts.shared.signIn([.calendar]); return nil } catch { return error.localizedDescription } } }
+                    .buttonStyle(.bordered).controlSize(.small).disabled(busy != nil)
             }
             if let message {
                 Text(message).font(.caption).foregroundStyle(.secondary).padding(.top, 4)
             }
         }
-        .task { rows = await GoogleCalendar.shared.rows() }
+        .task { refresh() }
     }
 
-    private func row(dot: Color, title: String, line: String, button: (String, () async -> Void)?) -> some View {
-        HStack(spacing: FridayStyle.Space.md) {
-            StatusDot(color: dot)
+    private func accountRow(_ email: String) -> some View {
+        let on = services[email] ?? []
+        return HStack(spacing: FridayStyle.Space.md) {
+            StatusDot(color: busy == email ? FridayStyle.statusWarn : on.isEmpty ? FridayStyle.statusMuted : FridayStyle.statusOK)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.body.weight(.medium))
-                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(email).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(busy == email ? "Waiting for Google in your browser…" : on.isEmpty ? "Off" : on.map(\.label).sorted().joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if let button {
-                Button(button.0) {
-                    Task {
-                        message = nil
-                        await button.1()
-                        rows = await GoogleCalendar.shared.rows()
-                    }
-                }
-                .buttonStyle(.bordered).controlSize(.small)
+            ForEach(GoogleAccounts.Service.allCases, id: \.self) { service in
+                Toggle(service == .calendar ? "Calendar" : "Gmail", isOn: Binding(
+                    get: { on.contains(service) },
+                    set: { value in run(email) { await GoogleAccounts.shared.set(service, on: value, for: email) } }
+                ))
+                .toggleStyle(.switch).controlSize(.small).disabled(busy != nil)
             }
+            Button {
+                run(email) { await GoogleAccounts.shared.disconnect(email); return nil }
+            } label: {
+                Image(systemName: "trash").font(.caption).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain).disabled(busy != nil)
         }
     }
 
-    private func connect(_ domain: String?, _ key: String) async {
+    private func run(_ key: String, _ action: @escaping () async -> String?) {
         busy = key
-        let result = await GoogleCalendar.shared.connect(domain: domain)
-        busy = nil
-        message = result["error"] as? String
+        message = nil
+        Task {
+            message = await action()
+            busy = nil
+            refresh()
+        }
+    }
+
+    private func refresh() {
+        let google = GoogleAccounts.shared
+        known = google.known
+        services = Dictionary(uniqueKeysWithValues: known.map { ($0, google.services($0)) })
     }
 }
 

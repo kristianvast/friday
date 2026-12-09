@@ -157,6 +157,16 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET")"
+GOOGLE_CLIENT_ID="$(security find-generic-password -s friday-google-client-id -w 2>/dev/null || true)"
+GOOGLE_CLIENT_SECRET="$(security find-generic-password -s friday-google-client-secret -w 2>/dev/null || true)"
+if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ]; then
+    if [ "$CHANNEL" = release ]; then
+        echo "Keychain items friday-google-client-id and friday-google-client-secret are missing; a release needs them for Google sign-in." >&2
+        exit 1
+    fi
+    echo "No Google client in the Keychain (friday-google-client-id/-secret): this build cannot sign in with Google." >&2
+fi
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -187,6 +197,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>FridayBuildDirty</key>$DIRTY_TAG
 $SOURCE_REPO_LINE
     <key>FirebaseAPIKey</key><string>AIzaSyBOFFWj9kmKo8rGsPKNRG9eu3t_eOhTa54</string>
+    <key>FridayGoogleClientID</key><string>$(xml_escape "$GOOGLE_CLIENT_ID")</string>
+    <key>FridayGoogleClientSecret</key><string>$(xml_escape "$GOOGLE_CLIENT_SECRET")</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

@@ -235,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }.store(in: &watches)
         Onboarding.shared.start(
             state: agent.state,
-            signIn: { Account.shared.signIn() },
+            signIn: { Account.shared.signIn(services: $0) },
             isSignedIn: { Account.shared.isSignedIn },
             endConversation: { [weak self] in self?.agent.end(because: "the onboarding step finished") },
             startVoice: { [weak self] prompt in self?.agent.startOnboardingVoice(prompt: prompt) },
@@ -247,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         #endif
         LaunchAtLogin.syncOnLaunch()
+        GoogleAccounts.shared.dropOldClients()
         Log.write("app: launched \(BuildInfo.current.label)\(launchedAtLogin ? " at login" : "")\(Config.ready ? "" : ", not configured")")
         Permissions.shared.changed = { [weak self] in self?.permission($0, $1) }
         Task { await Permissions.shared.refresh() }

@@ -6,7 +6,8 @@ enum Tools {
         if !Addon.agents.added { agentTools = [] }
         else { agentTools = live ? agentSessions : agentSessionsChat }
         let handoff = FridayAgents.omoInstalled ? [listProjects, handOff, listThreads, openThread] + (live ? handoffVoice : []) : []
-        let list = shared + seeing + keyboard + mouse + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
+        let mail = GoogleAccounts.shared.accounts(for: .mail).isEmpty ? [] : gmail
+        let list = shared + seeing + keyboard + mouse + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + mail + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
         guard live else { return list + chatOnly }
         let deferred = Plugins.shared.narrated.union(["draw"])
         return (list + liveOnly).map { $0.merging(["behavior": deferred.contains(($0["name"] as? String) ?? "") ? "NON_BLOCKING" : "BLOCKING"]) { $1 } }
@@ -25,6 +26,9 @@ enum Tools {
         case "calendar_change": return "Changing an event"
         case "calendar_delete": return "Deleting an event"
         case "calendar_connect": return "Connecting Google Calendar"
+        case "mail_find": return "Searching your mail"
+        case "mail_read": return "Reading an email"
+        case "mail_draft": return "Writing a draft"
         case "github_inbox": return "Checking GitHub notifications"
         case "github_my_work": return "Checking your GitHub work"
         case "github_search": return "Searching GitHub"
@@ -102,6 +106,7 @@ enum Tools {
         let computer = Computer.shared
         if let result = await Proactive.runTool(name, arguments) { return result }
         if let result = await GoogleCalendar.runTool(name, arguments) { return result }
+        if let result = await Gmail.runTool(name, arguments) { return result }
         if let result = await GitHub.runTool(name, arguments) { return result }
         if let result = await AgentBridge.runTool(name, arguments) { return result }
         if let result = await Connections.shared.run(name, arguments) { return result }
