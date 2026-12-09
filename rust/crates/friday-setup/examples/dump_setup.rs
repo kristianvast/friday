@@ -140,6 +140,7 @@ fn prompts_json(mac: Platform) -> Value {
         "onboardingTour": prompts::onboarding_tour("__NOTE__"),
         "recalled": prompts::recalled("__LINES__"),
         "memoryLearn": prompts::memory_learn(mac),
+        "memoryWriting": prompts::memory_writing(mac),
         "memoryConsolidate": prompts::memory_consolidate(mac),
         "memoryDream": prompts::memory_dream(),
         "saveItem": prompts::SAVE_ITEM,

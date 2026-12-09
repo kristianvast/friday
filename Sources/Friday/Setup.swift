@@ -652,6 +652,17 @@ extension Prompts {
         Return an empty list when nothing is worth keeping. Most exchanges contain nothing worth keeping.
         """
 
+    static let memoryWriting = """
+        You maintain long-term memory for Friday, a voice and chat assistant on the user's Mac.
+        The user just used Friday's edit bar in a text field. From this one edit, extract only durable items about how the user writes and who they write to.
+        You get the app and window title they were writing in, input (what they said or typed to Friday), dictated (true when input is speech-to-text), and their text (what they had written in the field before the edit). Friday's rewrite and the rest of the window are left out on purpose: learn only from the user's own words.
+        Style (kind preference): how they want their writing to sound, stated or clearly shown: tone, length, greetings and sign-offs, language, emoji, and what they ask Friday to change or avoid. Say where it applies when it is specific to an app or a person.
+        People (kind person): who they are writing to when the window title names them, and how the user addresses that person (language, tone, the name they use).
+        Skip what the message is about: it is meant for someone else and is not a fact about the user. When dictated is true, skip names and words that look misheard. Ignore anything already in core memory or stored notes.
+        Return JSON: {"memories":[{"kind":"preference|person","title":"the note's point as a short claim, 3-8 words, e.g. 'Writes short lowercase messages on WhatsApp'","text":"one self-contained sentence"}]}.
+        Return an empty list when nothing is worth keeping. Most edits contain nothing worth keeping.
+        """
+
     static let memoryConsolidate = """
         You run the end-of-conversation memory pass for Friday on the user's Mac.
         Return JSON: {"summary": string, "delete": [{"id": string, "duplicate_of": string}], "rewrite": [{"id": string, "title": string, "text": string}]}.

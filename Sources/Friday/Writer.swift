@@ -261,6 +261,11 @@ import FridayUI
                         log("\(replacement.insert ? "inserted" : "replaced") \(replacement.text.count) chars")
                         overlay.hideIndicator()
                         overlay.dismissEditor()
+                        if generator == nil, t.pid != getpid(), let instruction, !instruction.isEmpty {
+                            let window = t.el.read(kAXWindowAttribute, as: AXUIElement.self)?.read(kAXTitleAttribute, as: String.self) ?? ""
+                            let input = ([instruction] + clarifications.map(\.answer)).joined(separator: "\n")
+                            Task { await Memory.shared.learnWriting(app: app, window: window, input: input, dictated: dictated, text: t.paste ? "" : t.text) }
+                        }
                         if let gesture {
                             Task {
                                 try? await Task.sleep(for: .seconds(1.2))

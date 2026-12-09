@@ -199,6 +199,10 @@ pub fn memory_learn(platform: Platform) -> String {
     templates::memory_learn(platform.profile().machine)
 }
 
+pub fn memory_writing(platform: Platform) -> String {
+    templates::memory_writing(platform.profile().machine)
+}
+
 pub fn memory_consolidate(platform: Platform) -> String {
     templates::memory_consolidate(platform.profile().machine)
 }

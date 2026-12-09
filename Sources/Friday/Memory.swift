@@ -407,6 +407,26 @@ final class Memory: @unchecked Sendable {
 
     func learn(user: String, assistant: String, actions: [String]) async {
         guard user.count + assistant.count > 12 else { return }
+        await extract(Prompts.memoryLearn, """
+            Exchange:
+            User: \(user.prefix(4000))
+            Actions taken: \(actions.joined(separator: "; "))
+            Friday: \(assistant.prefix(4000))
+            """)
+    }
+
+    func learnWriting(app: String, window: String, input: String, dictated: Bool, text: String) async {
+        await extract(Prompts.memoryWriting, """
+            Edit:
+            App: \(app)
+            Window title: \(window)
+            Input: \(Capture.maskSecrets(String(input.prefix(2000))))
+            Dictated: \(dictated)
+            Their text: \(Capture.maskSecrets(String(text.prefix(3000))))
+            """)
+    }
+
+    private func extract(_ instruction: String, _ source: String) async {
         let known = recent(limit: 40).map { "- [\($0.kind)] \($0.title): \($0.text)" }.joined(separator: "\n")
         let prompt = """
             Core memory:
@@ -415,13 +435,10 @@ final class Memory: @unchecked Sendable {
             Already stored:
             \(known)
 
-            Exchange:
-            User: \(user.prefix(4000))
-            Actions taken: \(actions.joined(separator: "; "))
-            Friday: \(assistant.prefix(4000))
+            \(source)
             """
         do {
-            let reply = try await Vertex.structured(model: Config.memoryModel, instruction: Prompts.memoryLearn, prompt: prompt)
+            let reply = try await Vertex.structured(model: Config.memoryModel, instruction: instruction, prompt: prompt)
             for entry in (reply["memories"] as? [JSON]) ?? [] {
                 guard let text = entry["text"] as? String else { continue }
                 let kind = (entry["kind"] as? String) ?? "fact"
