@@ -197,6 +197,30 @@ chmod 0644 "$OUT_DIR/install"
 
 if [ -n "$WIN_EXE" ]; then
   [ -f "$WIN_EXE" ] || { echo "error: windows installer not found: $WIN_EXE" >&2; exit 1; }
+  python3 - "$WIN_EXE" "$VERSION" <<'PY'
+import re, sys
+
+data, version = open(sys.argv[1], "rb").read(), sys.argv[2]
+
+
+def values(key, chars):
+    pattern = key.encode("utf-16-le") + rb"(?:\x00\x00){1,2}((?:" + chars + rb"\x00)+)"
+    return [value.decode("utf-16-le") for value in re.findall(pattern, data)]
+
+
+expected = {
+    "FileVersion": (version, rb"[0-9.]"),
+    "ProductVersion": (version, rb"[0-9.]"),
+    "CompanyName": ("AGROINTEL AS", rb"[A-Za-z0-9 .,&-]"),
+}
+problems = [
+    f"{key} is {found}, expected {want!r} twice (FridaySetup.exe and the friday.exe inside it)"
+    for key, (want, chars) in expected.items()
+    if (found := values(key, chars)).count(want) < 2
+]
+if problems:
+    sys.exit("error: windows installer file details are stale: " + "; ".join(problems))
+PY
   win_dir="$OUT_DIR/releases/windows"
   mkdir -p "$win_dir"
   win_name="FridaySetup-${VERSION}-windows-${WIN_ARCH}.exe"

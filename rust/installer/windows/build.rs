@@ -41,6 +41,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
 
     fs::write(out_dir.join("payload_meta.rs"), generated)?;
+
+    if env::var("CARGO_CFG_TARGET_OS")? == "windows" {
+        let mut details = tauri_winres::WindowsResource::new();
+        details
+            .set("ProductName", "Friday")
+            .set("FileDescription", "Friday Setup")
+            .set("CompanyName", "AGROINTEL AS");
+        details.compile()?;
+    }
     Ok(())
 }
 

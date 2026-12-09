@@ -1692,6 +1692,7 @@ version = "0.1.2"
 dependencies = [
  "fontdue",
  "sha2",
+ "tauri-winres",
  "thiserror 2.0.21",
  "tiny-skia",
  "windows 0.62.2",

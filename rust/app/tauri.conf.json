@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Friday",
-  "version": "0.1.0",
   "identifier": "com.kristianvastveit.friday",
   "build": {
     "frontendDist": "../ui/dist"
@@ -14,6 +13,7 @@
   },
   "bundle": {
     "active": false,
+    "publisher": "AGROINTEL AS",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
