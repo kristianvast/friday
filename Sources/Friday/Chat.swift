@@ -123,7 +123,9 @@ final class Chat {
 
     static func screenshot(maxWidth: Double = 1440, quality: Double = 0.6) async -> Data? {
         do {
-            return try await Screen.capture(maxWidth: maxWidth, quality: quality)
+            let jpeg = try await Screen.capture(maxWidth: maxWidth, quality: quality)
+            ActivityStore.shared.keep(shot: jpeg, from: "chat")
+            return jpeg
         } catch {
             Log.write("chat: no screenshot: \((error as? FridayError)?.message ?? error.localizedDescription)")
             await Permissions.shared.failed(.screen)

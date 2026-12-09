@@ -85,10 +85,11 @@ enum Guide {
             """,
         "activity": """
             Friday quietly keeps a local log of what you have on screen (app, window title, and visible window text) \
-            plus concise daily summaries in activity.sqlite. Ask "what was I just doing", "what was I doing yesterday", \
+            plus concise daily summaries in activity.sqlite. Window text is kept 7 days and summaries until you delete them; \
+            screenshots Friday takes while you talk or chat are kept 24 hours and shown in Dashboard > Timeline. Ask "what was I just doing", "what was I doing yesterday", \
             or "where did I see X", or browse Dashboard > Timeline. Password managers, private windows, sign-in pages, \
             and banking or payment sites are never captured, and secrets are masked. Pause capture or manage ignored \
-            apps and websites in Dashboard > Privacy, or say "pause memory for an hour".
+            apps and websites, or delete everything captured, in Dashboard > Privacy, or say "pause memory for an hour".
             """,
         "reminders": """
             Ask Friday to set one-off or repeating reminders, or scheduled prompts that check your day when due. You \

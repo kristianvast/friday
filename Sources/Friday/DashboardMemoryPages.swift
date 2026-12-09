@@ -11,16 +11,20 @@ struct TimelinePage: View {
     }
 
     private struct ActivityEntry: Identifiable {
-        let id: Int
+        let id: String
         let time: Date
         let app: String
         let title: String
         let preview: String
+        var snapshot: Int?
+        var image: NSImage?
     }
 
     @State private var summaries: [SummaryEntry] = []
     @State private var activities: [ActivityEntry] = []
     @State private var loading = false
+    @State private var expanded: String?
+    @State private var detail: JSON = [:]
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -102,7 +106,15 @@ struct TimelinePage: View {
                                             .truncationMode(.tail)
                                     }
                                 }
-                                if !item.preview.isEmpty {
+                                if expanded == item.id {
+                                    expandedView(item)
+                                } else if let image = item.image {
+                                    Image(nsImage: image)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(height: 54)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                } else if !item.preview.isEmpty {
                                     Text(item.preview)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -111,8 +123,14 @@ struct TimelinePage: View {
                                 }
                             }
                             Spacer(minLength: 0)
+                            Image(systemName: expanded == item.id ? "chevron.down" : "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 4)
                         }
                         .padding(.vertical, 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { toggle(item) }
                     }
                 }
             }
@@ -136,7 +154,7 @@ struct TimelinePage: View {
         }
 
         let activityRows = recentResult["activity"] as? [JSON] ?? []
-        activities = activityRows.reversed().compactMap { row in
+        let text = activityRows.compactMap { row -> ActivityEntry? in
             guard let id = row["id"] as? Int, let app = row["app"] as? String else { return nil }
             let timestamp = (row["last_seen_at"] as? Double) ?? (row["captured_at"] as? Double) ?? 0
             let title = (row["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -144,7 +162,43 @@ struct TimelinePage: View {
             let firstLine = content.split(whereSeparator: \.isNewline)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .first { !$0.isEmpty } ?? ""
-            return ActivityEntry(id: id, time: Date(timeIntervalSince1970: timestamp), app: app, title: title, preview: firstLine)
+            return ActivityEntry(id: "snapshot-\(id)", time: Date(timeIntervalSince1970: timestamp), app: app, title: title,
+                                 preview: firstLine, snapshot: id)
+        }
+        let shots = ActivityStore.shared.shots(since: Date().addingTimeInterval(-4 * 3600)).suffix(20).map { shot in
+            ActivityEntry(id: shot.url.lastPathComponent, time: shot.time, app: "Friday saw your screen",
+                          title: shot.source.capitalized, preview: "", image: NSImage(contentsOf: shot.url))
+        }
+        activities = (text + shots).sorted { $0.time > $1.time }
+    }
+
+    private func toggle(_ item: ActivityEntry) {
+        guard expanded != item.id else { expanded = nil; return }
+        expanded = item.id
+        detail = item.snapshot.flatMap { (Chronicle.readSnapshots(ids: String($0))["snapshots"] as? [JSON])?.first } ?? [:]
+    }
+
+    @ViewBuilder
+    private func expandedView(_ item: ActivityEntry) -> some View {
+        if let image = item.image {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        } else {
+            VStack(alignment: .leading, spacing: FridayStyle.Space.xs) {
+                ForEach([("Address", "url"), ("Focused", "focused_name")], id: \.1) { label, key in
+                    if let value = detail[key] as? String, !value.isEmpty {
+                        Text("\(label): \(value)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(detail["content"] as? String ?? "")
+                    .font(.caption.monospaced())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .textSelection(.enabled)
         }
     }
 }

@@ -34,6 +34,10 @@ final class ActivityStore: @unchecked Sendable {
                 INSERT INTO snapshots_fts(rowid,content,app,window_title,url,domain)
                 VALUES(new.snapshot_id,new.content,new.app,new.window_title,new.url,new.domain);
             END;
+            CREATE TRIGGER IF NOT EXISTS snapshot_delete AFTER DELETE ON snapshots BEGIN
+                INSERT INTO snapshots_fts(snapshots_fts,rowid,content,app,window_title,url,domain)
+                VALUES('delete',old.snapshot_id,old.content,old.app,old.window_title,old.url,old.domain);
+            END;
             CREATE TABLE IF NOT EXISTS chronicle(level TEXT, period_key REAL, summary_text TEXT NOT NULL,
                 snapshot_ids TEXT NOT NULL, is_dirty INTEGER NOT NULL DEFAULT 0, UNIQUE(level,period_key));
             CREATE VIRTUAL TABLE IF NOT EXISTS chronicle_fts USING fts5(summary_text,content='chronicle');
@@ -44,11 +48,52 @@ final class ActivityStore: @unchecked Sendable {
                 INSERT INTO chronicle_fts(chronicle_fts,rowid,summary_text) VALUES('delete',old.rowid,old.summary_text);
                 INSERT INTO chronicle_fts(rowid,summary_text) VALUES(new.rowid,new.summary_text);
             END;
+            CREATE TRIGGER IF NOT EXISTS chronicle_delete AFTER DELETE ON chronicle BEGIN
+                INSERT INTO chronicle_fts(chronicle_fts,rowid,summary_text) VALUES('delete',old.rowid,old.summary_text);
+            END;
             """) { close(); return }
         let columns = Set(rows("PRAGMA table_info(snapshots)").compactMap { $0["name"] as? String })
         for column in ["focused_role", "focused_name"] where !columns.contains(column) {
             if !exec("ALTER TABLE snapshots ADD COLUMN \(column) TEXT NOT NULL DEFAULT ''") { close(); return }
         }
+        prune()
+    }
+
+    struct Shot {
+        let url: URL, time: Date, source: String
+    }
+
+    private static let shotsFolder = Config.home.appendingPathComponent("activity-shots")
+
+    func keep(shot jpeg: Data, from source: String, at date: Date = Date()) {
+        guard !Capture.shared.paused else { return }
+        let file = Self.shotsFolder.appendingPathComponent("\(Int(date.timeIntervalSince1970 * 1000))-\(source).jpg")
+        let files = FileManager.default
+        guard (try? files.createDirectory(at: Self.shotsFolder, withIntermediateDirectories: true,
+                                          attributes: [.posixPermissions: 0o700])) != nil,
+              files.createFile(atPath: file.path, contents: jpeg, attributes: [.posixPermissions: 0o600])
+        else { return Log.write("activity: could not keep a screenshot") }
+    }
+
+    func shots(since date: Date) -> [Shot] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.shotsFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.compactMap { url -> Shot? in
+            let parts = url.deletingPathExtension().lastPathComponent.split(separator: "-", maxSplits: 1)
+            guard parts.count == 2, let ms = Double(parts[0]) else { return nil }
+            return Shot(url: url, time: Date(timeIntervalSince1970: ms / 1000), source: String(parts[1]))
+        }.filter { $0.time >= date }.sorted { $0.time < $1.time }
+    }
+
+    func prune(now: Date = Date()) {
+        for shot in shots(since: .distantPast) where now.timeIntervalSince(shot.time) > 86_400 {
+            try? FileManager.default.removeItem(at: shot.url)
+        }
+        write("DELETE FROM snapshots WHERE last_seen_at<?", [now.timeIntervalSince1970 - 7 * 86_400])
+    }
+
+    func clear() -> Bool {
+        try? FileManager.default.removeItem(at: Self.shotsFolder)
+        return transaction { write("DELETE FROM snapshots") && write("DELETE FROM chronicle") }
     }
 
     private func close() {

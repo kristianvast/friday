@@ -38,6 +38,7 @@ extension Agent {
         do {
             let jpeg = try await Screen.capture(maxWidth: maxWidth, quality: quality)
             framesSent += 1
+            ActivityStore.shared.keep(shot: jpeg, from: "voice")
             return jpeg
         } catch {
             Log.write("screen: no frame sent: \((error as? FridayError)?.message ?? error.localizedDescription)")

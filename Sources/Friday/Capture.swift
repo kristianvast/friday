@@ -87,7 +87,10 @@ final class Capture: @unchecked Sendable {
             guard timer != nil, (settings.pausedUntil ?? .distantPast) <= now else { return nil }
             if testFixture == nil, now >= tickAfter {
                 tickAfter = now.addingTimeInterval(60)
-                Task(priority: .utility) { await Chronicle.tick() }
+                Task(priority: .utility) {
+                    await Chronicle.tick()
+                    ActivityStore.shared.prune()
+                }
             }
             return (generation, settings.ignored, testFixture)
         }
@@ -397,7 +400,23 @@ final class Capture: @unchecked Sendable {
         let summaries = ActivityStore.shared.rows("SELECT summary_text FROM chronicle WHERE level='day' ORDER BY period_key")
         for row in summaries { print("summary: \(row["summary_text"] ?? "")") }
         print("masking=\(maskingOK) summarized=\(summarized)")
-        return maskingOK && recorded && hits >= 2 && summarized && !summaries.isEmpty
+        let store = ActivityStore.shared
+        let old = Date().addingTimeInterval(-8 * 86_400)
+        store.record(app: "Archive", title: "\(fixtureName) old", url: "", domain: "", content: "old fixture", focusRole: "",
+                     focusName: "", fingerprint: "old", at: old, since: nil, sameContent: false)
+        store.keep(shot: Data([0xFF, 0xD8]), from: "selftest", at: old)
+        store.keep(shot: Data([0xFF, 0xD8]), from: "selftest")
+        let oldHits = { (Chronicle.searchActivity(query: "\(fixtureName) old")["snapshots"] as? [JSON])?.count ?? 0 }
+        let before = (oldHits(), store.shots(since: .distantPast).count)
+        store.prune()
+        let after = (oldHits(), store.shots(since: .distantPast).count)
+        let cleared = store.clear()
+        let left = (store.rows("SELECT count(*) AS n FROM snapshots").first?["n"] as? Int ?? -1,
+                    store.rows("SELECT count(*) AS n FROM chronicle").first?["n"] as? Int ?? -1,
+                    store.shots(since: .distantPast).count)
+        print("retention before=\(before) after prune=\(after) after clear=\(left)")
+        let retained = before == (1, 2) && after == (0, 1) && cleared && left == (0, 0, 0)
+        return maskingOK && recorded && hits >= 2 && summarized && !summaries.isEmpty && retained
     }
 
     static func liveSelftest() async -> Bool {

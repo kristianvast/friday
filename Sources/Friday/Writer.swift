@@ -110,7 +110,11 @@ import FridayUI
         let local = practice ? "Message from Alex: \(practiceMessage)" : reading.map { "\($0.app) · \($0.title)\n\($0.content.suffix(3000))" } ?? ""
         var image: Data?
         if t.paste, !fixture, reading?.content.isEmpty ?? true {
-            do { image = try await Screen.capture() } catch { Log.write("writer: screen capture failed: \(error.localizedDescription)") }
+            do {
+                let jpeg = try await Screen.capture()
+                ActivityStore.shared.keep(shot: jpeg, from: "writer")
+                image = jpeg
+            } catch { Log.write("writer: screen capture failed: \(error.localizedDescription)") }
             try Task.checkCancellation()
         }
         var recalled = Set<String>()

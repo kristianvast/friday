@@ -143,6 +143,7 @@ extension Agent {
                 guard !Task.isCancelled else { return }
                 self.framesSent += 1
                 if let marked = Lasso.mark(captured.image, path: drawing, frame: captured.frame, quality: 0.8) {
+                    ActivityStore.shared.keep(shot: marked, from: "circle")
                     Lasso.shared.remember(path: drawing, frame: captured.frame, displayID: captured.displayID)
                     if self.session?.isReady == true {
                         self.flushPendingAudio()

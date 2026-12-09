@@ -10,6 +10,8 @@ struct PrivacyPage: View {
     @State private var showInDock = Config.showInDock
     @State private var launchRequiresApproval = LaunchAtLogin.requiresApproval
     @State private var loginError: String?
+    @State private var confirmDelete = false
+    @State private var deleteFailed = false
 
     var body: some View {
         DashboardScroll {
@@ -36,7 +38,7 @@ struct PrivacyPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(capturePaused ? "Capture is paused" : "Capturing active window text")
                             .font(.body.weight(.medium))
-                        Text("Stored locally on this Mac in activity.sqlite.")
+                        Text("Stored only on this Mac. Window text is kept 7 days, screenshots Friday took 24 hours, daily summaries until deleted.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -111,6 +113,27 @@ struct PrivacyPage: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                DashboardDivider()
+
+                HStack(spacing: FridayStyle.Space.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Delete captured activity")
+                            .font(.body.weight(.medium))
+                        Text(deleteFailed ? "Could not delete everything. Try again." : "Window text, daily summaries and saved screenshots.")
+                            .font(.caption)
+                            .foregroundStyle(deleteFailed ? FridayStyle.statusWarn : .secondary)
+                    }
+                    Spacer()
+                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                .confirmationDialog("Delete everything Friday captured?", isPresented: $confirmDelete) {
+                    Button("Delete", role: .destructive) { deleteFailed = !ActivityStore.shared.clear() }
+                } message: {
+                    Text("Removes window text, daily summaries and the screenshots Friday took. Memory notes stay.")
+                }
             }
 
             DashboardSection("Startup") {

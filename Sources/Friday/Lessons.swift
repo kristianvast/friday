@@ -75,6 +75,7 @@ final class Lessons: NSObject, AVSpeechSynthesizerDelegate {
         if picture == nil, let captured = try? await Screen.captureImage(maxWidth: 1280) {
             picture = Lasso.shared.markIfRecent(captured.image, displayID: captured.displayID, quality: 0.7)
                 ?? NSBitmapImageRep(cgImage: captured.image).representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+            if let picture { ActivityStore.shared.keep(shot: picture, from: "drawing") }
         }
         guard let picture, let square = Self.square(picture, canvas) else { return ["error": "I can't see the screen right now."] }
         guard open(on: screen, speak: speak, picture: picture, width: Self.grid) else { return ["error": "Drawing is off: Friday's drawing engine is not installed on this Mac."] }
