@@ -159,7 +159,6 @@ private struct NotchWidgetFallbackRootView: View {
                             earRadius: ear,
                             dropWidth: geo.size.width,
                             showsFridayEyes: false,
-                            contentShown: true,
                             reduceMotion: reduceMotion,
                             onFaceClick: {},
                             onAction: { action, payload in

@@ -338,3 +338,89 @@ struct NotchWidgetAppBadge: View {
         }
     }
 }
+
+@MainActor
+final class NotchWidgetBackdrop {
+    static let shared = NotchWidgetBackdrop()
+
+    private var panel: NSPanel?
+    private let blur = NSVisualEffectView()
+    private let tint = NSView()
+    private let tintMask = CAGradientLayer()
+    private var hiding = false
+
+    func show(around drop: CGRect, below level: NSWindow.Level, screen: CGRect) {
+        let frame = CGRect(x: drop.minX - 90, y: drop.minY - 110, width: drop.width + 180, height: drop.height + 110).intersection(screen)
+        guard !frame.isEmpty else { return hide() }
+        let panel = self.panel ?? makePanel()
+        panel.level = NSWindow.Level(rawValue: level.rawValue - 1)
+        if panel.frame.size != frame.size {
+            blur.maskImage = Self.fadeImage(size: frame.size)
+        }
+        panel.setFrame(frame, display: true)
+        tintMask.frame = CGRect(origin: .zero, size: frame.size)
+        hiding = false
+        if !panel.isVisible {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.22
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    func hide() {
+        guard let panel, panel.isVisible, !hiding else { return }
+        hiding = true
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.18
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.hiding else { return }
+                self.panel?.orderOut(nil)
+                self.hiding = false
+            }
+        })
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+
+        let container = NSView()
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.autoresizingMask = [.width, .height]
+        tint.wantsLayer = true
+        tint.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor
+        tintMask.type = .radial
+        tintMask.colors = [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0.5).cgColor, NSColor.clear.cgColor]
+        tintMask.locations = [0, 0.5, 1]
+        tintMask.startPoint = CGPoint(x: 0.5, y: 1)
+        tintMask.endPoint = CGPoint(x: 1, y: 0)
+        tint.layer?.mask = tintMask
+        tint.autoresizingMask = [.width, .height]
+        container.addSubview(blur)
+        container.addSubview(tint)
+        panel.contentView = container
+        self.panel = panel
+        return panel
+    }
+
+    private static func fadeImage(size: CGSize) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            let gradient = NSGradient(colors: [.black, NSColor.black.withAlphaComponent(0.5), .clear], atLocations: [0, 0.5, 1], colorSpace: .deviceRGB)
+            let center = NSPoint(x: rect.midX, y: rect.maxY)
+            gradient?.draw(fromCenter: center, radius: 0, toCenter: center, radius: max(rect.width / 2, rect.height), options: [])
+            return true
+        }
+    }
+}

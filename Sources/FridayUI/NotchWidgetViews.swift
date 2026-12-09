@@ -383,18 +383,6 @@ private struct NotchWidgetExpandedHeightKey: PreferenceKey {
     }
 }
 
-private struct NotchWidgetReveal: ViewModifier {
-    let shown: Bool
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .blur(radius: (reduceMotion || shown) ? 0 : 5)
-            .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.22), value: shown)
-    }
-}
-
 struct NotchWidgetExpandedContent<FaceContent: View>: View {
     let notchWidget: NotchWidgetState
     let notchWidth: CGFloat
@@ -402,7 +390,6 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
     let earRadius: CGFloat
     let dropWidth: CGFloat
     let showsFridayEyes: Bool
-    let contentShown: Bool
     let reduceMotion: Bool
     let onFaceClick: () -> Void
     let onAction: (String, [String: Any]) -> Void
@@ -421,7 +408,6 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                     .padding(.horizontal, earRadius + 18)
                     .padding(.top, 18)
                     .padding(.bottom, 22)
-                    .modifier(NotchWidgetReveal(shown: contentShown, reduceMotion: reduceMotion))
                     .overlay(alignment: .topTrailing) {
                         if showsFridayEyes {
                             faceView()
@@ -483,7 +469,6 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                         .padding(.horizontal, earRadius + 18)
                         .padding(.top, 8)
                         .padding(.bottom, 18)
-                        .modifier(NotchWidgetReveal(shown: contentShown, reduceMotion: reduceMotion))
                 }
             }
         }

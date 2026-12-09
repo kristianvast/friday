@@ -70,6 +70,7 @@ final class IslandModel: ObservableObject {
     @Published var tuckGaze: CGPoint? = nil
     @Published var notchWidgetEyeAnimation: NotchWidgetEyeAnimationPhase = .idle
     @Published var notchWidgetContentShown: Bool = false
+    @Published var notchWidgetClosing: Bool = false
     @Published var notchWidgetEyeBounceTick: Int = 0
     @Published var notchWidgetArtworkHoverPeek: Bool = false
     @Published var notchWidgetExpandedContentHeight: CGFloat = 0
@@ -677,6 +678,7 @@ public final class IslandController {
     private var lastNotchWidgetPeekSeq = 0
     private var lastNotchWidgetMode: NotchWidgetExpandedMode = .duo
     private var lastNotchWidgetTrackFlip = 0
+    private var notchWidgetCloseTask: Task<Void, Never>?
     private var notchWidgetTrackPeekTimer: Timer?
     private var lastSwipeAt: TimeInterval = 0
 
@@ -1502,9 +1504,6 @@ public final class IslandController {
         guard let state, let model else { return }
         state.notchWidget = notchWidget
         handleNotchWidgetStateChanged(notchWidget, model: model, animated: false)
-        if notchWidget?.showsExpanded == true {
-            model.notchWidgetContentShown = true
-        }
         relayout(animated: false)
     }
 
@@ -1627,6 +1626,9 @@ public final class IslandController {
         let mode = notchWidget?.expandedMode ?? .duo
 
         if nowExpanded && !lastNotchWidgetExpanded {
+            notchWidgetCloseTask?.cancel()
+            notchWidgetCloseTask = nil
+            model.notchWidgetClosing = false
             model.isHovered = false
             model.hoverIconsShown = false
             model.notchWidgetArtworkHoverPeek = false
@@ -1634,7 +1636,7 @@ public final class IslandController {
             model.notchWidgetEyeBounceTick += 1
             runNotchWidgetOpenEyeChoreography(mode: mode)
             notchWidgetRevealTimer?.invalidate()
-            notchWidgetRevealTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: false) { [weak self] _ in
+            notchWidgetRevealTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: false) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.model?.notchWidgetContentShown = true
                 }
@@ -1643,6 +1645,8 @@ public final class IslandController {
             notchWidgetRevealTimer?.invalidate()
             notchWidgetRevealTimer = nil
             model.notchWidgetContentShown = false
+            if model.canvasMode == .notchWidgetExpanded { model.notchWidgetClosing = true }
+            NotchWidgetBackdrop.shared.hide()
             triggerNotchWidgetEyeAnimation(.closingBlink, duration: 0.22)
         } else if nowExpanded && mode != lastNotchWidgetMode {
             triggerNotchWidgetEyeAnimation(.tabGlance(mode), duration: 0.45)
@@ -1689,9 +1693,23 @@ public final class IslandController {
             nextCanvas = desiredRestCanvasMode()
         }
 
+        if model.notchWidgetClosing && !nowExpanded {
+            if notchWidgetCloseTask == nil {
+                notchWidgetCloseTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(170))
+                    guard !Task.isCancelled, let self, let model = self.model else { return }
+                    self.notchWidgetCloseTask = nil
+                    model.notchWidgetClosing = false
+                    model.canvasMode = model.isHovered ? .hover : self.desiredRestCanvasMode()
+                    self.relayout(animated: false)
+                }
+            }
+            return
+        }
+
         if model.canvasMode != nextCanvas {
             model.canvasMode = nextCanvas
-            relayout(animated: animated)
+            relayout(animated: nextCanvas == .notchWidgetExpanded ? false : animated)
         } else {
             relayout(animated: false)
         }
@@ -3031,6 +3049,11 @@ public final class IslandController {
         updateVisibility()
         if self === Self.shared {
             NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge, screen: model.screen)
+            if model.canvasMode == .notchWidgetExpanded, !model.notchWidgetClosing, model.placement.edge == .notch, state.notchWidget?.progressiveBlur == true {
+                NotchWidgetBackdrop.shared.show(around: dropScreenRect(panelFrame: target, layout: layout), below: panel.level, screen: model.screen.screenFrame)
+            } else {
+                NotchWidgetBackdrop.shared.hide()
+            }
         }
         syncAgentWallAnchor(targetPanelFrame: target, layout: layout)
         if layout.dropHeight != headHeight {

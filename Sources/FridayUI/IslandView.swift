@@ -107,6 +107,15 @@ struct IslandRootView: View {
         return notchWidget
     }
 
+    private var notchWidgetSurfaceHidden: Bool {
+        model.canvasMode == .notchWidgetExpanded && (!model.notchWidgetContentShown || model.notchWidgetClosing)
+    }
+
+    private var notchWidgetSurfaceAnimation: Animation {
+        if reduceMotion { return .easeOut(duration: 0.12) }
+        return model.notchWidgetClosing ? .easeIn(duration: 0.17) : .spring(response: 0.42, dampingFraction: 0.65)
+    }
+
     private var activeUnifiedNotchWidget: NotchWidgetState? {
         state.phase == .idle ? compactNotchWidget : nil
     }
@@ -503,6 +512,10 @@ struct IslandRootView: View {
             anchor: tuck.scaleAnchor
         )
         .offset(x: tuck.offset.width, y: tuck.offset.height)
+        .scaleEffect(notchWidgetSurfaceHidden ? (model.notchWidgetClosing ? 0.6 : 0.86) : 1, anchor: .top)
+        .blur(radius: notchWidgetSurfaceHidden && !reduceMotion ? 10 : 0)
+        .opacity(notchWidgetSurfaceHidden ? (model.notchWidgetClosing ? 0 : 0.5) : 1)
+        .animation(notchWidgetSurfaceAnimation, value: notchWidgetSurfaceHidden)
         .shadow(
             color: layout.isHardwareNotch ? .clear : Color.black.opacity(shadowOpacity),
             radius: shadowRadius,
@@ -594,7 +607,6 @@ struct IslandRootView: View {
                 earRadius: layout.earRadius,
                 dropWidth: layout.dropWidth,
                 showsFridayEyes: true,
-                contentShown: model.notchWidgetContentShown,
                 reduceMotion: reduceMotion,
                 onFaceClick: {
                     onCloseNotchWidget()

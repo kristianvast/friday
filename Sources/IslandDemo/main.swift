@@ -244,6 +244,13 @@ MainActor.assumeIsolated {
         }
         state.phase = .idle
         IslandController.shared.setForcedNotchWidget(demoNotchWidget)
+        if notchWidgetKind == "open" {
+            var opened = demoNotchWidget
+            opened.expanded = true
+            let closed = demoNotchWidget
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { IslandController.shared.setForcedNotchWidget(opened) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { IslandController.shared.setForcedNotchWidget(closed) }
+        }
     }
 
     let sampleQuestionItem = IslandPromptItem(
