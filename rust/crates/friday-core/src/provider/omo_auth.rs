@@ -130,6 +130,44 @@ pub fn claude_config_from_entry(entry: Option<&Value>, folder: &Path) -> Option<
     None
 }
 
+/// Sets or removes one provider's entry in omo's auth.json, under omo's lock.
+pub async fn set_entry(
+    user_home: &Path,
+    provider: &str,
+    value: Option<Value>,
+) -> Result<(), ProviderError> {
+    let file = auth_file(user_home);
+    let parent = file.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|_| ProviderError::new("Could not save omo's sign-ins."))?;
+    let lock = PathBuf::from(format!("{}.lock", file.display()));
+    let owner = acquire_lock(&lock).await?;
+    let _guard = scopeguard::guard((lock, owner), |(path, stamp)| {
+        if owns_lock(&path, stamp) {
+            let _removed = fs::remove_dir(&path);
+        }
+    });
+    let mut auth = match fs::read(&file) {
+        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(map)) => map,
+            _ => return Err(ProviderError::new("omo's auth.json is not valid JSON.")),
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(_) => return Err(ProviderError::new("Could not read omo's sign-ins.")),
+    };
+    if auth.get(provider) == value.as_ref() {
+        return Ok(());
+    }
+    match value {
+        Some(value) => auth.insert(provider.to_owned(), value),
+        None => auth.remove(provider),
+    };
+    save(
+        &file,
+        &Value::Object(auth),
+        "Could not save omo's sign-ins.",
+    )
+}
+
 pub async fn chatgpt_credentials(
     user_home: &Path,
     token_url: &str,
@@ -236,20 +274,21 @@ pub fn write_chatgpt(
     entry.insert("expires".to_owned(), Value::from(expires_i64));
     let updated = ChatGPTAuth::from_entry(auth.get(CHATGPT_PROVIDER))
         .ok_or_else(|| ProviderError::new("Could not update ChatGPT sign-in in omo."))?;
-
-    let output = serde_json::to_vec_pretty(&auth)
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
-    let parent = file.parent().unwrap_or_else(|| Path::new("."));
-    let mut tmp = permissions::create_restricted_temp(parent)
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
-    tmp.write_all(&output)
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
-    tmp.as_file()
-        .sync_all()
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
-    tmp.persist(file)
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
-    permissions::ensure_owner_only(file)
-        .map_err(|_| ProviderError::new("Could not save renewed ChatGPT sign-in in omo."))?;
+    save(
+        file,
+        &auth,
+        "Could not save renewed ChatGPT sign-in in omo.",
+    )?;
     Ok(updated)
+}
+
+fn save(file: &Path, auth: &Value, failure: &str) -> Result<(), ProviderError> {
+    let fail = |_| ProviderError::new(failure);
+    let output = serde_json::to_vec_pretty(auth).map_err(|_| ProviderError::new(failure))?;
+    let parent = file.parent().unwrap_or_else(|| Path::new("."));
+    let mut tmp = permissions::create_restricted_temp(parent).map_err(fail)?;
+    tmp.write_all(&output).map_err(fail)?;
+    tmp.as_file().sync_all().map_err(fail)?;
+    tmp.persist(file).map_err(|_| ProviderError::new(failure))?;
+    permissions::ensure_owner_only(file).map_err(fail)
 }

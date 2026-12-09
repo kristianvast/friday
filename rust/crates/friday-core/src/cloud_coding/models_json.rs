@@ -3,23 +3,24 @@ use std::fs;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 #[cfg(unix)]
 use crate::account::permissions;
 use crate::home::FridayHome;
+use crate::provider::omo_auth;
 
 use super::{CloudCodingError, PROVIDER, ensure_key, omo_models_file, provider_entry};
 
 const LEDGER_FILE: &str = "cloud-coding-registration.json";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct RegistrationRecord {
-    original: Option<Value>,
+async fn set_key(user_home: &Path, key: Option<Value>) -> Result<(), CloudCodingError> {
+    omo_auth::set_entry(user_home, PROVIDER, key)
+        .await
+        .map_err(|err| CloudCodingError::Auth(err.to_string()))
 }
 
-pub(super) fn register(
+pub(super) async fn register(
     home: &FridayHome,
     user_home: &Path,
     port: u16,
@@ -33,24 +34,26 @@ pub(super) fn register(
     }
 
     let secret = ensure_key(user_home)?;
-    let entry = provider_entry(port, &secret);
+    set_key(user_home, Some(json!({ "type": "api_key", "key": secret }))).await?;
     let mut config = read_json_object(&models_path)?;
     let mut providers = take_object_field(&mut config, "providers", &models_path)?;
 
+    // The ledger only marks homes Friday registered in: `friday-cloud` is Friday's own entry, so
+    // sign-out removes it rather than restoring an older one (older ledgers kept that copy here).
     let mut ledger = load_ledger(home)?;
-    let key = user_home.to_string_lossy().into_owned();
-    ledger.entry(key).or_insert_with(|| RegistrationRecord {
-        original: providers.get(PROVIDER).cloned(),
-    });
+    ledger.insert(user_home.to_string_lossy().into_owned(), json!({}));
 
-    providers.insert(PROVIDER.to_owned(), entry);
+    providers.insert(PROVIDER.to_owned(), provider_entry(port));
     config.insert("providers".to_owned(), Value::Object(providers));
     write_json_atomic(&models_path, &Value::Object(config), true)?;
     save_ledger(home, &ledger)?;
     Ok(true)
 }
 
-pub(super) fn unregister(home: &FridayHome, user_home: &Path) -> Result<bool, CloudCodingError> {
+pub(super) async fn unregister(
+    home: &FridayHome,
+    user_home: &Path,
+) -> Result<bool, CloudCodingError> {
     let mut ledger = load_ledger(home)?;
     let key = user_home.to_string_lossy().into_owned();
     let models_path = omo_models_file(user_home);
@@ -62,15 +65,9 @@ pub(super) fn unregister(home: &FridayHome, user_home: &Path) -> Result<bool, Cl
 
     let mut config = read_json_object(&models_path)?;
     let mut providers = take_object_field(&mut config, "providers", &models_path)?;
-    let had_entry = providers.contains_key(PROVIDER);
-
-    match record.and_then(|r| r.original) {
-        Some(original) => {
-            providers.insert(PROVIDER.to_owned(), original);
-        }
-        None => {
-            providers.remove(PROVIDER);
-        }
+    let had_entry = providers.remove(PROVIDER).is_some();
+    if record.is_some() || had_entry {
+        set_key(user_home, None).await?;
     }
 
     if had_entry || models_path.is_file() {
@@ -85,9 +82,7 @@ fn ledger_path(home: &FridayHome) -> PathBuf {
     home.join(LEDGER_FILE)
 }
 
-fn load_ledger(
-    home: &FridayHome,
-) -> Result<BTreeMap<String, RegistrationRecord>, CloudCodingError> {
+fn load_ledger(home: &FridayHome) -> Result<BTreeMap<String, Value>, CloudCodingError> {
     let path = ledger_path(home);
     match fs::read(&path) {
         Ok(bytes) => {
@@ -100,7 +95,7 @@ fn load_ledger(
 
 fn save_ledger(
     home: &FridayHome,
-    ledger: &BTreeMap<String, RegistrationRecord>,
+    ledger: &BTreeMap<String, Value>,
 ) -> Result<(), CloudCodingError> {
     let path = ledger_path(home);
     if ledger.is_empty() {

@@ -212,23 +212,34 @@ async fn models_json_and_controller_lifecycle_preserve_other_providers() -> Test
     let models_path = omo_models_file(&user_home);
     fs::create_dir_all(models_path.parent().ok_or("parent")?)?;
 
-    let original_fc = json!({ "baseUrl": "http://127.0.0.1:9999/v1beta", "apiKey": "old" });
-    let seed =
-        json!({ "providers": { "ollama": { "apiKey": "ollama" }, "friday-cloud": original_fc } });
+    let auth_path = models_path.with_file_name("auth.json");
+    let old_fc = json!({ "baseUrl": "http://127.0.0.1:9999/v1beta", "apiKey": "old" });
+    let seed = json!({ "providers": { "ollama": { "apiKey": "ollama" }, "friday-cloud": old_fc } });
     fs::write(&models_path, seed.to_string())?;
-    assert!(register_in_omo(&home, &user_home, 47219)?);
+    fs::write(
+        &auth_path,
+        json!({ "google": { "type": "api_key", "key": "g" } }).to_string(),
+    )?;
+    assert!(register_in_omo(&home, &user_home, 47219).await?);
     let reg: Value = serde_json::from_slice(&fs::read(&models_path)?)?;
+    let auth: Value = serde_json::from_slice(&fs::read(&auth_path)?)?;
     assert_eq!(
         reg.pointer("/providers/friday-cloud/baseUrl")
             .and_then(Value::as_str),
         Some("http://127.0.0.1:47219/v1beta")
     );
-    assert!(unregister_from_omo(&home, &user_home)?);
-    let restored: Value = serde_json::from_slice(&fs::read(&models_path)?)?;
+    assert!(reg.pointer("/providers/friday-cloud/apiKey").is_none());
     assert_eq!(
-        restored.pointer("/providers/friday-cloud"),
-        Some(&original_fc)
+        auth.pointer("/friday-cloud/key").and_then(Value::as_str),
+        Some(ensure_key(&user_home)?.as_str())
     );
+    assert!(auth.pointer("/google").is_some());
+    assert!(unregister_from_omo(&home, &user_home).await?);
+    let removed: Value = serde_json::from_slice(&fs::read(&models_path)?)?;
+    let auth_after: Value = serde_json::from_slice(&fs::read(&auth_path)?)?;
+    assert!(removed.pointer("/providers/friday-cloud").is_none());
+    assert!(auth_after.pointer("/friday-cloud").is_none());
+    assert!(auth_after.pointer("/google").is_some());
 
     fs::write(
         &models_path,

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use friday_core::plugins::Listing;
+use friday_core::plugins::{FRIDAY_CHAT_ID, Listing};
 use tauri::{AppHandle, State};
 #[cfg(target_os = "macos")]
 use tauri_plugin_opener::OpenerExt;
@@ -66,6 +66,7 @@ pub(crate) async fn dashboard_store_refresh(
 
 #[tauri::command]
 pub(crate) async fn dashboard_store_install(
+    app: AppHandle,
     dash: State<'_, Arc<DashboardState>>,
     listing: Listing,
 ) -> Result<StoreSnapshot, String> {
@@ -73,6 +74,9 @@ pub(crate) async fn dashboard_store_install(
         .install(&listing)
         .await
         .map_err(|e| e.to_string())?;
+    if listing.id == FRIDAY_CHAT_ID {
+        crate::onboarding_actions::sync_cloud_coding(&app).await;
+    }
     Ok(build_store_snapshot(&dash))
 }
 

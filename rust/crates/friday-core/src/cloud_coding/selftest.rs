@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::account::Account;
 use crate::env::Env;
 use crate::home::FridayHome;
+use crate::provider::omo_auth;
 
 use super::selftest_helpers::{
     build_http_client, build_stub_account, check_key_permissions, extract_text, find_omo_bin, post,
@@ -175,16 +176,23 @@ async fn check_omo_registration(
     });
     let _wrote = fs::write(&models_path, seed.to_string());
 
-    let reg_ok = register_in_omo(home, user_home, CODING_PORT).unwrap_or(false);
+    let reg_ok = register_in_omo(home, user_home, CODING_PORT)
+        .await
+        .unwrap_or(false);
     let providers = read_providers(&models_path);
     let entry = providers.get(PROVIDER);
     let expected_url = format!("http://127.0.0.1:{CODING_PORT}/v1beta");
+    let stored_key = || {
+        omo_auth::entry(user_home, PROVIDER)
+            .and_then(|e| e.get("key").and_then(Value::as_str).map(str::to_owned))
+    };
     check(
-        "registers friday-cloud in omo's models.json",
+        "registers friday-cloud in omo's models.json, its key only in auth.json",
         reg_ok
             && entry.and_then(|e| e.get("baseUrl")).and_then(Value::as_str)
                 == Some(expected_url.as_str())
-            && entry.and_then(|e| e.get("apiKey")).and_then(Value::as_str) == Some(secret)
+            && entry.and_then(|e| e.get("apiKey")).is_none()
+            && stored_key().as_deref() == Some(secret)
             && providers.get("ollama").is_some(),
     );
 
@@ -201,6 +209,8 @@ async fn check_omo_registration(
         }
         let engine_models = json!({ "providers": { PROVIDER: local_entry } });
         let _wrote = fs::write(engine.join("models.json"), engine_models.to_string());
+        let engine_auth = json!({ PROVIDER: { "type": "api_key", "key": secret } });
+        let _wrote = fs::write(engine.join("auth.json"), engine_auth.to_string());
         let omo_ok = run_omo_check(&omo, user_home, &engine).await;
         check("omo answers on friday-cloud/gemini-4-neon", omo_ok);
     } else {
@@ -209,12 +219,14 @@ async fn check_omo_registration(
 
     let sign_out_ok = account.sign_out().is_ok();
     server.stop();
-    let unreg_ok = unregister_from_omo(home, user_home).unwrap_or(false);
+    let unreg_ok = unregister_from_omo(home, user_home).await.unwrap_or(false);
+    let key_removed = stored_key().is_none();
     let providers_after = read_providers(&models_path);
     check(
-        "removes friday-cloud on sign-out and keeps the rest",
+        "removes friday-cloud and its key on sign-out and keeps the rest",
         sign_out_ok
             && unreg_ok
+            && key_removed
             && providers_after.get(PROVIDER).is_none()
             && providers_after.get("ollama").is_some(),
     );

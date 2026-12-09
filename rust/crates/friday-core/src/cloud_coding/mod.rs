@@ -70,6 +70,9 @@ pub enum CloudCodingError {
     #[error("Expected a JSON object in {path}")]
     InvalidShape { path: PathBuf },
 
+    #[error("Could not update omo's sign-ins: {0}")]
+    Auth(String),
+
     #[error("Could not bind loopback coding endpoint on port {port}: {source}")]
     Bind {
         port: u16,
@@ -78,16 +81,19 @@ pub enum CloudCodingError {
     },
 }
 
-pub fn register_in_omo(
+pub async fn register_in_omo(
     home: &FridayHome,
     user_home: &Path,
     port: u16,
 ) -> Result<bool, CloudCodingError> {
-    models_json::register(home, user_home, port)
+    models_json::register(home, user_home, port).await
 }
 
-pub fn unregister_from_omo(home: &FridayHome, user_home: &Path) -> Result<bool, CloudCodingError> {
-    models_json::unregister(home, user_home)
+pub async fn unregister_from_omo(
+    home: &FridayHome,
+    user_home: &Path,
+) -> Result<bool, CloudCodingError> {
+    models_json::unregister(home, user_home).await
 }
 
 pub struct CloudCodingServer {
@@ -210,12 +216,12 @@ impl CloudCodingController {
                     omo.display()
                 ));
             }
-            if let Err(err) = register_in_omo(&self.home, &self.user_home, self.port) {
+            if let Err(err) = register_in_omo(&self.home, &self.user_home, self.port).await {
                 Log::write(&format!("cloud coding: {err}"));
             }
         } else {
             self.stop();
-            if let Err(err) = unregister_from_omo(&self.home, &self.user_home) {
+            if let Err(err) = unregister_from_omo(&self.home, &self.user_home).await {
                 Log::write(&format!("cloud coding: {err}"));
             }
         }

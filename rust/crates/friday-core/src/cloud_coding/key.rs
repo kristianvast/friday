@@ -59,7 +59,8 @@ pub fn ensure_key(user_home: &Path) -> Result<String, CloudCodingError> {
     Ok(secret)
 }
 
-pub fn provider_entry(port: u16, secret: &str) -> Value {
+/// omo reads the key from its auth.json (written at registration), so models.json holds no secret.
+pub fn provider_entry(port: u16) -> Value {
     let models: Vec<Value> = MODELS
         .iter()
         .map(|model| {
@@ -82,7 +83,6 @@ pub fn provider_entry(port: u16, secret: &str) -> Value {
     json!({
         "baseUrl": format!("http://127.0.0.1:{port}/v1beta"),
         "api": "google-generative-ai",
-        "apiKey": secret,
         "models": models,
     })
 }

@@ -230,15 +230,7 @@ fn spawn_background_subagents_install(app: AppHandle) {
         }
         let chat_installed = friday_core::subagents::desk_locate::installed_location().is_some();
         let omo_installed = find_on_path("omo").is_some();
-        let coding = app
-            .try_state::<Arc<CloudCodingController>>()
-            .map(|coding| Arc::clone(&coding));
-        let signed_in = app
-            .try_state::<Arc<Account>>()
-            .is_some_and(|account| account.is_signed_in());
-        if let Some(coding) = coding {
-            coding.sync_for_signed_in(signed_in).await;
-        }
+        sync_cloud_coding(&app).await;
         if let Some(bridge) = app.try_state::<OnboardingBridge>() {
             let snapshot = {
                 let mut state = bridge.state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -251,6 +243,19 @@ fn spawn_background_subagents_install(app: AppHandle) {
             emit_state(&app, &snapshot);
         }
     });
+}
+
+/// Registers Friday Cloud with omo again, so models show up right after Friday Chat installs.
+pub(crate) async fn sync_cloud_coding(app: &AppHandle) {
+    let coding = app
+        .try_state::<Arc<CloudCodingController>>()
+        .map(|coding| Arc::clone(&coding));
+    let signed_in = app
+        .try_state::<Arc<Account>>()
+        .is_some_and(|account| account.is_signed_in());
+    if let Some(coding) = coding {
+        coding.sync_for_signed_in(signed_in).await;
+    }
 }
 
 fn toggle_skill(state: &mut OnboardingState, skill_id: String) {
