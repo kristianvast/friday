@@ -1,10 +1,9 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use friday_core::account::Account;
 use friday_core::agent::{
-    AgentConfig, AgentDeps, AgentHandle, AgentNotice, AgentPhase, AgentState, LiveSessionFactory,
-    SystemAudio,
+    AgentConfig, AgentDeps, AgentHandle, AgentNotice, AgentPhase, AgentState, AudioDevice,
+    LiveSessionFactory, SystemAudio, f32_to_pcm_le16,
 };
 use friday_core::input_tools::InputTools;
 use friday_core::memory::{VertexMemoryModel, current_platform};
@@ -19,8 +18,6 @@ use crate::dashboard::DashboardState;
 use crate::dashboard::commands_agents::find_on_path;
 use crate::platform::Host;
 use crate::{bridge, onboarding_bridge};
-
-const MIC_METER_INTERVAL: Duration = Duration::from_millis(80);
 
 #[derive(Debug)]
 pub(crate) struct VoiceBridge {
@@ -99,7 +96,6 @@ pub(crate) fn init(
         while levels.changed().await.is_ok() {
             let level = *levels.borrow_and_update();
             onboarding_bridge::on_mic_level(&level_app, level);
-            tokio::time::sleep(MIC_METER_INTERVAL).await;
         }
     });
 
@@ -132,6 +128,22 @@ pub(crate) fn gesture(app: &AppHandle, event: GestureEvent) {
     if let Some(voice) = app.try_state::<VoiceBridge>() {
         voice.agent.handle_gesture(event);
     }
+}
+
+pub(crate) fn play_test_sound(app: &AppHandle) {
+    const RATE: u16 = 24_000;
+    let Some(voice) = app.try_state::<VoiceBridge>() else {
+        return;
+    };
+    let mut chime = Vec::new();
+    for pitch in [660.0_f32, 880.0, 1320.0] {
+        for n in 0..RATE / 4 {
+            let at = f32::from(n) / f32::from(RATE);
+            let fade = (at * 40.0).min(1.0) * ((0.25 - at) * 12.0).min(1.0);
+            chime.push((at * pitch * std::f32::consts::TAU).sin() * 0.3 * fade);
+        }
+    }
+    voice.audio.play(&f32_to_pcm_le16(&chime));
 }
 
 pub(crate) fn meter_microphone(app: &AppHandle, on: bool) {

@@ -19,7 +19,11 @@ use crate::onboarding_actions;
 use crate::onboarding_window;
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub(crate) enum OnboardingAction {
     AdvancePreSignIn,
     BackPreSignIn,
@@ -339,6 +343,15 @@ pub(crate) fn onboarding_state(bridge: State<'_, OnboardingBridge>) -> Onboardin
 }
 
 #[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects AppHandle by value"
+)]
+pub(crate) fn onboarding_speaker_test(app: AppHandle) {
+    crate::voice_bridge::play_test_sound(&app);
+}
+
+#[tauri::command]
 pub(crate) fn onboarding_voice_preview(voice_id: &str) -> Result<String, String> {
     preview_data_url(voice_id).ok_or_else(|| format!("unknown voice '{voice_id}'"))
 }
@@ -354,4 +367,25 @@ pub(crate) fn onboarding_action(
     action: OnboardingAction,
 ) -> OnboardingState {
     onboarding_actions::apply(&app, &bridge, action)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OnboardingAction;
+
+    #[test]
+    fn accepts_the_fields_the_ui_sends() {
+        for action in [
+            r#"{"type":"setDock","inDock":true}"#,
+            r#"{"type":"pickVoice","voiceId":"Kore"}"#,
+            r#"{"type":"toggleSkill","skillId":"spotify"}"#,
+            r#"{"type":"advancePermission","simulateGrant":false}"#,
+            r#"{"type":"noteGesture","gestureId":"tap"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<OnboardingAction>(action).is_ok(),
+                "{action}"
+            );
+        }
+    }
 }

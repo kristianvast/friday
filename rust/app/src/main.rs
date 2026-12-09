@@ -97,7 +97,10 @@ fn main() -> tauri::Result<()> {
     if let Some(code) = maybe_run_selftest() {
         std::process::exit(code);
     }
+    // Raw device events make Windows skip Friday's own keyboard hook while a Friday window is
+    // in front, so right Ctrl would be dead there.
     tauri::Builder::default()
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             links::handle_argv(app, &args);
         }))
@@ -125,6 +128,7 @@ fn main() -> tauri::Result<()> {
             onboarding_bridge::onboarding_state,
             onboarding_bridge::onboarding_action,
             onboarding_bridge::onboarding_voice_preview,
+            onboarding_bridge::onboarding_speaker_test,
             dashboard::commands_core::dashboard_home,
             dashboard::commands_core::dashboard_timeline_get,
             dashboard::commands_core::dashboard_reminders_get,

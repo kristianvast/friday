@@ -160,7 +160,7 @@ impl Worker {
                 self.close_if_unused();
             }
             Command::Play(samples) => {
-                if self.audio.is_some() {
+                if self.open().is_ok() {
                     self.sounding = true;
                     self.playing.store(true, Ordering::Relaxed);
                     self.queued.extend(samples);
@@ -168,7 +168,10 @@ impl Worker {
                     self.playing.store(false, Ordering::Relaxed);
                 }
             }
-            Command::Flush => self.silence(),
+            Command::Flush => {
+                self.silence();
+                self.close_if_unused();
+            }
             Command::Stop => {
                 self.capturing = false;
                 self.silence();
@@ -197,7 +200,7 @@ impl Worker {
     }
 
     fn close_if_unused(&mut self) {
-        if !self.capturing && !self.metering {
+        if !self.capturing && !self.metering && !self.sounding {
             self.audio = None;
             self.chunk.clear();
             self.chunk_frames = 0;
@@ -248,25 +251,28 @@ impl Worker {
                 agent.report_output_level(0.0);
                 agent.notify_playback_finished();
             }
+            self.close_if_unused();
         }
         Ok(())
     }
 
     fn heard(&mut self, frame: &Captured) {
-        let raw = pcm_level(&f32_to_pcm_le16(&frame.microphone));
-        self.mic_level.send_replace(raw);
-        if !self.capturing {
-            return;
+        self.raw_level = self
+            .raw_level
+            .max(pcm_level(&f32_to_pcm_le16(&frame.microphone)));
+        if self.capturing {
+            self.chunk.extend(f32_to_pcm_le16(&frame.cleaned));
         }
-        self.raw_level = self.raw_level.max(raw);
-        self.chunk.extend(f32_to_pcm_le16(&frame.cleaned));
         self.chunk_frames += 1;
         if self.chunk_frames < FRAMES_PER_CHUNK {
             return;
         }
+        self.mic_level.send_replace(self.raw_level);
         let pcm = std::mem::take(&mut self.chunk);
-        let level = pcm_level(&pcm);
-        if let Some(agent) = self.agent.get() {
+        if self.capturing
+            && let Some(agent) = self.agent.get()
+        {
+            let level = pcm_level(&pcm);
             agent.report_raw_mic_level(self.raw_level);
             agent.feed_microphone(pcm, level);
         }

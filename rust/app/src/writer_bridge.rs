@@ -123,7 +123,9 @@ pub(crate) fn init(
                         let active = route_app
                             .try_state::<AppStateStore>()
                             .is_some_and(|s| s.snapshot().phase != AgentPhase::Idle);
-                        route_service.route_for_press(active)
+                        let route = route_service.route_for_press(active);
+                        Log::write(&format!("talk: press routed to {route:?}"));
+                        route
                     },
                     tx,
                 )
@@ -157,6 +159,7 @@ pub(crate) fn init(
 }
 
 async fn handle_talk_gesture(app: &AppHandle, service: &Arc<WriterService>, event: GestureEvent) {
+    Log::write(&format!("talk: right Ctrl gesture {event:?}"));
     crate::onboarding_bridge::on_gesture(app, event);
     match event {
         GestureEvent::Edit => {

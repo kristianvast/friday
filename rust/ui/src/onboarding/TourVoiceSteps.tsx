@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { playVoicePreview } from "./bridge";
+import { playSpeakerTest } from "./bridge";
 import { EYE_COLOR_HEX } from "./catalog";
 import {
   BrandMark,
@@ -60,11 +60,7 @@ export function SpeakerCheckStep({ state, onAction }: StepProps) {
                 ? { background: accent, color: "#000000" }
                 : undefined
             }
-            onClick={() => {
-              void playVoicePreview(state.pickedVoiceId, state.cleanCaptureMode).catch(
-                () => {},
-              );
-            }}
+            onClick={playSpeakerTest}
           >
             Play test sound
           </button>

@@ -65,6 +65,11 @@ export function dragOnboardingWindow(): void {
   void getCurrentWindow().startDragging();
 }
 
+export function playSpeakerTest(): void {
+  if (!isTauriRuntime()) return;
+  void invoke("onboarding_speaker_test");
+}
+
 let activeAudio: HTMLAudioElement | null = null;
 
 export async function playVoicePreview(voiceId: string, cleanMode: boolean): Promise<void> {

@@ -116,8 +116,8 @@ export function OnboardingWindow() {
 
   const handleAction = useCallback((action: OnboardingAction) => {
     setState((prev) => {
-      void dispatchOnboardingAction(prev, action).then((updated) => {
-        setState(updated);
+      dispatchOnboardingAction(prev, action).then(setState, (err: unknown) => {
+        console.error(`onboarding action ${action.type} failed:`, err);
       });
       return applyLocalAction(prev, action);
     });
