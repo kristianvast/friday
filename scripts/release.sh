@@ -1,57 +1,67 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset SSL_CERT_FILE SSL_CERT_DIR
 
-IDENTITY="${FRIDAY_SIGN_IDENTITY:-Developer ID Application: Kristian Vastveit (CVJWS3US42)}"
-PROFILE="${FRIDAY_NOTARY_PROFILE:-friday-notary}"
-APP=".build/Friday.app"
+step() { echo "==> $1"; }
 
-if [ "$(git branch --show-current)" != main ]; then
-    echo "Release only from main."
-    exit 1
-fi
-if [ -n "$(git status --porcelain)" ]; then
-    echo "Commit or remove these first, so the release is exactly main:"
-    git status --short
-    exit 1
-fi
+publish_here() {
+    local identity="${FRIDAY_SIGN_IDENTITY:-Developer ID Application: Kristian Vastveit (CVJWS3US42)}"
+    local profile="${FRIDAY_NOTARY_PROFILE:-friday-notary}"
+    local app=".build/Friday.app"
+    local commit short_commit notary version build min_macos dmg sha256 size published_at tries
 
-if [ -n "${FRIDAY_NOTARY_KEY:-}" ]; then
-    NOTARY=(--key "$FRIDAY_NOTARY_KEY" --key-id "$FRIDAY_NOTARY_KEY_ID" --issuer "$FRIDAY_NOTARY_ISSUER")
-else
-    NOTARY=(--keychain-profile "$PROFILE")
-fi
-if ! xcrun notarytool history "${NOTARY[@]}" >/dev/null 2>&1; then
-    echo "Notary credentials don't work. Set FRIDAY_NOTARY_KEY, FRIDAY_NOTARY_KEY_ID and FRIDAY_NOTARY_ISSUER, or create the profile '$PROFILE' once with:"
-    echo "  xcrun notarytool store-credentials $PROFILE --key <AuthKey_ID.p8> --key-id <KEY_ID> --issuer <ISSUER_ID>"
-    exit 1
-fi
+    step "check checkout and credentials"
+    commit="$(git rev-parse HEAD)"
+    short_commit="$(git rev-parse --short HEAD)"
+    if [ "$commit" != "$(git rev-parse origin/main)" ] || [ -n "$(git status --porcelain)" ]; then
+        echo "--here publishes only a clean checkout of origin/main. Run scripts/release.sh without it to publish from the clean copy."
+        git status --short
+        exit 1
+    fi
+    if [ -n "${FRIDAY_NOTARY_KEY:-}" ]; then
+        notary=(--key "$FRIDAY_NOTARY_KEY" --key-id "$FRIDAY_NOTARY_KEY_ID" --issuer "$FRIDAY_NOTARY_ISSUER")
+    else
+        notary=(--keychain-profile "$profile")
+    fi
+    if ! xcrun notarytool history "${notary[@]}" >/dev/null 2>&1; then
+        echo "Notary credentials don't work. Set FRIDAY_NOTARY_KEY, FRIDAY_NOTARY_KEY_ID and FRIDAY_NOTARY_ISSUER, or create the profile '$profile' once with:"
+        echo "  xcrun notarytool store-credentials $profile --key <AuthKey_ID.p8> --key-id <KEY_ID> --issuer <ISSUER_ID>"
+        exit 1
+    fi
+    if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+        CLOUDFLARE_API_TOKEN="$(security find-generic-password -s cloudflare-api-token -w 2>/dev/null || true)"
+        [ -z "$CLOUDFLARE_API_TOKEN" ] || export CLOUDFLARE_API_TOKEN
+    fi
+    if ! (cd site-v2 && wrangler deployments list >/dev/null 2>&1); then
+        echo "Cloudflare credentials don't work. Set CLOUDFLARE_API_TOKEN (Workers edit), store it in the keychain item 'cloudflare-api-token', or run 'wrangler login'."
+        exit 1
+    fi
 
-[ -n "${GITHUB_ACTIONS:-}" ] || git push origin main
-FRIDAY_BUILD_CHANNEL=release FRIDAY_SKIP_AGENTS=1 scripts/bundle.sh --no-install
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
-BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
-MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$APP/Contents/Info.plist")
-COMMIT=$(git rev-parse HEAD)
-SHORT_COMMIT=$(git rev-parse --short HEAD)
-DMG=".build/Friday-$VERSION.dmg"
+    step "build"
+    FRIDAY_BUILD_CHANNEL=release FRIDAY_SKIP_AGENTS=1 scripts/bundle.sh --no-install
+    version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist")
+    build=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Contents/Info.plist")
+    min_macos=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$app/Contents/Info.plist")
+    dmg=".build/Friday-$version.dmg"
 
-rm -f "$DMG"
-uvx dmgbuild==2.0.0 -s scripts/dmg.json Friday "$DMG" >/dev/null
-codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+    step "package and notarize"
+    rm -f "$dmg"
+    uvx dmgbuild==2.0.0 -s scripts/dmg.json Friday "$dmg" >/dev/null
+    codesign --force --timestamp --sign "$identity" "$dmg"
+    xcrun notarytool submit "$dmg" "${notary[@]}" --wait
+    xcrun stapler staple "$dmg"
+    xcrun stapler staple "$app"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+    spctl --assess --type execute --verbose=2 "$app"
 
-xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait
-xcrun stapler staple "$DMG"
-xcrun stapler staple "$APP"
-spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
-spctl --assess --type execute --verbose=2 "$APP"
-
-mkdir -p site-v2/download
-cp "$DMG" site-v2/download/Friday.dmg
-SHA256=$(shasum -a 256 "$DMG" | awk '{print $1}')
-SIZE=$(stat -f%z "$DMG")
-PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-/usr/bin/python3 - "$VERSION" "$BUILD" "$COMMIT" "$SHORT_COMMIT" "$PUBLISHED_AT" "$SHA256" "$SIZE" "$MIN_MACOS" <<'PY' > site-v2/download/latest.json
+    step "deploy site"
+    mkdir -p site-v2/download
+    cp "$dmg" site-v2/download/Friday.dmg
+    sha256=$(shasum -a 256 "$dmg" | awk '{print $1}')
+    size=$(stat -f%z "$dmg")
+    published_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    /usr/bin/python3 - "$version" "$build" "$commit" "$short_commit" "$published_at" "$sha256" "$size" "$min_macos" <<'PY' > site-v2/download/latest.json
 import json, subprocess, sys
 version, build, commit, short_commit, published_at, sha256, size, min_macos = sys.argv[1:]
 raw_notes = subprocess.check_output(["git", "log", "-n", "8", "--format=%s"], text=True).splitlines()
@@ -70,23 +80,65 @@ manifest = {
 }
 print(json.dumps(manifest, indent=2))
 PY
-(cd site-v2 && env -u SSL_CERT_FILE -u SSL_CERT_DIR wrangler deploy)
-for _ in $(seq 12); do
-    LIVE_SHA256=$(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -fsSL -H 'Cache-Control: no-cache' https://friday.vastveit.dev/download/Friday.dmg | shasum -a 256 | awk '{print $1}')
-    [ "$LIVE_SHA256" = "$SHA256" ] && break
-    sleep 10
-done
-if [ "$LIVE_SHA256" != "$SHA256" ]; then
-    echo "friday.vastveit.dev serves $LIVE_SHA256, not this release ($SHA256)"
-    exit 1
-fi
-LIVE_MANIFEST=$(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -fsSL -H 'Cache-Control: no-cache' https://friday.vastveit.dev/download/latest.json)
-/usr/bin/python3 - "$LIVE_MANIFEST" "$SHA256" "$COMMIT" "$BUILD" <<'PY'
-import json, sys
-data = json.loads(sys.argv[1])
-sha256, commit, build = sys.argv[2], sys.argv[3], int(sys.argv[4])
-if data.get("sha256") != sha256 or data.get("commit") != commit or data.get("build") != build:
-    sys.exit(f"latest.json mismatch on friday.vastveit.dev: {data}")
-PY
-FRIDAY_BUILD_CHANNEL=release scripts/bundle.sh
-echo "RELEASED $DMG, build $BUILD at $SHORT_COMMIT, live on friday.vastveit.dev"
+    (cd site-v2 && wrangler deploy)
+
+    step "verify live site"
+    tries=0
+    until scripts/live-check.sh "$commit" "$sha256"; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 30 ]; then
+            echo "friday.vastveit.dev still does not serve this release after $tries checks."
+            exit 1
+        fi
+        sleep 10
+    done
+}
+
+publish_main() {
+    local release_dir="${FRIDAY_RELEASE_DIR:-$(dirname "$(pwd -P)")/FRIDAY-release}"
+    local commit
+
+    step "push main"
+    git fetch -q origin main
+    git merge-base --is-ancestor main origin/main || git push origin main
+    commit="$(git rev-parse origin/main)"
+
+    step "sync clean checkout"
+    if [ ! -e "$release_dir/.git" ]; then
+        git worktree prune
+        git worktree add --detach "$release_dir" "$commit"
+    fi
+    git -C "$release_dir" checkout -q --detach --force "$commit"
+    git -C "$release_dir" clean -qfd
+    "$release_dir/scripts/release.sh" --here
+}
+
+case "${1:-}" in
+    --here)
+        publish_here
+        exit 0
+        ;;
+    "") ;;
+    *)
+        echo "Usage: scripts/release.sh [--here]"
+        echo "Publishes origin/main to friday.vastveit.dev from the clean copy in ../FRIDAY-release, pushing main first."
+        echo "--here publishes the current checkout instead; it must be clean and at origin/main."
+        exit 2
+        ;;
+esac
+
+LOG_DIR="$HOME/Library/Logs/Friday/releases"
+mkdir -p "$LOG_DIR"
+LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ).log"
+set +e
+(set -e; publish_main) 2>&1 | tee "$LOG"
+STATUS="${PIPESTATUS[0]}"
+set -e
+
+RESULT="PUBLISHED"
+[ "$STATUS" -eq 0 ] || RESULT="FAILED at $(grep '^==> ' "$LOG" | tail -1 | cut -c5-)"
+WHAT="build $(git rev-list --count origin/main) at $(git rev-parse --short origin/main)"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $WHAT $RESULT $LOG" >> "$LOG_DIR/ledger.txt"
+osascript -e "display notification \"$WHAT\" with title \"Friday release $RESULT\"" >/dev/null 2>&1 || true
+echo "RELEASE $RESULT: $WHAT, log $LOG" | tee -a "$LOG"
+exit "$STATUS"
