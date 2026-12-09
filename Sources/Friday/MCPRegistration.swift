@@ -135,18 +135,13 @@ enum MCPRegistration {
         let coding = register && CloudCoding.signedIn && (files.fileExists(atPath: omoModels.deletingLastPathComponent().path) || FridayAgents.omoInstalled)
         if coding || records[CloudCoding.provider] != nil {
             do {
+                try OmoAuth.setEntry(CloudCoding.provider, coding ? ["type": "api_key", "key": try CloudCoding.key()] : nil)
                 var config = try object(read(omoModels))
                 var providers = try dictionary(config["providers"])
-                let original = try providers[CloudCoding.provider].map { try json($0) }
-                try change(CloudCoding.provider, url: omoModels, oldFile: original,
-                           replacement: coding ? try json(CloudCoding.providerEntry()) : nil) { value in
-                    providers[CloudCoding.provider] = try value.map { try JSONSerialization.jsonObject(with: $0) }
-                    config["providers"] = providers
-                    return try json(config)
-                }
-                if coding, files.fileExists(atPath: omoModels.path) {
-                    try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: omoModels.path)
-                }
+                providers[CloudCoding.provider] = coding ? CloudCoding.providerEntry() : nil
+                config["providers"] = providers
+                try write(try json(config), to: omoModels)
+                records[CloudCoding.provider] = coding ? ["path": omoModels.path, "command": command] : nil
             } catch { errors.append("omo models: \(error.localizedDescription)") }
         }
         for path in skills {

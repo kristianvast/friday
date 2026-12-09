@@ -58,29 +58,70 @@ enum OmoAuth {
         return nil
     }
 
+    /// omo's own lock on auth.json (proper-lockfile: a `<file>.lock` folder, stale after 10 s).
+    struct Lock {
+        let path: String
+        let owner: UInt64?
+        var owned: Bool { owner != nil && owner == Self.inode(path) }
+        func release() { if owned { _ = rmdir(path) } }
+
+        static func attempt(_ file: URL) throws -> Lock? {
+            let path = file.path + ".lock"
+            if mkdir(path, 0o700) == 0 { return Lock(path: path, owner: inode(path)) }
+            guard errno == EEXIST else { throw FridayError("Could not lock omo's sign-ins.") }
+            if let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+               Date().timeIntervalSince(modified) > 10, rmdir(path) == 0 { return try attempt(file) }
+            return nil
+        }
+
+        static func wait(_ file: URL) throws -> Lock {
+            let deadline = Date().addingTimeInterval(10)
+            while true {
+                if let lock = try attempt(file) { return lock }
+                guard Date() < deadline else { throw busy }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+
+        static let busy = FridayError("omo's sign-ins are busy. Try again.")
+        private static func inode(_ path: String) -> UInt64? {
+            (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? UInt64
+        }
+    }
+
+    /// Sets or removes one provider's entry in omo's auth.json, under omo's lock.
+    static func setEntry(_ provider: String, _ entry: JSON?) throws {
+        let file = self.file
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lock = try Lock.wait(file)
+        defer { lock.release() }
+        var auth: JSON = [:]
+        if let data = try? Data(contentsOf: file) {
+            guard let existing = decodeJSON(data) else { throw FridayError("omo's auth.json is not valid JSON.") }
+            auth = existing
+        }
+        guard (auth[provider] as? NSDictionary) != (entry as NSDictionary?) else { return }
+        auth[provider] = entry
+        try save(auth, to: file)
+    }
+
     static func chatGPTCredentials() async throws -> ChatGPT {
         let missing = FridayError("Sign in to ChatGPT in omo first.")
         guard let current = chatGPT else { throw missing }
         guard current.needsRenewal() else { return current }
         let file = self.file
-        let lock = file.path + ".lock"
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(10)
-        let fm = FileManager.default
-        while true {
+        let deadline = Date().addingTimeInterval(10)
+        var acquired: Lock?
+        while acquired == nil {
             try Task.checkCancellation()
-            if mkdir(lock, 0o700) == 0 { break }
-            guard errno == EEXIST else { throw FridayError("Could not lock omo's sign-ins.") }
-            if let modified = (try? fm.attributesOfItem(atPath: lock))?[.modificationDate] as? Date,
-               Date().timeIntervalSince(modified) > 10, rmdir(lock) == 0 { continue }
-            guard clock.now < deadline else { throw FridayError("omo's sign-ins are busy. Try again.") }
-            try await Task.sleep(for: .milliseconds(100))
+            acquired = try Lock.attempt(file)
+            if acquired == nil {
+                guard Date() < deadline else { throw Lock.busy }
+                try await Task.sleep(for: .milliseconds(100))
+            }
         }
-        let owner = (try? fm.attributesOfItem(atPath: lock))?[.systemFileNumber] as? UInt64
-        func ownsLock() -> Bool {
-            owner != nil && owner == (try? fm.attributesOfItem(atPath: lock))?[.systemFileNumber] as? UInt64
-        }
-        defer { if ownsLock() { _ = rmdir(lock) } }
+        let lock = acquired!
+        defer { lock.release() }
         guard let latest = ChatGPT(decodeJSON(try Data(contentsOf: file))?[chatGPTProvider] as? JSON) else { throw missing }
         guard latest.needsRenewal() else { return latest }
 
@@ -102,7 +143,7 @@ enum OmoAuth {
               let lifetime = reply["expires_in"] as? Double, lifetime > 0 else {
             throw FridayError("Could not renew ChatGPT sign-in. Check your sign-in in omo.", status: status)
         }
-        guard ownsLock() else { throw FridayError("Lost the lock on omo's sign-ins.") }
+        guard lock.owned else { throw FridayError("Lost the lock on omo's sign-ins.") }
         return try writeChatGPT(file: file, access: access, refresh: reply["refresh_token"] as? String ?? latest.refresh,
                                 expires: (Date().timeIntervalSince1970 + lifetime) * 1000)
     }
@@ -116,14 +157,18 @@ enum OmoAuth {
         entry["expires"] = NSNumber(value: Int64(expires))
         auth[chatGPTProvider] = entry
         guard let updated = ChatGPT(entry) else { throw FridayError("Could not update ChatGPT sign-in in omo.") }
+        try save(auth, to: file)
+        return updated
+    }
+
+    private static func save(_ auth: JSON, to file: URL) throws {
         let output = try JSONSerialization.data(withJSONObject: auth, options: [.prettyPrinted, .withoutEscapingSlashes])
         let fm = FileManager.default
         let scratch = file.deletingLastPathComponent().appendingPathComponent(".auth-\(UUID())")
         defer { try? fm.removeItem(at: scratch) }
         guard fm.createFile(atPath: scratch.path, contents: output, attributes: [.posixPermissions: 0o600]),
               rename(scratch.path, file.path) == 0 else {
-            throw FridayError("Could not save renewed ChatGPT sign-in in omo.")
+            throw FridayError("Could not save omo's sign-ins.")
         }
-        return updated
     }
 }

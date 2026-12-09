@@ -12,6 +12,7 @@ enum MCPSelftest {
             switch args.first {
             case "register": try MCPRegistration.registerAll()
             case "unregister": try MCPRegistration.unregisterAll()
+            case "cloud-coding": try codingRegistration()
             case "everything":
                 guard args.count >= 2 else { throw FridayError("Usage: --selftest mcp everything <command> [args...]") }
                 try await exercise(
@@ -33,6 +34,36 @@ enum MCPSelftest {
         } catch {
             print("SELFTEST FAIL mcp: \(error.localizedDescription)")
             return 1
+        }
+    }
+
+    private static func codingRegistration() throws {
+        let agent = MCPRegistration.userHome.appendingPathComponent(".omo/agent")
+        let models = agent.appendingPathComponent("models.json"), auth = agent.appendingPathComponent("auth.json")
+        try FileManager.default.createDirectory(at: agent, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: Account.file)
+        let ollama: JSON = ["type": "api_key", "key": "fixture-ollama"]
+        try encodeJSON(["providers": ["ollama": ["baseUrl": "http://localhost:11434/v1"],
+                                     CloudCoding.provider: ["apiKey": "fixture-old-key"]]]).write(to: models)
+        try encodeJSON(["ollama": ollama]).write(to: auth)
+        func read(_ url: URL) throws -> JSON { decodeJSON(try Data(contentsOf: url)) ?? [:] }
+
+        try MCPRegistration.registerAll()
+        let providers = try read(models)["providers"] as? JSON ?? [:]
+        let credentials = try read(auth)
+        let ledger = try String(contentsOf: Config.home.appendingPathComponent("mcp-registration.json"), encoding: .utf8)
+        let secret = try String(contentsOf: CloudCoding.keyFile, encoding: .utf8)
+        guard (providers[CloudCoding.provider] as? JSON)?["apiKey"] == nil, providers["ollama"] != nil,
+              (credentials[CloudCoding.provider] as? JSON)?["key"] as? String == secret, credentials["ollama"] != nil,
+              (try FileManager.default.attributesOfItem(atPath: auth.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600,
+              !ledger.contains(secret), !ledger.contains("fixture-old-key") else {
+            throw FridayError("Friday Cloud registration left a key in models.json or the ledger, or lost a provider")
+        }
+
+        try MCPRegistration.unregisterAll()
+        guard (try read(models)["providers"] as? JSON)?[CloudCoding.provider] == nil, (try read(models)["providers"] as? JSON)?["ollama"] != nil,
+              try read(auth)[CloudCoding.provider] == nil, try read(auth)["ollama"] != nil else {
+            throw FridayError("Friday Cloud unregistration left its entries or removed other providers")
         }
     }
 
