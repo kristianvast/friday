@@ -115,7 +115,7 @@ async fn tool_dispatch_handles_implemented_and_refuses_later_tools_explicitly() 
             &json!({ "query": "Zed", "scope": "memory" }),
         ),
         tool_call("c3", "friday_guide", &json!({ "topic": "talk" })),
-        tool_call("c4", "open_app", &json!({ "name": "Safari" })),
+        tool_call("c4", "read_field", &json!({})),
         tool_call("c5", "look_at_screen", &json!({})),
     ];
     h.tx.send(VoiceEvent::ToolCalls(calls)).await.unwrap();

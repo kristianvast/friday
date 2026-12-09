@@ -22,6 +22,7 @@ use crate::model::ToolFuture;
 use crate::plugins::PluginManager;
 use crate::proactive::{self, ProactiveService};
 use crate::provider::Provider;
+use crate::screen::SCREEN_TOOL_NAMES;
 
 const SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 const CHAT_ONLY_UNAVAILABLE: &[&str] = &["report_friday_issue"];
@@ -141,6 +142,9 @@ impl DefaultChatTools {
             tool if proactive::is_proactive_tool(tool) => ProactiveService::open(self.home.clone())
                 .run_tool(tool, args, proactive::now_epoch())
                 .unwrap_or_else(|| json!({ "error": format!("Unknown tool {tool}") })),
+            tool if SCREEN_TOOL_NAMES.contains(&tool) => json!({
+                "error": format!("Tool '{tool}' is not available on this system yet.")
+            }),
             "run_shell" => run_shell_command(text("command")).await,
             other => match ToolRegistry::lookup(other) {
                 Some(ToolHandlerKind::Later(milestone)) => json!({

@@ -13,6 +13,7 @@ use crate::log::Log;
 use crate::memory::Memory;
 use crate::plugins::PluginManager;
 use crate::provider::Provider;
+use crate::screen::ScreenToolHandler;
 use crate::voice::{ToolCall, ToolResponse, VoiceInput};
 
 use super::actor::AgentActor;
@@ -42,6 +43,7 @@ struct ToolBatchContext {
     provider: Option<Arc<Provider>>,
     services: Option<Arc<ConnectedServices>>,
     input: Option<Arc<InputTools>>,
+    desktop: Option<Arc<dyn ScreenToolHandler>>,
     screen: Arc<dyn ScreenCapture>,
     audio: Arc<dyn AudioDevice>,
     playback_notify: Arc<Notify>,
@@ -54,6 +56,7 @@ impl ToolBatchContext {
         DispatchInput {
             tools: self.input.as_ref(),
             screen: self.screen.latest_screen(),
+            desktop: self.desktop.as_ref(),
         }
     }
 }
@@ -109,6 +112,7 @@ impl AgentActor {
             provider: self.deps.provider.clone(),
             services: self.deps.services.clone(),
             input: self.deps.input.clone(),
+            desktop: self.deps.desktop.clone(),
             screen: Arc::clone(&self.deps.screen),
             audio: Arc::clone(&self.deps.audio),
             playback_notify: Arc::clone(&self.playback_notify),

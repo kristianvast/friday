@@ -12,6 +12,7 @@ use crate::input_tools::InputTools;
 use crate::memory::{Memory, MemoryModel};
 use crate::plugins::PluginManager;
 use crate::provider::Provider;
+use crate::screen::ScreenToolHandler;
 use crate::settings::Settings;
 use crate::voice::latency::LatencyTracker;
 use crate::voice::{VoiceEvent, VoiceInput, VoiceSession};
@@ -36,6 +37,7 @@ pub struct AgentDeps {
     pub memory_model: Option<Arc<dyn MemoryModel>>,
     pub latency: Option<Arc<Mutex<LatencyTracker>>>,
     pub input: Option<Arc<InputTools>>,
+    pub desktop: Option<Arc<dyn ScreenToolHandler>>,
 }
 
 impl AgentDeps {
@@ -63,6 +65,7 @@ impl AgentDeps {
             memory_model: None,
             latency: None,
             input: None,
+            desktop: None,
         }
     }
 }

@@ -14,12 +14,14 @@ use crate::memory::Memory;
 use crate::plugins::PluginManager;
 use crate::proactive::{self, ProactiveService};
 use crate::provider::Provider;
+use crate::screen::ScreenToolHandler;
 
 use super::tools::{ToolHandlerKind, ToolRegistry};
 
 pub(super) struct DispatchInput<'a> {
     pub(super) tools: Option<&'a Arc<InputTools>>,
     pub(super) screen: Option<ScreenTarget>,
+    pub(super) desktop: Option<&'a Arc<dyn ScreenToolHandler>>,
 }
 
 pub(super) async fn dispatch_tool(
@@ -108,8 +110,14 @@ pub(super) async fn dispatch_tool(
                 .run_tool(tool, args, proactive::now_epoch())
                 .unwrap_or_else(|| json!({ "error": format!("Unknown tool {tool}") }))
         }),
-        other => match ToolRegistry::lookup(other) {
-            Some(ToolHandlerKind::Later(milestone)) => json!({
+        other => match (ToolRegistry::lookup(other), input.desktop) {
+            (Some(ToolHandlerKind::Implemented), Some(desktop)) if desktop.handles(other) => {
+                desktop.call(other, args).await
+            }
+            (Some(ToolHandlerKind::Implemented), None) => json!({
+                "error": format!("Tool '{other}' is not available: no desktop backend is configured.")
+            }),
+            (Some(ToolHandlerKind::Later(milestone)), _) => json!({
                 "error": format!("Tool '{other}' is not available on this system yet (planned for {milestone}).")
             }),
             _ => json!({ "error": format!("Unknown tool {other}") }),

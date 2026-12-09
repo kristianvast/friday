@@ -7,7 +7,7 @@ use friday_core::agent::{
 };
 use friday_core::input_tools::InputTools;
 use friday_core::memory::{VertexMemoryModel, current_platform};
-use friday_core::screen::{LassoState, ScreenService};
+use friday_core::screen::{LassoState, ScreenService, ScreenTools};
 use friday_core::settings::Settings;
 use friday_core::talk::GestureEvent;
 use tauri::{AppHandle, Manager};
@@ -47,10 +47,16 @@ pub(crate) fn init(
         &dash.provider,
     ))));
     if let Ok(host) = Host::connect() {
-        deps.screen = Arc::new(ScreenService::new(
+        let screen = Arc::new(ScreenService::new(
             host.screen_arc(),
             Arc::new(LassoState::default()),
         ));
+        deps.desktop = Some(Arc::new(ScreenTools::new(
+            Arc::clone(&screen),
+            host.desktop_arc(),
+            None,
+        )));
+        deps.screen = screen;
         deps.input = Some(Arc::new(InputTools::new(
             host.input_arc(),
             Some(host.desktop_arc()),

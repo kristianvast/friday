@@ -10,6 +10,7 @@ use crate::voice::{LiveOptions, VoiceInput};
 use super::actor::AgentActor;
 use super::ports::SPEECH_LEVEL;
 use super::talk_key::{PENDING_AUDIO_LIMIT, WAKE_PREROLL};
+use super::tools::{ToolHandlerKind, ToolRegistry};
 use super::types::{
     AgentPhase, PASSIVE_RECALL_START_LIMIT, PASSIVE_RECALL_TURN_LIMIT, SPEECH_FRAME_QUIET_GAP,
 };
@@ -134,14 +135,22 @@ impl AgentActor {
             .unwrap_or_default();
         let narrated_set = self.narrated_plugins();
         let narrated_refs: Vec<&str> = narrated_set.iter().map(String::as_str).collect();
-        declarations(&DeclarationOptions {
+        let mut tools = declarations(&DeclarationOptions {
             platform: self.config.platform,
             live: true,
             agents_addon: self.config.agents_addon,
             omo_installed: self.config.omo_installed,
             extra_tools: &extra,
             narrated: &narrated_refs,
-        })
+        });
+        tools.retain(|tool| {
+            let name = tool.get("name").and_then(serde_json::Value::as_str);
+            !matches!(
+                name.and_then(ToolRegistry::lookup),
+                Some(ToolHandlerKind::Later(_))
+            )
+        });
+        tools
     }
 
     pub(super) fn narrated_plugins(&self) -> BTreeSet<String> {
