@@ -85,51 +85,22 @@ struct NotchWidgetArtworkView: View {
 }
 
 struct NotchWidgetWaveformView: View {
-    let levels: [Double]
-    let playing: Bool
+    let media: NotchWidgetMediaState
     let style: String
-    let primaryHex: String
-    let secondaryHex: String
-    let height: CGFloat
-    let barWidth: CGFloat
-    let spacing: CGFloat
+    let size: CGFloat
     let reduceMotion: Bool
 
     var body: some View {
-        let primary = Color(notchWidgetHex: primaryHex)
-        let secondary = Color(notchWidgetHex: secondaryHex)
-        HStack(alignment: .center, spacing: spacing) {
-            ForEach(Array(levels.prefix(5).enumerated()), id: \.offset) { idx, level in
-                let clamped = playing ? max(0.18, min(1.0, level)) : 0.16
-                let barH = max(barWidth, height * clamped)
-                Capsule(style: .continuous)
-                    .fill(barFill(index: idx, primary: primary, secondary: secondary))
-                    .frame(width: barWidth, height: barH)
-                    .animation(reduceMotion ? .linear(duration: 0.08) : .spring(duration: 0.20, bounce: 0.18), value: clamped)
-            }
-        }
-        .frame(height: height)
-        .saturation(tintsFromArtwork ? 0.4 : 1)
-        .brightness(tintsFromArtwork ? 0.14 : 0)
-    }
-
-    private var tintsFromArtwork: Bool {
-        !["mono", "color", "gradient"].contains(style)
-    }
-
-    private func barFill(index: Int, primary: Color, secondary: Color) -> AnyShapeStyle {
-        switch style {
-        case "mono":
-            return AnyShapeStyle(Color.white.opacity(playing ? 0.90 : 0.42))
-        case "color":
-            return AnyShapeStyle(NotchWidgetPalette.teal)
-        case "gradient":
-            return AnyShapeStyle(
-                LinearGradient(colors: [primary, secondary], startPoint: .bottom, endPoint: .top)
-            )
-        default:
-            return AnyShapeStyle(primary.opacity(playing ? 0.92 : 0.5))
-        }
+        let tinted = style != "mono" && style != "color"
+        LevelMeter(
+            color: style == "mono" ? .white : (style == "color" ? NotchWidgetPalette.teal : Color(notchWidgetHex: media.artworkColorHex)),
+            level: Float(media.waveformEnergy),
+            muted: !media.isPlaying,
+            reduceMotion: reduceMotion,
+            size: size
+        )
+        .saturation(tinted ? 0.45 : 1)
+        .brightness(tinted ? 0.14 : 0)
     }
 }
 
@@ -142,17 +113,7 @@ struct NotchWidgetInteractiveCompactWaveform: View {
 
     var body: some View {
         ZStack {
-            NotchWidgetWaveformView(
-                levels: notchWidget.media.waveform,
-                playing: notchWidget.media.isPlaying,
-                style: notchWidget.waveformStyle,
-                primaryHex: notchWidget.media.artworkColorHex,
-                secondaryHex: notchWidget.media.artworkSecondaryHex,
-                height: 13,
-                barWidth: 2,
-                spacing: 2.4,
-                reduceMotion: reduceMotion
-            )
+            NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 4.5, reduceMotion: reduceMotion)
             .scaleEffect(hovering ? 1.25 : 1.0)
             .blur(radius: hovering ? 3.2 : 0)
             .saturation(hovering ? 1.5 : 1.0)
@@ -425,17 +386,7 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
                     }
                     .buttonStyle(.plain)
                 } else if peek.kind == "media" && notchWidget.media.active {
-                    NotchWidgetWaveformView(
-                        levels: notchWidget.media.waveform,
-                        playing: notchWidget.media.isPlaying,
-                        style: notchWidget.waveformStyle,
-                        primaryHex: notchWidget.media.artworkColorHex,
-                        secondaryHex: notchWidget.media.artworkSecondaryHex,
-                        height: 15,
-                        barWidth: 2.5,
-                        spacing: 2,
-                        reduceMotion: reduceMotion
-                    )
+                    NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 5.5, reduceMotion: reduceMotion)
                 }
             }
             .padding(.horizontal, earRadius + 14)
@@ -592,7 +543,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
         .onPreferenceChange(NotchWidgetExpandedHeightKey.self) { onContentHeight($0) }
     }
 
-    private static var waveformWidth: CGFloat { 5 * 2.6 + 4 * 2.4 }
+    private static var waveformWidth: CGFloat { 6.5 * 3 }
 
     @ViewBuilder
     private var expandedBody: some View {
@@ -662,17 +613,7 @@ struct NotchWidgetExpandedContent<FaceContent: View>: View {
                     Color.clear.frame(width: 30, height: 1)
                 }
                 if notchWidget.liveWaveform && media.active {
-                    NotchWidgetWaveformView(
-                        levels: media.waveform,
-                        playing: media.isPlaying,
-                        style: notchWidget.waveformStyle,
-                        primaryHex: media.artworkColorHex,
-                        secondaryHex: media.artworkSecondaryHex,
-                        height: 18,
-                        barWidth: 2.6,
-                        spacing: 2.4,
-                        reduceMotion: reduceMotion
-                    )
+                    NotchWidgetWaveformView(media: media, style: notchWidget.waveformStyle, size: 6.5, reduceMotion: reduceMotion)
                     .frame(width: Self.waveformWidth)
                 } else if reservesEyes {
                     Color.clear.frame(width: Self.waveformWidth, height: 1)

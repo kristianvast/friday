@@ -229,17 +229,7 @@ private struct NotchWidgetFallbackRootView: View {
                 .frame(width: wingW, height: notchH)
                 .overlay {
                     if notchWidget.nowPlayingEnabled && notchWidget.media.active && notchWidget.liveWaveform {
-                        NotchWidgetWaveformView(
-                            levels: notchWidget.media.waveform,
-                            playing: notchWidget.media.isPlaying,
-                            style: notchWidget.waveformStyle,
-                            primaryHex: notchWidget.media.artworkColorHex,
-                            secondaryHex: notchWidget.media.artworkSecondaryHex,
-                            height: 14,
-                            barWidth: 2.3,
-                            spacing: 1.8,
-                            reduceMotion: reduceMotion
-                        )
+                        NotchWidgetWaveformView(media: notchWidget.media, style: notchWidget.waveformStyle, size: 5, reduceMotion: reduceMotion)
                     } else if notchWidget.focusEnabled && notchWidget.focus.active {
                         Image(systemName: notchWidget.focus.symbol)
                             .font(.system(size: 12, weight: .semibold))

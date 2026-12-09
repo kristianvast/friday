@@ -227,17 +227,7 @@ struct NotchWidgetLockScreenWidgetsView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                NotchWidgetWaveformView(
-                    levels: media.waveform,
-                    playing: media.isPlaying,
-                    style: notchWidget.waveformStyle,
-                    primaryHex: media.artworkColorHex,
-                    secondaryHex: media.artworkSecondaryHex,
-                    height: 15,
-                    barWidth: 2.3,
-                    spacing: 1.8,
-                    reduceMotion: reduceMotion
-                )
+                NotchWidgetWaveformView(media: media, style: notchWidget.waveformStyle, size: 5.5, reduceMotion: reduceMotion)
             }
 
             NotchWidgetMediaScrubber(
