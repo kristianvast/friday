@@ -227,7 +227,7 @@ pub fn call_tool(
                 effective_kind,
                 get_str("text"),
                 (!title.is_empty()).then_some(title),
-                false,
+                true,
             );
             return Ok(json!({ "stored": stored }));
         }

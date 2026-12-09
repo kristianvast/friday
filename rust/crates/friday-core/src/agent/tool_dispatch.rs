@@ -133,7 +133,7 @@ fn run_remember(memory: &Memory, args: &Value) -> Value {
     let text = str_arg(args, "text");
     let title_raw = str_arg(args, "title");
     let title = (!title_raw.is_empty()).then_some(title_raw);
-    let stored = memory.add(kind, text, title, false);
+    let stored = memory.add(kind, text, title, true);
     json!({ "ok": true, "stored": stored })
 }
 

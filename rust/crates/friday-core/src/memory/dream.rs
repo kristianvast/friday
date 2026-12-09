@@ -143,10 +143,14 @@ fn apply_promotions(
                 .and_then(Value::as_str)
                 .filter(|t| !clean_text(t).is_empty())
                 .unwrap_or(&item.text);
-            let kind = entry
-                .get("kind")
-                .and_then(Value::as_str)
-                .map_or_else(|| item.kind.clone(), str::to_lowercase);
+            let kind = if item.kind == "saved" {
+                item.kind.clone()
+            } else {
+                entry
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map_or_else(|| item.kind.clone(), str::to_lowercase)
+            };
             let title = entry
                 .get("title")
                 .and_then(Value::as_str)

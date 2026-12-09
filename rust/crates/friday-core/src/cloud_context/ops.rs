@@ -96,7 +96,7 @@ impl CloudContext {
                     .get("title")
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty());
-                let _added = self.memory.add(kind, text, title, false);
+                let _added = self.memory.add(kind, text, title, true);
             }
             Some("friday_task") => {
                 if let Some(text) = entry.get("text").and_then(Value::as_str)

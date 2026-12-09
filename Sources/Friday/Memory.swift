@@ -63,7 +63,7 @@ final class Memory: @unchecked Sendable {
     private var dreaming = false
 
     private static let coreLimit = 2000
-    private static let dreamInterval: TimeInterval = 24 * 3600
+    private static let dreamInterval: TimeInterval = 12 * 3600
     private static let validKinds: Set<String> = ["fact", "preference", "procedure", "person", "meeting", "saved"]
 
     init(home: URL) {
@@ -189,7 +189,7 @@ final class Memory: @unchecked Sendable {
     }
 
     @discardableResult
-    func add(kind: String, text: String, title: String? = nil, inbox: Bool = false, origin: Origin? = nil) -> Bool {
+    func add(kind: String, text: String, title: String? = nil, inbox: Bool = true, origin: Origin? = nil) -> Bool {
         let normalizedKind = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if normalizedKind == "core" {
             let cleaned = Self.cleanText(text)
@@ -426,7 +426,7 @@ final class Memory: @unchecked Sendable {
                 guard let text = entry["text"] as? String else { continue }
                 let kind = (entry["kind"] as? String) ?? "fact"
                 let title = entry["title"] as? String
-                if add(kind: kind, text: text, title: title, inbox: true) { Log.write("memory: learned \(text) (inbox)") }
+                if add(kind: kind, text: text, title: title) { Log.write("memory: learned \(text) (inbox)") }
             }
         } catch {
             Log.write("memory: learning failed: \(error.localizedDescription)")
@@ -607,7 +607,7 @@ final class Memory: @unchecked Sendable {
             try? FileManager.default.removeItem(at: url)
             cachedDocs = nil
             changed = true
-            if writeNoteLocked(kind: (entry["kind"] as? String)?.lowercased() ?? item.kind, title: (entry["title"] as? String) ?? item.title,
+            if writeNoteLocked(kind: item.kind == "saved" ? "saved" : (entry["kind"] as? String)?.lowercased() ?? item.kind, title: (entry["title"] as? String) ?? item.title,
                                text: text, at: Date().timeIntervalSince1970, origin: item.origin) != nil {
                 promoted.insert(id)
             }
@@ -988,8 +988,8 @@ final class Memory: @unchecked Sendable {
 
     static func dreamSelftest() async -> Bool {
         let memory = Memory.shared
-        memory.add(kind: "fact", text: "The user mentioned their cat once while testing the microphone.", title: "Mentioned a cat", inbox: true)
-        memory.add(kind: "preference", text: "The user wants Friday's spoken replies kept under two sentences.", title: "Short replies", inbox: true)
+        memory.add(kind: "fact", text: "The user mentioned their cat once while testing the microphone.", title: "Mentioned a cat")
+        memory.add(kind: "preference", text: "The user wants Friday's spoken replies kept under two sentences.", title: "Short replies")
         let before = memory.allNotes()
         print("memory-dream: before: \(before.count) notes, inbox \(before.filter { $0.id.hasPrefix("inbox/") }.count)")
         let dreamed = await memory.dream(force: true)
@@ -1035,8 +1035,8 @@ final class Memory: @unchecked Sendable {
             print("memfs: legacy sqlite migration failed")
             return false
         }
-        guard memory.add(kind: "person", text: "Charles Babbage collaborates on the Analytical Engine.", title: "Charles Babbage"),
-              memory.add(kind: "fact", text: "Temporary test noise about clicking Steam.", title: "Steam Noise") else {
+        guard memory.add(kind: "person", text: "Charles Babbage collaborates on the Analytical Engine.", title: "Charles Babbage", inbox: false),
+              memory.add(kind: "fact", text: "Temporary test noise about clicking Steam.", title: "Steam Noise", inbox: false) else {
             print("memfs: add failed")
             return false
         }
@@ -1058,8 +1058,8 @@ final class Memory: @unchecked Sendable {
               let londonID = notes.first(where: { $0.text.contains("London") })?.id,
               let swiftID = notes.first(where: { $0.text.contains("swift test") })?.id,
               let charlesID = notes.first(where: { $0.id.hasPrefix("people/") })?.id else { return false }
-        guard memory.add(kind: "fact", text: "Ada drinks tea while she codes.", title: "Drinks tea while coding", inbox: true),
-              memory.add(kind: "fact", text: "Ada asked about the weather once.", title: "Weather question", inbox: true),
+        guard memory.add(kind: "fact", text: "Ada drinks tea while she codes.", title: "Drinks tea while coding"),
+              memory.add(kind: "fact", text: "Ada asked about the weather once.", title: "Weather question"),
               let teaID = memory.allNotes().first(where: { $0.text.contains("tea") })?.id, teaID.hasPrefix("inbox/") else {
             print("memfs: inbox add failed")
             return false
@@ -1103,7 +1103,7 @@ final class Memory: @unchecked Sendable {
         let origin = Origin(source: "https://example.com/lasagne", collection: "Recipes", file: memory.storeFile(Data("fake-jpeg".utf8), ext: "jpg"))
         guard let fileID = origin.file, memory.fileURL(fileID)?.pathExtension == "jpg",
               memory.add(kind: "saved", text: "Grandma's lasagne recipe with ricotta and nutmeg.", title: "Lasagne recipe", origin: origin),
-              let saved = Memory(home: dir).allNotes().first(where: { $0.kind == "saved" }), saved.origin == origin,
+              let saved = Memory(home: dir).allNotes().first(where: { $0.kind == "saved" }), saved.id.hasPrefix("inbox/"), saved.origin == origin,
               memory.update(id: saved.id, text: "Lasagne with ricotta, nutmeg and fresh basil."),
               Memory(home: dir).allNotes().first(where: { $0.id == saved.id })?.origin == origin,
               ((try? String(contentsOf: dir.appendingPathComponent("memory/.gitignore"), encoding: .utf8)) ?? "").contains("files/") else {

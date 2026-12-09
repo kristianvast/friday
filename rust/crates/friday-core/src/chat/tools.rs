@@ -183,7 +183,7 @@ impl DefaultChatTools {
             effective_kind,
             text("text"),
             (!title.is_empty()).then_some(title),
-            false,
+            true,
         );
         json!({ "ok": true, "stored": added })
     }

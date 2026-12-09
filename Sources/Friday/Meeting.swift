@@ -165,7 +165,7 @@ final class Meeting {
         if !decisions.isEmpty { text += " Agreed: \(decisions.joined(separator: "; "))." }
         if !actions.isEmpty { text += " Action items: \(actions.joined(separator: "; "))." }
         text += " Full transcript: \(path)."
-        Memory.shared.add(kind: "meeting", text: text, title: "Meeting: \(title)")
+        Memory.shared.add(kind: "meeting", text: text, title: "Meeting: \(title)", inbox: false)
         Log.write("meeting: saved \(path)")
         return "Saved meeting notes: \(title)."
     }

@@ -141,7 +141,7 @@ pub fn save_interview_to_memory(pairs: &[InterviewPair], memory: &Memory) {
         }
         let title = format!("Onboarding interview {}", idx + 1);
         let text = format!("Onboarding question: {}\nAnswer: {answer}", pair.question);
-        let _added = memory.add("fact", &text, Some(&title), false);
+        let _added = memory.add("fact", &text, Some(&title), true);
     }
 }
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::memory::error::MemoryError;
 use crate::memory::format::take_chars;
 
-pub const DREAM_INTERVAL_SECS: f64 = 24.0 * 3600.0;
+pub const DREAM_INTERVAL_SECS: f64 = 12.0 * 3600.0;
 
 pub type ModelFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, MemoryError>> + Send + 'a>>;
 
