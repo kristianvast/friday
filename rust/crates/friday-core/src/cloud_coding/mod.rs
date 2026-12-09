@@ -18,6 +18,7 @@ use crate::account::Account;
 use crate::home::FridayHome;
 use crate::log::Log;
 use crate::provider::omo_auth;
+use crate::subagents::desk_locate;
 
 pub use key::{ensure_key, key_file, omo_models_file, provider_entry};
 
@@ -198,6 +199,16 @@ impl CloudCodingController {
                     }
                     Err(err) => Log::write(&format!("cloud coding: {err}")),
                 }
+            }
+            let omo = omo_auth::omo_folder(&self.user_home);
+            if !omo.is_dir()
+                && desk_locate::installed_location().is_some()
+                && let Err(err) = std::fs::create_dir_all(&omo)
+            {
+                Log::write(&format!(
+                    "cloud coding: could not create {}: {err}",
+                    omo.display()
+                ));
             }
             if let Err(err) = register_in_omo(&self.home, &self.user_home, self.port) {
                 Log::write(&format!("cloud coding: {err}"));

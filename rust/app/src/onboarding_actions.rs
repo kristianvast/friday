@@ -1,5 +1,7 @@
 use std::sync::{Arc, PoisonError};
 
+use friday_core::account::Account;
+use friday_core::cloud_coding::CloudCodingController;
 use friday_core::log::Log;
 use friday_core::onboarding::{
     InterviewPair, ModelPath, OnboardingStage, OnboardingState, PreSignInAdvance, PreSignInStep,
@@ -228,6 +230,15 @@ fn spawn_background_subagents_install(app: AppHandle) {
         }
         let chat_installed = friday_core::subagents::desk_locate::installed_location().is_some();
         let omo_installed = find_on_path("omo").is_some();
+        let coding = app
+            .try_state::<Arc<CloudCodingController>>()
+            .map(|coding| Arc::clone(&coding));
+        let signed_in = app
+            .try_state::<Arc<Account>>()
+            .is_some_and(|account| account.is_signed_in());
+        if let Some(coding) = coding {
+            coding.sync_for_signed_in(signed_in).await;
+        }
         if let Some(bridge) = app.try_state::<OnboardingBridge>() {
             let snapshot = {
                 let mut state = bridge.state.lock().unwrap_or_else(PoisonError::into_inner);
