@@ -398,11 +398,12 @@ final class AgentBridge: ObservableObject {
         syncPrompts()
     }
 
-    func askQuestion(questions: [PromptQuestion], id: String = "friday-q-\(UUID().uuidString.lowercased())") async -> JSON {
+    func askQuestion(questions: [PromptQuestion], id: String = "friday-q-\(UUID().uuidString.lowercased())", open: Bool = false) async -> JSON {
         guard !questions.isEmpty else { return ["error": "Provide at least one question."] }
         return await withCheckedContinuation { continuation in
             fridayQuestionContinuations[id] = continuation
             enqueuePrompt(Self.questionCard(id, questions), connID: nil)
+            if open { IslandController.shared.openAgentPrompt(itemID: id) }
         }
     }
 

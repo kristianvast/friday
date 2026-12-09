@@ -31,7 +31,7 @@ final class IssueReporter {
                 PromptOption(label: "Open issue", description: clipped),
                 PromptOption(label: "Cancel"),
             ]
-        )])
+        )], open: true)
         let picked = ((answer["answers"] as? JSON)?["file"] as? JSON)?["selected"] as? [String]
         return picked == ["Open issue"]
     }
