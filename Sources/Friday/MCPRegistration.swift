@@ -22,6 +22,7 @@ enum MCPRegistration {
         Client(name: "VS Code", file: "Library/Application Support/Code/User/mcp.json", key: "servers"),
         Client(name: "Claude Desktop", file: "Library/Application Support/Claude/claude_desktop_config.json", key: "mcpServers"),
         Client(name: "Cursor", file: ".cursor/mcp.json", key: "mcpServers"),
+        Client(name: "omo", file: ".omo/agent/mcp.json", key: "mcpServers"),
     ]
     private static let skills = [".agents/skills/friday/SKILL.md", ".claude/skills/friday/SKILL.md"]
     private static var record: URL { Config.home.appendingPathComponent("mcp-registration.json") }
@@ -116,6 +117,7 @@ enum MCPRegistration {
                     let isVSCode = client.name == "VS Code"
                     var entry: JSON = ["command": command, "args": ["--mcp"]]
                     if isVSCode { entry["type"] = "stdio" }
+                    if client.name == "omo" { entry["exposure"] = "search" }
                     var config = try object(raw, jsonc: isVSCode)
                     var servers = try dictionary(config[client.key])
                     let original = try servers["friday"].map { try json($0) }

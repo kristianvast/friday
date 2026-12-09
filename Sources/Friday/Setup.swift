@@ -643,8 +643,11 @@ extension Prompts {
         You maintain long-term memory for Friday, a voice and chat assistant on the user's Mac.
         From one exchange, extract only durable items that would change how Friday acts in a future conversation:
         facts about the user, preferences, procedures (which app/steps accomplished a task), or key people they mention.
-        Learn about the user only from what the user said or did. Friday's reply is not evidence about the user: she can mishear or answer in the wrong language.
-        Ignore small talk, one-off requests, transient testing remarks, and anything already in core memory or stored notes.
+        Learn about the user only from what the user said or did. Friday's reply is not evidence about the user: she can mishear or answer in the wrong language. Never save something that appears only in Friday's reply, such as what she looked up, read on the screen or explained.
+        The user's words are often speech-to-text. When a name, product or number looks misheard or garbled, skip the item instead of saving it literally.
+        Skip a request to build or change Friday itself (a new feature, a bug, a design idea): that is work for an agent, not a fact about the user. How the user wants Friday to behave with them is still a preference.
+        Skip a person who is only named in a question. Save a procedure only when the listed actions show two or more steps that are not obvious; opening an app by name is never a procedure, and never add steps the actions do not show.
+        Ignore small talk, jokes and test answers, one-off requests, transient testing remarks, and anything already in core memory or stored notes.
         Return JSON: {"memories":[{"kind":"fact|preference|procedure|person","title":"the note's point as a short claim, 3-8 words, e.g. 'Prefers a casual tone'","text":"one self-contained sentence"}]}.
         Return an empty list when nothing is worth keeping. Most exchanges contain nothing worth keeping.
         """
@@ -654,7 +657,7 @@ extension Prompts {
         Return JSON: {"summary": string, "core": string, "delete": [{"id": string, "duplicate_of": string}], "rewrite": [{"id": string, "title": string, "text": string}]}.
         Facts about the user come only from what the user said or did, never from Friday's own replies.
         summary: one to two concrete sentences on what happened, so Friday can pick up next time.
-        core: updated core.md, at most 1500 characters, crisp bullet lines covering who the user is, what they work on, and their most important stable preferences. Keep existing true lines; remove lines this conversation shows are wrong; drop stale one-off remarks.
+        core: updated core.md, at most 1500 characters, crisp bullet lines covering who the user is, what they work on, and their most important stable preferences. Keep existing true lines; remove lines this conversation shows are wrong; drop stale one-off remarks. Add a line only for something the user said about themselves in earnest, never from Friday's replies, from what was on the screen, or from a joke or test answer.
         Stored notes are the source of truth unless this conversation shows one is wrong (for example the user corrected Friday); core.md is only a brief always-in-prompt summary. Never delete a note just because core.md mentions it.
         delete: exact duplicate note ids, naming the id that stays in duplicate_of; or notes this conversation shows are wrong, with duplicate_of "". Usually empty.
         rewrite: notes that should be merged or corrected, using their exact id (e.g. "notes/foo.md"). A title states the note's point as a short claim ("Prefers a casual tone", not "Tone preference"); retitle notes whose title does not.
@@ -665,7 +668,7 @@ extension Prompts {
         Your goal is to make memory smaller, cleaner, and less redundant — never to accumulate noise.
         Return JSON: {"core": string, "archive": [{"id": string, "reason": string}], "delete": [{"id": string, "duplicate_of": string}], "rewrite": [{"id": string, "title": string, "text": string}], "promote": [{"id": string, "kind": string, "title": string, "text": string}], "links": [{"id": string, "links": [string]}]}.
         core: concise core.md at most 1400 characters. Keep stable identity, work, tools, and lasting preferences; remove one-off test remarks or stale items.
-        archive: stale, transient, or one-off notes that should be moved to ARCHIVE.md (use exact note id).
+        archive: stale, transient, or one-off notes that should be moved to ARCHIVE.md (use exact note id). Also archive, from stored notes and the Inbox alike: requests to build or change Friday itself, procedures that only open an app, and notes whose names or numbers look misheard. A clear title does not make a note true; never tidy such a note into a confident claim.
         delete: duplicate notes where duplicate_of holds the surviving note id.
         rewrite: overlapping notes merged into one clear note, outdated notes updated cleanly, and every note whose title is a topic label instead of a short claim stating its point ("Casual tone preference" becomes "Prefers a casual tone").
         promote: Inbox notes are guesses taken from single exchanges. Promote only lasting facts, preferences, procedures or people (kind fact|preference|procedure|person), with a claim title; when one repeats a stored note, rewrite that note instead. Every Inbox note you do not promote is archived.
