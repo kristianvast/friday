@@ -1471,6 +1471,11 @@ public final class IslandController {
 
     private func desiredRestCanvasMode() -> DropCanvasMode {
         guard let state else { return .compact }
+        if model?.placement.edge == .notch, state.phase == .idle, let notchWidget = state.notchWidget {
+            if notchWidget.showsExpanded { return .notchWidgetExpanded }
+            if notchWidget.showsHUD { return .notchWidgetHUD }
+            if notchWidget.showsPeek { return .notchWidgetPeek }
+        }
         if !state.fridayPrompts.isEmpty { return .compact }
         if !state.nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nudge }
         return .compact
@@ -1690,6 +1695,7 @@ public final class IslandController {
         } else {
             relayout(animated: false)
         }
+        updateVisibility()
     }
 
     private func runNotchWidgetOpenEyeChoreography(mode: NotchWidgetExpandedMode) {
