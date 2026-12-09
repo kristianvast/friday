@@ -12,9 +12,11 @@ final class Skills: ObservableObject {
         case unavailable
     }
 
-    enum Kind {
-        case builtIn(snippet: String, chatOnly: Bool, check: () -> Availability, setupNote: String?)
-        case unavailable
+    struct Skill {
+        let snippet: String
+        let chatOnly: Bool
+        let check: () -> Availability
+        let setupNote: String?
     }
 
     @Published private(set) var enabledIDs: [String] = Skills.readSaved()
@@ -34,31 +36,20 @@ final class Skills: ObservableObject {
         uniqueKeysWithValues: FridayOnboardingCatalog.skills.map { ($0.id, $0.displayName) }
     )
 
-    private nonisolated static func ghSkill(_ snippet: String) -> Kind {
-        .builtIn(
-            snippet: snippet,
-            chatOnly: true,
-            check: { findExecutable("gh") != nil ? .ready : .needsSetup },
-            setupNote: "Install GitHub CLI (gh) and run gh auth login."
-        )
-    }
-
-    nonisolated static let catalog: [String: Kind] = [
-        "google-workspace": .unavailable,
-        "apple-notes": .builtIn(
+    nonisolated static let catalog: [String: Skill] = [
+        "apple-notes": Skill(
             snippet: "Use run_shell with osascript targeting \"Notes\" to list, search, read, create, or update Apple Notes.",
             chatOnly: true,
             check: { .ready },
             setupNote: nil
         ),
-        "apple-reminders": .builtIn(
+        "apple-reminders": Skill(
             snippet: "Use run_shell with osascript targeting \"Reminders\" to list reminder lists and reminders, add items, or mark them completed.",
             chatOnly: true,
             check: { .ready },
             setupNote: nil
         ),
-        "notion": .unavailable,
-        "obsidian": .builtIn(
+        "obsidian": Skill(
             snippet: "Use run_shell to locate Obsidian vaults from ~/Library/Application Support/obsidian/obsidian.json and read, search, or edit Markdown files directly, or open_url with obsidian:// links.",
             chatOnly: true,
             check: {
@@ -68,30 +59,25 @@ final class Skills: ObservableObject {
             },
             setupNote: "Install Obsidian and open a vault."
         ),
-        "airtable": .unavailable,
-        "ocr-and-documents": .unavailable,
-        "powerpoint": .unavailable,
-        "claude-code": .builtIn(
+        "claude-code": Skill(
             snippet: "Use run_shell with the claude CLI (e.g. claude -p) for coding tasks, or agent_* tools when a live session is connected.",
             chatOnly: true,
             check: { findExecutable("claude") != nil ? .ready : .needsSetup },
             setupNote: "Install the claude CLI and sign in."
         ),
-        "codex": .builtIn(
+        "codex": Skill(
             snippet: "Use run_shell with the codex CLI (e.g. codex exec) to delegate coding tasks.",
             chatOnly: true,
             check: { findExecutable("codex") != nil ? .ready : .needsSetup },
             setupNote: "Install the codex CLI and sign in."
         ),
-        "linear": .unavailable,
-        "github-pr-workflow": ghSkill("Use run_shell with git and gh pr (create, status, checks, merge, view) for branches, commits, pull requests, and CI."),
-        "github-code-review": ghSkill("Use run_shell with gh pr diff, gh pr view, gh pr review, and git diff to inspect diffs and post PR reviews (confirm before submitting public comments)."),
-        "github-issues": ghSkill("Use run_shell with gh issue (list, view, create, edit, comment) to triage and manage GitHub issues."),
-        "github-repo-management": ghSkill("Use run_shell with gh repo, gh release, and git to clone, fork, inspect remotes, and manage repositories."),
-        "github-auth": ghSkill("Use run_shell with gh auth status, gh auth switch, and ssh -T git@github.com to check or troubleshoot GitHub authentication."),
-        "claude-design": .unavailable,
-        "excalidraw": .unavailable,
-        "blender": .builtIn(
+        "github": Skill(
+            snippet: "Use run_shell with git and gh: gh pr (create, status, checks, diff, review, merge) for branches, pull requests, reviews and CI; gh issue to triage issues; gh repo and gh release for repositories; gh auth status when sign-in fails. Confirm before posting public comments or reviews.",
+            chatOnly: true,
+            check: { findExecutable("gh") != nil ? .ready : .needsSetup },
+            setupNote: "Install GitHub CLI (gh) and run gh auth login."
+        ),
+        "blender": Skill(
             snippet: "Use run_shell with blender --background --python to generate or edit 3D scenes, meshes, and renders.",
             chatOnly: true,
             check: {
@@ -102,27 +88,24 @@ final class Skills: ObservableObject {
             },
             setupNote: "Install Blender and ensure the blender binary is available."
         ),
-        "imessage": .builtIn(
+        "imessage": Skill(
             snippet: "Use run_shell with osascript targeting \"Messages\" to inspect recent chats or prepare a message; never send without explicit user confirmation.",
             chatOnly: true,
             check: { .ready },
             setupNote: nil
         ),
-        "findmy": .unavailable,
-        "maps": .builtIn(
+        "maps": Skill(
             snippet: "Use open_url with maps://?q=... or maps://?saddr=...&daddr=... to look up places and directions in Apple Maps.",
             chatOnly: true,
             check: { .ready },
             setupNote: nil
         ),
-        "spotify": .builtIn(
+        "spotify": Skill(
             snippet: "Use run_shell with osascript targeting \"Spotify\" to inspect the current track, play/pause, skip tracks, or play a Spotify URI.",
             chatOnly: true,
             check: { appInstalled("Spotify.app") ? .ready : .needsSetup },
             setupNote: "Install Spotify on this Mac."
         ),
-        "youtube-content": .unavailable,
-        "polymarket": .unavailable,
     ]
 
     private nonisolated init() {
@@ -135,21 +118,12 @@ final class Skills: ObservableObject {
         updateSnapshot(saved)
     }
 
-    var unavailableIDs: Set<String> {
-        Set(FridayOnboardingCatalog.skills.map(\.id).filter {
-            if case .builtIn? = Self.catalog[$0] { return false }
-            return true
-        })
-    }
-
     func availability(_ id: String) -> Availability {
-        guard case .builtIn(_, _, let check, _)? = Self.catalog[id] else { return .unavailable }
-        return check()
+        Self.catalog[id]?.check() ?? .unavailable
     }
 
     func setupNote(_ id: String) -> String? {
-        guard case .builtIn(_, _, _, let note)? = Self.catalog[id] else { return nil }
-        return note
+        Self.catalog[id]?.setupNote
     }
 
     func isEnabled(_ id: String) -> Bool {
@@ -185,9 +159,8 @@ final class Skills: ObservableObject {
 
     private nonisolated static func renderInstruction(_ ids: [String], chat: Bool) -> String {
         let lines = ids.compactMap { id -> String? in
-            guard case .builtIn(let snippet, let chatOnly, _, _)? = catalog[id],
-                  !chatOnly || chat else { return nil }
-            return "- \(labels[id] ?? id): \(snippet)"
+            guard let skill = catalog[id], !skill.chatOnly || chat else { return nil }
+            return "- \(labels[id] ?? id): \(skill.snippet)"
         }
         guard !lines.isEmpty else { return "" }
         return "Enabled skills:\n" + lines.joined(separator: "\n")
@@ -195,10 +168,7 @@ final class Skills: ObservableObject {
 
     private nonisolated static func normalize(_ ids: [String]) -> [String] {
         var seen = Set<String>()
-        return ids.filter { id in
-            guard case .builtIn? = catalog[id] else { return false }
-            return seen.insert(id).inserted
-        }
+        return ids.map { $0.hasPrefix("github-") ? "github" : $0 }.filter { catalog[$0] != nil && seen.insert($0).inserted }
     }
 
     private func save(_ ids: [String]) {
@@ -251,25 +221,15 @@ final class Skills: ObservableObject {
             return false
         }
 
-        let expectedUnavailable: Set<String> = [
-            "google-workspace", "ocr-and-documents", "powerpoint",
-            "claude-design", "excalidraw", "findmy", "youtube-content", "polymarket",
-            "notion", "airtable", "linear",
-        ]
-        guard shared.unavailableIDs == expectedUnavailable else {
-            print("skills: unavailable mismatch got=\(shared.unavailableIDs)")
-            return false
-        }
-
-        shared.setEnabled(["apple-reminders", "linear", "spotify", "google-workspace", "apple-reminders"])
+        shared.setEnabled(["apple-reminders", "linear", "spotify", "github-issues", "github-auth", "apple-reminders"])
         let persisted = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: file))) ?? []
-        guard persisted == ["apple-reminders", "spotify"], shared.enabledIDs == persisted else {
+        guard persisted == ["apple-reminders", "spotify", "github"], shared.enabledIDs == persisted else {
             print("skills: persistence mismatch persisted=\(persisted) enabled=\(shared.enabledIDs)")
             return false
         }
 
         shared.reload()
-        guard shared.enabledIDs == ["apple-reminders", "spotify"] else {
+        guard shared.enabledIDs == ["apple-reminders", "spotify", "github"] else {
             print("skills: reload mismatch enabled=\(shared.enabledIDs)")
             return false
         }

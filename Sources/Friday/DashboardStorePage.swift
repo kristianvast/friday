@@ -155,7 +155,7 @@ struct StorePage: View {
                 .controlSize(.small)
             } else {
                 Button("Install") {
-                    Task { _ = await plugins.installFridayChat(open: false) }
+                    Task { await plugins.install(id: Plugins.fridayChatID) }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

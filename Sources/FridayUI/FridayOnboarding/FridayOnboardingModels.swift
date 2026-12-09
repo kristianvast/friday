@@ -274,6 +274,28 @@ public struct FridayVoiceOption: Identifiable, Equatable, Sendable {
     }
 }
 
+public enum FridayOnboardingInstall: String, CaseIterable, Sendable {
+    case fridayChat = "friday-agents"
+    case notch = "friday-notch"
+    case line = "friday-line"
+
+    public var title: String {
+        switch self {
+        case .fridayChat: return "Friday Chat & sub-agents"
+        case .notch: return "Friday Notch"
+        case .line: return "Friday Line"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .fridayChat: return "Coding agents Friday hands jobs to"
+        case .notch: return "Music, volume and calendar in the notch"
+        case .line: return "Screenshots and copies on a line up top"
+        }
+    }
+}
+
 public struct FridayHermesSkill: Identifiable, Equatable, Sendable {
     public let id: String
     public let displayName: String
@@ -331,31 +353,16 @@ public enum FridayOnboardingCatalog {
     ]
 
     public static let skills: [FridayHermesSkill] = [
-        FridayHermesSkill(id: "google-workspace", displayName: "Google Workspace", subtitle: "Gmail, Calendar, Drive, Docs & Sheets", category: "Productivity", assetName: "gmail-logo", fallbackSymbol: "envelope.fill", preselected: true),
         FridayHermesSkill(id: "apple-notes", displayName: "Apple Notes", subtitle: "Create, search, and edit Mac notes", category: "Productivity", assetName: "apple-notes-logo", fallbackSymbol: "note.text", preselected: true),
         FridayHermesSkill(id: "apple-reminders", displayName: "Apple Reminders", subtitle: "Add, list, and complete reminders", category: "Productivity", assetName: "apple-reminders-logo", fallbackSymbol: "checklist", preselected: true),
-        FridayHermesSkill(id: "notion", displayName: "Notion", subtitle: "Pages, databases, blocks, and search", category: "Productivity", assetName: "notion-logo", fallbackSymbol: "doc.richtext", preselected: true),
         FridayHermesSkill(id: "obsidian", displayName: "Obsidian", subtitle: "Read, search, and edit vault notes", category: "Productivity", assetName: "obsidian-logo", fallbackSymbol: "diamond.fill", preselected: false),
-        FridayHermesSkill(id: "airtable", displayName: "Airtable", subtitle: "Records CRUD, filters, and upserts", category: "Productivity", assetName: "airtable-logo", fallbackSymbol: "tablecells", preselected: false),
-        FridayHermesSkill(id: "ocr-and-documents", displayName: "OCR & Documents", subtitle: "Extract text from PDFs and scans", category: "Productivity", assetName: nil, fallbackSymbol: "doc.text.viewfinder", preselected: true),
-        FridayHermesSkill(id: "powerpoint", displayName: "PowerPoint", subtitle: "Create, read, and edit .pptx decks", category: "Productivity", assetName: "powerpoint-logo", fallbackSymbol: "rectangle.on.rectangle", preselected: false),
         FridayHermesSkill(id: "claude-code", displayName: "Claude Code", subtitle: "Its sessions show up in Friday", category: "Developer", assetName: "claude-logo", fallbackSymbol: "terminal.fill", preselected: true),
         FridayHermesSkill(id: "codex", displayName: "Codex", subtitle: "Delegate coding to Codex CLI", category: "Developer", assetName: "openai-logo", fallbackSymbol: "chevron.left.forwardslash.chevron.right", preselected: false),
-        FridayHermesSkill(id: "linear", displayName: "Linear", subtitle: "Manage issues, projects, and teams", category: "Developer", assetName: "linear-logo", fallbackSymbol: "line.3.horizontal.decrease.circle", preselected: true),
-        FridayHermesSkill(id: "github-pr-workflow", displayName: "GitHub PR Workflow", subtitle: "Branches, commits, PRs, CI, merges", category: "Developer", assetName: "github-logo", fallbackSymbol: "arrow.triangle.pull", preselected: true),
-        FridayHermesSkill(id: "github-code-review", displayName: "GitHub Code Review", subtitle: "Review diffs and inline PR comments", category: "Developer", assetName: "github-logo", fallbackSymbol: "checkmark.seal", preselected: false),
-        FridayHermesSkill(id: "github-issues", displayName: "GitHub Issues", subtitle: "Create, triage, label, assign issues", category: "Developer", assetName: "github-logo", fallbackSymbol: "exclamationmark.circle", preselected: false),
-        FridayHermesSkill(id: "github-repo-management", displayName: "GitHub Repos", subtitle: "Clone, fork, remotes, and releases", category: "Developer", assetName: "github-logo", fallbackSymbol: "folder.badge.gearshape", preselected: false),
-        FridayHermesSkill(id: "github-auth", displayName: "GitHub Auth", subtitle: "HTTPS tokens, SSH keys, gh login", category: "Developer", assetName: "github-logo", fallbackSymbol: "key.fill", preselected: false),
-        FridayHermesSkill(id: "claude-design", displayName: "Claude Design", subtitle: "HTML prototypes, decks, and landings", category: "Creative", assetName: "claude-logo", fallbackSymbol: "paintbrush.pointed.fill", preselected: false),
-        FridayHermesSkill(id: "excalidraw", displayName: "Excalidraw", subtitle: "Hand-drawn architecture diagrams", category: "Creative", assetName: "excalidraw-logo", fallbackSymbol: "scribble.variable", preselected: true),
+        FridayHermesSkill(id: "github", displayName: "GitHub", subtitle: "PRs, reviews, issues, repos and CI", category: "Developer", assetName: "github-logo", fallbackSymbol: "arrow.triangle.pull", preselected: true),
         FridayHermesSkill(id: "blender", displayName: "Blender", subtitle: "3D geometry, materials, and rigging", category: "Creative", assetName: nil, fallbackSymbol: "cube.transparent", preselected: false),
         FridayHermesSkill(id: "imessage", displayName: "iMessage", subtitle: "Send and receive Messages on Mac", category: "Communication", assetName: "imessage-logo", fallbackSymbol: "message.fill", preselected: true),
-        FridayHermesSkill(id: "findmy", displayName: "Find My", subtitle: "Track Apple devices and AirTags", category: "Communication", assetName: "findmy-logo", fallbackSymbol: "location.circle.fill", preselected: false),
         FridayHermesSkill(id: "maps", displayName: "Maps", subtitle: "Geocode, POIs, routes, and timezones", category: "Communication", assetName: nil, fallbackSymbol: "map.fill", preselected: false),
         FridayHermesSkill(id: "spotify", displayName: "Spotify", subtitle: "Play, search, queue, and playlists", category: "Media", assetName: "spotify-logo", fallbackSymbol: "music.note.list", preselected: true),
-        FridayHermesSkill(id: "youtube-content", displayName: "YouTube", subtitle: "Transcripts to summaries and blogs", category: "Media", assetName: "youtube-logo", fallbackSymbol: "play.tv.fill", preselected: false),
-        FridayHermesSkill(id: "polymarket", displayName: "Polymarket", subtitle: "Markets, prices, and orderbooks", category: "Media", assetName: "polymarket-logo", fallbackSymbol: "chart.line.uptrend.xyaxis", preselected: false),
     ]
 
     public static let skipPills: [String] = [

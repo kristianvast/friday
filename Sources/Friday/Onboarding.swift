@@ -25,7 +25,7 @@ final class Onboarding {
     private var previewPlayer: AVAudioPlayer?
     private var modelWait: Timer?
     private var discovery: (channel: String, detail: String?)?
-    private var subagentsInstallTask: Task<Void, Never>?
+    private var installTask: Task<Void, Never>?
 
     init(file: URL, presents: Bool = true) {
         self.file = file
@@ -106,14 +106,12 @@ final class Onboarding {
         coordinator.state.onInterviewFinished = { pairs in
             Self.saveInterviewToMemory(pairs)
         }
-        coordinator.state.unavailableSkillIDs = Skills.shared.unavailableIDs
         coordinator.state.onSkillsChosen = { ids in
             Skills.shared.setEnabled(ids)
         }
-        coordinator.state.fridayChatInstalled = FridayAgents.installed
-        coordinator.state.omoInstalled = FridayAgents.omoInstalled
-        coordinator.state.onInstallSubagentsBackground = { [weak self] in
-            self?.startBackgroundSubagentsInstall()
+        coordinator.state.installsDone = Self.installedNow
+        coordinator.state.onInstallBackground = { [weak self] items in
+            self?.startBackgroundInstall(items)
         }
         coordinator.state.onDiscoveryPicked = { [weak self] channel, detail in
             self?.discovery = (channel, detail)
@@ -159,32 +157,42 @@ final class Onboarding {
         }
     }
 
-    private func startBackgroundSubagentsInstall() {
-        guard subagentsInstallTask == nil else { return }
-        let needChat = !FridayAgents.installed
-        let needOmo = !FridayAgents.omoInstalled
-        guard needChat || needOmo else { return }
+    private static var installedNow: Set<FridayOnboardingInstall> {
+        Set(FridayOnboardingInstall.allCases.filter { item in
+            item == .fridayChat
+                ? FridayAgents.installed && FridayAgents.omoInstalled
+                : Plugins.shared.installed.contains { $0.listing.id == item.rawValue }
+        })
+    }
+
+    private static func install(_ item: FridayOnboardingInstall) async -> Bool {
+        guard item == .fridayChat else { return await Plugins.shared.install(id: item.rawValue) }
+        async let chat = FridayAgents.installed ? true : Plugins.shared.install(id: item.rawValue)
+        async let omo = FridayAgents.omoInstalled ? true : OmoInstaller.shared.install()
+        let (chatDone, omoDone) = await (chat, omo)
+        return chatDone && omoDone
+    }
+
+    private func startBackgroundInstall(_ items: Set<FridayOnboardingInstall>) {
+        guard installTask == nil else { return }
         let state = FridayOnboardingCoordinator.shared.state
-        state.subagentsInstalling = true
-        state.subagentsStatus = "Installing in the background…"
-        subagentsInstallTask = Task { @MainActor [weak self] in
+        state.installsRunning = true
+        state.installStatus = "Installing in the background…"
+        installTask = Task { @MainActor [weak self] in
             defer {
-                self?.subagentsInstallTask = nil
-                state.subagentsInstalling = false
+                self?.installTask = nil
+                state.installsRunning = false
             }
-            async let chatOK: Bool = needChat ? Plugins.shared.installFridayChat(open: false) : true
-            async let omoOK: Bool = needOmo ? OmoInstaller.shared.install() : true
-            let (chatDone, omoDone) = await (chatOK, omoOK)
-            state.fridayChatInstalled = FridayAgents.installed
-            state.omoInstalled = FridayAgents.omoInstalled
-            if chatDone && omoDone {
-                state.subagentsStatus = ""
-                Log.write("onboarding: background install finished (Friday Chat + omo)")
+            var failed: [String] = []
+            for item in FridayOnboardingInstall.allCases where items.contains(item) {
+                if !(await Self.install(item)) { failed.append(item.title) }
+                state.installsDone = Self.installedNow
+            }
+            if failed.isEmpty {
+                state.installStatus = ""
+                Log.write("onboarding: background install finished: \(items.map(\.rawValue).sorted())")
             } else {
-                var failed: [String] = []
-                if !chatDone { failed.append("Friday Chat") }
-                if !omoDone { failed.append("omo") }
-                state.subagentsStatus = "Could not finish installing \(failed.joined(separator: " and ")). You can install from Extensions later."
+                state.installStatus = "Could not finish installing \(failed.joined(separator: " and ")). You can install from Extensions later."
                 Log.write("onboarding: background install incomplete: \(failed.joined(separator: ", "))")
             }
         }

@@ -168,8 +168,7 @@ final class Selftest {
         }
 
         hooksState.jump(to: .skillSelection)
-        hooksState.selectedSkillIDs = ["apple-notes", "notion", "spotify"]
-        hooksState.unavailableSkillIDs = ["notion"]
+        hooksState.selectedSkillIDs = ["spotify", "apple-notes"]
         hooksState.advancePreSignIn()
         guard chosenSkills == ["apple-notes", "spotify"] else {
             print("friday-onboarding: onSkillsChosen mismatch: \(String(describing: chosenSkills))")

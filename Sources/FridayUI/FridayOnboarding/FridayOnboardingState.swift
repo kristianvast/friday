@@ -19,12 +19,10 @@ public final class FridayOnboardingState: ObservableObject {
     @Published public var voicePickerVariant: FridayVoicePickerVariant = .slider
     @Published public var pickedVoiceID = UserDefaults.standard.string(forKey: "voice") ?? "Aoede"
     @Published public var selectedSkillIDs: Set<String> = Set(FridayOnboardingCatalog.skills.filter(\.preselected).map(\.id))
-    @Published public var unavailableSkillIDs: Set<String> = []
-    @Published public var fridayChatInstalled = false
-    @Published public var fridayChatOptedOut = false
-    @Published public var omoInstalled = false
-    @Published public var subagentsInstalling = false
-    @Published public var subagentsStatus = ""
+    @Published public var installsDone: Set<FridayOnboardingInstall> = []
+    @Published public var installsSkipped: Set<FridayOnboardingInstall> = []
+    @Published public var installsRunning = false
+    @Published public var installStatus = ""
     @Published public var isSignedIn = false
     @Published public var signedInFirstName = NSFullUserName().split(separator: " ").first.map(String.init) ?? "friend"
     @Published public var signInError: String?
@@ -90,7 +88,7 @@ public final class FridayOnboardingState: ObservableObject {
     public var onInterviewFinished: (([(question: String, answer: String)]) -> Void)?
     public var onDiscoveryPicked: ((String, String?) -> Void)?
     public var onSkillsChosen: (([String]) -> Void)?
-    public var onInstallSubagentsBackground: (() -> Void)?
+    public var onInstallBackground: ((Set<FridayOnboardingInstall>) -> Void)?
     public var onSkipOnboarding: (() -> Void)?
     public var onDockChosen: ((Bool) -> Void)?
     public var onModelPath: ((FridayModelPath) -> Void)?
@@ -194,11 +192,11 @@ public final class FridayOnboardingState: ObservableObject {
             let trimmed = otherDiscoveryDetail.trimmingCharacters(in: .whitespacesAndNewlines)
             onDiscoveryPicked?(channel.rawValue, channel == .other && !trimmed.isEmpty ? trimmed : nil)
         } else if current == .skillSelection {
-            let chosen = selectedSkillIDs.subtracting(unavailableSkillIDs).sorted()
-            onSkillsChosen?(chosen)
+            onSkillsChosen?(selectedSkillIDs.sorted())
         } else if current == .subagents {
-            if !fridayChatOptedOut && (!fridayChatInstalled || !omoInstalled) && !subagentsInstalling {
-                onInstallSubagentsBackground?()
+            let wanted = Set(FridayOnboardingInstall.allCases).subtracting(installsSkipped).subtracting(installsDone)
+            if !wanted.isEmpty && !installsRunning {
+                onInstallBackground?(wanted)
             }
         }
         onPlaySound?("button-appear-1.wav")
@@ -212,11 +210,6 @@ public final class FridayOnboardingState: ObservableObject {
         } else {
             completeLocalSignIn()
         }
-    }
-
-    public func optOutSubagents() {
-        fridayChatOptedOut = true
-        advancePreSignIn()
     }
 
     public func skipOnboarding() {
@@ -460,9 +453,9 @@ public final class FridayOnboardingState: ObservableObject {
     public func replayFromBeginning() {
         stage = .preSignIn(.whatIsFriday)
         addedToDock = false
-        fridayChatOptedOut = false
-        subagentsInstalling = false
-        subagentsStatus = ""
+        installsSkipped = []
+        installsRunning = false
+        installStatus = ""
         hatchCompleted = false
         isHatchFlying = false
         isSignedIn = false
@@ -539,15 +532,16 @@ public final class FridayOnboardingState: ObservableObject {
         guard state.interviewDone, state.completedTutorialSteps.contains(.fridayInterview) else { return false }
 
         state.jump(to: .subagents)
-        var installStarts = 0
-        state.onInstallSubagentsBackground = { installStarts += 1 }
-        state.optOutSubagents()
-        guard case .preSignIn(.readyToStart) = state.stage, state.fridayChatOptedOut, installStarts == 0 else { return false }
-        state.backPreSignIn()
-        state.fridayChatOptedOut = false
+        var started: Set<FridayOnboardingInstall>?
+        state.onInstallBackground = { started = $0 }
+        state.installsSkipped = Set(FridayOnboardingInstall.allCases)
         state.advancePreSignIn()
-        guard case .preSignIn(.readyToStart) = state.stage, installStarts == 1 else { return false }
-        state.onInstallSubagentsBackground = nil
+        guard case .preSignIn(.readyToStart) = state.stage, started == nil else { return false }
+        state.backPreSignIn()
+        state.installsSkipped = [.fridayChat]
+        state.advancePreSignIn()
+        guard case .preSignIn(.readyToStart) = state.stage, started == [.notch, .line] else { return false }
+        state.onInstallBackground = nil
 
         state.jump(to: .readyToStart)
         var asked: FridayModelPath?

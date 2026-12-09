@@ -232,14 +232,14 @@ final class Plugins: ObservableObject {
     }
 
     @discardableResult
-    func installFridayChat(open: Bool = false) async -> Bool {
-        if fridayChatListing == nil { await refreshStore() }
-        guard let listing = fridayChatListing else {
-            problems[Self.fridayChatID] = storeProblem ?? "Friday Chat is not in the extensions index."
+    func install(id: String, open: Bool = false) async -> Bool {
+        if !store.contains(where: { $0.id == id }) { await refreshStore() }
+        guard let listing = store.first(where: { $0.id == id }) else {
+            problems[id] = storeProblem ?? "\(id) is not in the extensions index."
             return false
         }
         await install(listing, open: open)
-        return problems[Self.fridayChatID] == nil && FridayAgents.installed
+        return problems[id] == nil && (id != Self.fridayChatID || FridayAgents.installed)
     }
 
     func install(_ listing: Listing, open: Bool = true) async {

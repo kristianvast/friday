@@ -22,7 +22,7 @@ struct SkillSelectionStepView: View {
                 Circle()
                     .fill(state.pickedCursorColor.color)
                     .frame(width: 6, height: 6)
-                Text("\(state.selectedSkillIDs.subtracting(state.unavailableSkillIDs).count) of \(FridayOnboardingCatalog.skills.count) selected")
+                Text("\(state.selectedSkillIDs.count) of \(FridayOnboardingCatalog.skills.count) selected")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.82))
                     .contentTransition(.numericText())
@@ -44,7 +44,7 @@ struct SkillSelectionStepView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(categories, id: \.self) { category in
                         let items = FridayOnboardingCatalog.skills.filter { $0.category == category }
-                        let activeInCategory = items.filter { state.selectedSkillIDs.contains($0.id) && !state.unavailableSkillIDs.contains($0.id) }.count
+                        let activeInCategory = items.filter { state.selectedSkillIDs.contains($0.id) }.count
 
                         VStack(alignment: .leading, spacing: 7) {
                             HStack {
@@ -79,10 +79,8 @@ struct SkillSelectionStepView: View {
     }
 
     private func skillCard(_ skill: FridayHermesSkill) -> some View {
-        let isUnavailable = state.unavailableSkillIDs.contains(skill.id)
-        let isSelected = !isUnavailable && state.selectedSkillIDs.contains(skill.id)
+        let isSelected = state.selectedSkillIDs.contains(skill.id)
         return Button {
-            guard !isUnavailable else { return }
             withAnimation(.spring(duration: 0.2, bounce: 0.16)) {
                 if isSelected {
                     state.selectedSkillIDs.remove(skill.id)
@@ -114,16 +112,9 @@ struct SkillSelectionStepView: View {
 
                     Spacer(minLength: 2)
 
-                    if isUnavailable {
-                        Text("not available yet")
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.45))
-                            .lineLimit(1)
-                    } else {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(isSelected ? state.pickedCursorColor.color : Color.white.opacity(0.22))
-                    }
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? state.pickedCursorColor.color : Color.white.opacity(0.22))
                 }
 
                 Text(skill.subtitle)
@@ -145,10 +136,8 @@ struct SkillSelectionStepView: View {
                             )
                     )
             )
-            .opacity(isUnavailable ? 0.48 : 1.0)
         }
         .buttonStyle(.plain)
-        .disabled(isUnavailable)
     }
 }
 
@@ -156,8 +145,8 @@ struct SubagentsInstallStepView: View {
     @ObservedObject var state: FridayOnboardingState
     let onContinue: () -> Void
 
-    private var bothInstalled: Bool {
-        state.fridayChatInstalled && state.omoInstalled
+    private var allInstalled: Bool {
+        state.installsDone.count == FridayOnboardingInstall.allCases.count
     }
 
     var body: some View {
@@ -168,28 +157,21 @@ struct SubagentsInstallStepView: View {
                 .padding(.bottom, 14)
 
             IntroHeaderBlock(
-                title: "Friday Chat & sub-agents",
-                subtitle: bothInstalled
-                    ? "Installed and ready for Friday to hand off coding jobs."
-                    : "Included by default so Friday can hand off jobs and monitor sub-agents. Installs in the background."
+                title: "Built-in extensions",
+                subtitle: allInstalled
+                    ? "Installed and ready."
+                    : "Included by default. Untick what you don't want; the rest installs in the background."
             )
 
             VStack(spacing: 8) {
-                componentRow(
-                    title: "Friday Chat",
-                    subtitle: "Coding agent app for Casual & Complex jobs",
-                    installed: state.fridayChatInstalled
-                )
-                componentRow(
-                    title: "omo sub-agents",
-                    subtitle: "Runs tasks while Friday monitors them",
-                    installed: state.omoInstalled
-                )
+                ForEach(FridayOnboardingInstall.allCases, id: \.self) { item in
+                    componentRow(item)
+                }
             }
             .padding(.top, 16)
 
-            if !state.subagentsStatus.isEmpty {
-                Text(state.subagentsStatus)
+            if !state.installStatus.isEmpty {
+                Text(state.installStatus)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.65))
                     .multilineTextAlignment(.center)
@@ -198,32 +180,37 @@ struct SubagentsInstallStepView: View {
 
             Spacer(minLength: 16)
 
-            VStack(spacing: 8) {
-                Button("Continue") {
-                    state.fridayChatOptedOut = false
-                    onContinue()
-                }
+            Button("Continue", action: onContinue)
                 .buttonStyle(FridayGelButtonStyle(fill: .white, foreground: .black))
-
-                if !bothInstalled && !state.subagentsInstalling {
-                    Button("Don't install") {
-                        withAnimation(.spring(duration: 0.32, bounce: 0.14)) {
-                            state.optOutSubagents()
-                        }
-                    }
-                    .buttonStyle(FridaySecondaryButtonStyle())
-                }
-            }
         }
     }
 
-    private func componentRow(title: String, subtitle: String, installed: Bool) -> some View {
+    private func componentRow(_ item: FridayOnboardingInstall) -> some View {
+        let installed = state.installsDone.contains(item)
+        let included = !state.installsSkipped.contains(item)
+        return Button {
+            withAnimation(.spring(duration: 0.2, bounce: 0.16)) {
+                if included {
+                    state.installsSkipped.insert(item)
+                } else {
+                    state.installsSkipped.remove(item)
+                }
+            }
+            state.onPlaySound?("gel-pop-1.wav")
+        } label: {
+            rowLabel(item, installed: installed, included: included)
+        }
+        .buttonStyle(.plain)
+        .disabled(installed || state.installsRunning)
+    }
+
+    private func rowLabel(_ item: FridayOnboardingInstall, installed: Bool, included: Bool) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(item.title)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Color.white)
-                Text(subtitle)
+                Text(item.subtitle)
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Color.white.opacity(0.55))
             }
@@ -237,7 +224,7 @@ struct SubagentsInstallStepView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.82))
                 }
-            } else if state.subagentsInstalling {
+            } else if state.installsRunning && included {
                 HStack(spacing: 5) {
                     ProgressView()
                         .controlSize(.mini)
@@ -247,9 +234,9 @@ struct SubagentsInstallStepView: View {
                         .foregroundStyle(Color.white.opacity(0.7))
                 }
             } else {
-                Text("Included")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(state.pickedCursorColor.color)
+                Image(systemName: included ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(included ? state.pickedCursorColor.color : Color.white.opacity(0.22))
             }
         }
         .padding(.horizontal, 12)
