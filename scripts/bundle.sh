@@ -194,6 +194,8 @@ $SOURCE_REPO_LINE
     <key>NSAudioCaptureUsageDescription</key><string>Friday takes meeting notes from your calls when you ask her to, transcribed on this Mac.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Friday recognizes her name on this Mac, without sending audio anywhere.</string>
     <key>NSAppleEventsUsageDescription</key><string>Friday controls apps on your behalf when you ask it to.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Friday shows your upcoming events and meeting links in the notch.</string>
+    <key>NSCalendarsUsageDescription</key><string>Friday shows your upcoming events and meeting links in the notch.</string>
 </dict>
 </plist>
 PLIST

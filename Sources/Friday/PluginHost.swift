@@ -21,12 +21,49 @@ enum PluginHost {
     @MainActor static var providerLeases = Set<String>()
     @MainActor private static var statusLease: String?
     @MainActor private static var notchWidgetLease: String?
+    @MainActor private static var googleNotchWidgetEvents: [NotchWidgetCalendarEvent] = []
+    @MainActor private static var googleNotchWidgetRefresh: Task<Void, Never>?
     @MainActor private static var phaseBefore: AgentPhase?
     @MainActor static func clearStatus(owner: String) {
         if statusLease == owner { statusLease = nil; AppState.shared.nudge = "" }
     }
     @MainActor static func clearNotchWidget(owner: String) {
-        if notchWidgetLease == owner { notchWidgetLease = nil; AppState.shared.notchWidget = nil }
+        if notchWidgetLease == owner { notchWidgetLease = nil; AppState.shared.notchWidget = nil; stopGoogleNotchWidgetRefresh() }
+    }
+
+    @MainActor private static func withGoogleEvents(_ state: NotchWidgetState) -> NotchWidgetState {
+        guard !googleNotchWidgetEvents.isEmpty else { return state }
+        var merged = state
+        let key = { (event: NotchWidgetCalendarEvent) in "\(event.title)|\(Int(event.startTime / 60))" }
+        let present = Set(merged.events.map(key))
+        merged.events = (merged.events + googleNotchWidgetEvents.filter { !present.contains(key($0)) }).sorted { $0.startTime < $1.startTime }
+        merged.calendarAuthorized = true
+        let day = DateFormatter()
+        day.dateFormat = "yyyy-MM-dd"
+        for event in googleNotchWidgetEvents {
+            let dayKey = day.string(from: Date(timeIntervalSince1970: event.startTime))
+            if merged.monthIndicators[dayKey]?.contains(event.colorHex) != true {
+                merged.monthIndicators[dayKey, default: []].append(event.colorHex)
+            }
+        }
+        return merged
+    }
+
+    @MainActor private static func startGoogleNotchWidgetRefresh() {
+        guard googleNotchWidgetRefresh == nil else { return }
+        googleNotchWidgetRefresh = Task { @MainActor in
+            while !Task.isCancelled, notchWidgetLease != nil {
+                googleNotchWidgetEvents = await GoogleCalendar.shared.notchWidgetEvents()
+                if let current = AppState.shared.notchWidget { AppState.shared.notchWidget = withGoogleEvents(current) }
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+    }
+
+    @MainActor private static func stopGoogleNotchWidgetRefresh() {
+        googleNotchWidgetRefresh?.cancel()
+        googleNotchWidgetRefresh = nil
+        googleNotchWidgetEvents = []
     }
 
     static var desk: Desk {
@@ -171,12 +208,14 @@ enum PluginHost {
                     if lease.isEmpty || notchWidgetLease == lease {
                         notchWidgetLease = nil
                         AppState.shared.notchWidget = nil
+                        stopGoogleNotchWidgetRefresh()
                     }
                     return
                 }
                 if let stateJSON {
                     if !lease.isEmpty { notchWidgetLease = lease }
-                    AppState.shared.notchWidget = NotchWidgetState.from(stateJSON)
+                    AppState.shared.notchWidget = withGoogleEvents(NotchWidgetState.from(stateJSON))
+                    startGoogleNotchWidgetRefresh()
                 }
             }
             return ["ok": true]

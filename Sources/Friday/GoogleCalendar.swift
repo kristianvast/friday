@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import FridayUI
 import Network
 
 /// When the user last spoke or typed to Friday. A save or big change only goes through on a second, identical
@@ -331,6 +332,40 @@ final class GoogleCalendar {
             do { return (try await get(id, account), account) } catch { failure = error }
         }
         throw failure ?? FridayError("not connected")
+    }
+
+    /// The next seven days of every connected account, shaped for Friday Notch's calendar in the notch.
+    func notchWidgetEvents() async -> [NotchWidgetCalendarEvent] {
+        let start = Calendar.current.startOfDay(for: now())
+        var events: [NotchWidgetCalendarEvent] = []
+        for account in accounts {
+            guard let items = try? await list(account, from: start, to: start.addingTimeInterval(7 * 86_400), query: nil) else { continue }
+            for event in items {
+                let video = ((event["conferenceData"] as? JSON)?["entryPoints"] as? [JSON])?.first { $0["entryPointType"] as? String == "video" }?["uri"] as? String
+                let link = event["hangoutLink"] as? String ?? video ?? ""
+                let label = link.isEmpty ? "" : link.contains("zoom.us") ? "Zoom" : link.contains("teams.microsoft") ? "Teams" : "Meet"
+                let span: (Date, Date, Bool)?
+                if let (from, to, _) = times(event) {
+                    span = (from, to, false)
+                } else if let day = (event["start"] as? JSON)?["date"] as? String, let from = parse(day + "T00:00") {
+                    span = (from, from.addingTimeInterval(86_400), true)
+                } else { span = nil }
+                guard let (from, to, allDay) = span else { continue }
+                events.append(NotchWidgetCalendarEvent(
+                    id: "google-\(event["id"] as? String ?? UUID().uuidString)",
+                    title: event["summary"] as? String ?? "(no title)",
+                    startTime: from.timeIntervalSince1970,
+                    endTime: to.timeIntervalSince1970,
+                    isAllDay: allDay,
+                    calendarTitle: account,
+                    colorHex: "#4285F4",
+                    location: event["location"] as? String ?? "",
+                    meetingURL: link,
+                    meetingLabel: label
+                ))
+            }
+        }
+        return events
     }
 
     private func list(_ account: String, from: Date, to: Date, query: String?) async throws -> [JSON] {
