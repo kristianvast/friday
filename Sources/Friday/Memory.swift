@@ -529,10 +529,6 @@ final class Memory: @unchecked Sendable {
             appendSessionLocked(summary, at: Date())
             changed = true
         }
-        if let updated = reply["core"] as? String, !updated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           writeCoreLocked(updated) {
-            changed = true
-        }
         let known = Set(existing.map(\.id))
         let removals = ((reply["delete"] as? [JSON]) ?? []).compactMap { entry -> (id: String, keeps: String)? in
             guard let id = entry["id"] as? String else { return nil }

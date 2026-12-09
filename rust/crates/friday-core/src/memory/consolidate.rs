@@ -20,12 +20,6 @@ pub(super) fn apply_consolidation(
         inner.append_session(summary, now_seconds());
         changed = true;
     }
-    if let Some(updated) = reply.get("core").and_then(Value::as_str)
-        && !updated.trim().is_empty()
-        && inner.write_core(updated)
-    {
-        changed = true;
-    }
 
     let known: HashSet<&str> = existing.iter().map(|i| i.id.as_str()).collect();
     let removals: Vec<(&str, &str)> = reply

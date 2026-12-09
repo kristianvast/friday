@@ -11,7 +11,7 @@ pub(super) const MEMORY_DREAM: &str = "\
 You run Friday's periodic memory shrink and hygiene pass (dream).
 Your goal is to make memory smaller, cleaner, and less redundant — never to accumulate noise.
 Return JSON: {\"core\": string, \"archive\": [{\"id\": string, \"reason\": string}], \"delete\": [{\"id\": string, \"duplicate_of\": string}], \"rewrite\": [{\"id\": string, \"title\": string, \"text\": string}], \"promote\": [{\"id\": string, \"kind\": string, \"title\": string, \"text\": string}], \"links\": [{\"id\": string, \"links\": [string]}]}.
-core: concise core.md at most 1400 characters. Keep stable identity, work, tools, and lasting preferences; remove one-off test remarks or stale items.
+core: concise core.md at most 1400 characters. Keep stable identity, work, tools, and lasting preferences; remove one-off test remarks or stale items. Add a line only when a stored note supports it, and remove a line that a stored note contradicts.
 archive: stale, transient, or one-off notes that should be moved to ARCHIVE.md (use exact note id). Also archive, from stored notes and the Inbox alike: requests to build or change Friday itself, procedures that only open an app, and notes whose names or numbers look misheard. A clear title does not make a note true; never tidy such a note into a confident claim.
 delete: duplicate notes where duplicate_of holds the surviving note id.
 rewrite: overlapping notes merged into one clear note, outdated notes updated cleanly, and every note whose title is a topic label instead of a short claim stating its point (\"Casual tone preference\" becomes \"Prefers a casual tone\").
@@ -187,11 +187,10 @@ pub(super) fn memory_consolidate(machine: &str) -> String {
     format!(
         "\
 You run the end-of-conversation memory pass for Friday on the user's {machine}.
-Return JSON: {{\"summary\": string, \"core\": string, \"delete\": [{{\"id\": string, \"duplicate_of\": string}}], \"rewrite\": [{{\"id\": string, \"title\": string, \"text\": string}}]}}.
+Return JSON: {{\"summary\": string, \"delete\": [{{\"id\": string, \"duplicate_of\": string}}], \"rewrite\": [{{\"id\": string, \"title\": string, \"text\": string}}]}}.
 Facts about the user come only from what the user said or did, never from Friday's own replies.
 summary: one to two concrete sentences on what happened, so Friday can pick up next time.
-core: updated core.md, at most 1500 characters, crisp bullet lines covering who the user is, what they work on, and their most important stable preferences. Keep existing true lines; remove lines this conversation shows are wrong; drop stale one-off remarks. Add a line only for something the user said about themselves in earnest, never from Friday's replies, from what was on the screen, or from a joke or test answer.
-Stored notes are the source of truth unless this conversation shows one is wrong (for example the user corrected Friday); core.md is only a brief always-in-prompt summary. Never delete a note just because core.md mentions it.
+Stored notes are the source of truth unless this conversation shows one is wrong (for example the user corrected Friday). Core memory is shown for context only: you cannot change it, and you never delete a note just because core memory mentions it.
 delete: exact duplicate note ids, naming the id that stays in duplicate_of; or notes this conversation shows are wrong, with duplicate_of \"\". Usually empty.
 rewrite: notes that should be merged or corrected, using their exact id (e.g. \"notes/foo.md\"). A title states the note's point as a short claim (\"Prefers a casual tone\", not \"Tone preference\"); retitle notes whose title does not."
     )

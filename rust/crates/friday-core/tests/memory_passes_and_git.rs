@@ -191,13 +191,14 @@ async fn learn_and_consolidate_send_gemini_requests_and_update_store() -> TestRe
         "delete": [],
         "rewrite": []
     }));
+    let core_before = memory.core();
     memory
         .consolidate(
             &consolidate_model,
             "User: I switched everything to Zed today for Rust development.",
         )
         .await;
-    assert_eq!(memory.core(), "- Uses Zed for Rust");
+    assert_eq!(memory.core(), core_before);
     assert!(
         memory
             .recent_sessions(5)
