@@ -1,6 +1,10 @@
 use std::{
     num::NonZeroU32,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -92,6 +96,7 @@ impl DevicePair {
 pub struct Audio {
     streams: Option<(cpal::Stream, cpal::Stream)>,
     playback: mpsc::SyncSender<f32>,
+    flush: Arc<AtomicBool>,
     frames: mpsc::Receiver<Captured>,
     errors: mpsc::Receiver<AudioError>,
     worker: Option<JoinHandle<()>>,
@@ -123,10 +128,11 @@ impl Audio {
         let (microphone, recorded) = mpsc::sync_channel(100);
         let (cleaned, frames) = mpsc::sync_channel(100);
         let (failure, errors) = mpsc::sync_channel(1);
+        let flush = Arc::new(AtomicBool::new(false));
         let output_stream = callbacks::output(
             &devices.output,
             output,
-            callbacks::Speaker::new(epoch, Arc::clone(&reference), speaker),
+            callbacks::Speaker::new(epoch, Arc::clone(&reference), speaker, Arc::clone(&flush)),
             failure.clone(),
         )?;
         let input_stream = callbacks::input(
@@ -177,6 +183,7 @@ impl Audio {
         let audio = Self {
             streams: Some((input_stream, output_stream)),
             playback,
+            flush,
             frames,
             errors,
             worker: Some(worker),
@@ -201,6 +208,11 @@ impl Audio {
             }
         }
         Ok(samples.len())
+    }
+
+    /// Drop everything queued with `play` that has not reached the speaker yet.
+    pub fn flush(&self) {
+        self.flush.store(true, Ordering::Relaxed);
     }
 
     pub fn capture(&self, timeout: Duration) -> Result<Option<Captured>, AudioError> {

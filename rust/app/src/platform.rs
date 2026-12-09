@@ -4,7 +4,7 @@ use friday_platform::{DesktopEnv, Input, PlatformError, Screen, TalkKey, TextFie
 
 pub(crate) struct Host {
     screen: Arc<dyn Screen>,
-    input: Box<dyn Input>,
+    input: Arc<dyn Input>,
     desktop: Arc<dyn DesktopEnv>,
     field: Arc<dyn TextField>,
     talk_key: Arc<dyn TalkKey>,
@@ -30,7 +30,7 @@ impl Host {
             let desktop = friday_platform_linux::Desktop::detect()?;
             Ok(Self {
                 screen: Arc::from(desktop.screen()),
-                input: desktop.input(),
+                input: Arc::from(desktop.input()),
                 desktop: Arc::from(desktop.desktop_env()),
                 field: Arc::new(desktop.text_field()),
                 talk_key: Arc::new(desktop.talk_key()),
@@ -40,7 +40,7 @@ impl Host {
         {
             Ok(Self {
                 screen: Arc::new(friday_platform_windows::WindowsScreen),
-                input: Box::new(friday_platform_windows::WindowsInput),
+                input: Arc::new(friday_platform_windows::WindowsInput),
                 desktop: Arc::new(friday_platform_windows::WindowsDesktop),
                 field: Arc::new(friday_platform_windows::WindowsField),
                 talk_key: Arc::new(friday_platform_windows::WindowsTalkKey),
@@ -65,6 +65,10 @@ impl Host {
 
     pub(crate) fn input(&self) -> &dyn Input {
         &*self.input
+    }
+
+    pub(crate) fn input_arc(&self) -> Arc<dyn Input> {
+        Arc::clone(&self.input)
     }
 
     pub(crate) fn desktop_arc(&self) -> Arc<dyn DesktopEnv> {

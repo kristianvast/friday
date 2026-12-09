@@ -218,9 +218,6 @@
 .onb-success-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(64, 214, 122, 0.14); border: 1px solid rgba(64, 214, 122, 0.36); color: #40d67a; font-size: 12px; font-weight: 600; }
 .onb-mic-meter { display: flex; align-items: center; justify-content: center; gap: 5px; height: 46px; }
 .onb-mic-bar { width: 5px; border-radius: 3px; transition: height 80ms ease-out; }
-.onb-vol-bars { display: flex; align-items: center; gap: 4px; }
-.onb-vol-bar { width: 16px; height: 8px; border-radius: 3px; display: inline-block; }
-.onb-vol-pct { font-size: 11.5px; font-weight: 600; margin-left: 6px; }
 .onb-talk-pill { padding: 8px 16px; border-radius: 999px; color: #000000; font-size: 13px; font-weight: 600; }
 .onb-reply-box { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.18); text-align: left; font-size: 12.5px; }
 

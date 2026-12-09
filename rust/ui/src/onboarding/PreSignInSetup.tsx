@@ -26,6 +26,9 @@ export function SkillSelectionStep({ state, onAction }: StepProps) {
   const activeCount = state.selectedSkillIds.filter(
     (id) => !state.unavailableSkillIds.includes(id),
   ).length;
+  const catalog = SKILL_CATALOG.filter(
+    (s) => !(s.macOnly && state.unavailableSkillIds.includes(s.id)),
+  );
 
   return (
     <div className="onb-step-col">
@@ -36,12 +39,12 @@ export function SkillSelectionStep({ state, onAction }: StepProps) {
       <div className="onb-count-pill">
         <span className="onb-dot" style={{ background: accent }} />
         <span>
-          {activeCount} of {SKILL_CATALOG.length} selected
+          {activeCount} of {catalog.length} selected
         </span>
       </div>
       <div className="onb-scroll">
         {CATEGORIES.map((category) => {
-          const items = SKILL_CATALOG.filter((s) => s.category === category);
+          const items = catalog.filter((s) => s.category === category);
           const count = items.filter(
             (s) =>
               state.selectedSkillIds.includes(s.id) &&

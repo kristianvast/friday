@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useState } from "react";
 import {
   applyLocalAction,
   currentJumpStep,
   dispatchOnboardingAction,
+  dragOnboardingWindow,
   emitOnboardingReady,
   loadOnboardingState,
   subscribeOnboardingState,
@@ -124,8 +125,14 @@ export function OnboardingWindow() {
 
   const isTutorial = state.stage.kind === "tutorial";
 
+  const handleDrag = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (event.button !== 0 || target.closest("button, input, textarea, select, a")) return;
+    dragOnboardingWindow();
+  }, []);
+
   return (
-    <div className="onb-root">
+    <div className="onb-root" onMouseDown={handleDrag}>
       <div className="onb-stage-host">
         {state.stage.kind === "preSignIn" ? (
           <PreSignInIntroView

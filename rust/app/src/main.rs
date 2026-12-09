@@ -22,6 +22,7 @@ mod platform;
 mod selftest;
 mod signin;
 mod tray;
+mod voice_bridge;
 mod writer_bridge;
 mod writer_overlay;
 
@@ -198,6 +199,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     writer_bridge::init(app.handle(), &home, &settings, &account)?;
     onboarding_bridge::init(app.handle(), &home, &settings, &account);
     dashboard::init(app.handle(), &home, &settings, &account)?;
+    voice_bridge::init(app.handle(), &settings, &account)?;
     let subagents = Arc::new(friday_core::subagents::Subagents::for_home(
         &home,
         Arc::clone(&settings),

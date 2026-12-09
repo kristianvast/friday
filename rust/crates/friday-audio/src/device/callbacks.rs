@@ -1,7 +1,11 @@
 use std::{
     collections::VecDeque,
     num::NonZeroU32,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::Instant,
 };
 
@@ -145,6 +149,7 @@ pub(super) struct Speaker {
     timeline: Timeline,
     reference: Arc<Mutex<Reference>>,
     samples: mpsc::Receiver<f32>,
+    flush: Arc<AtomicBool>,
 }
 
 impl Speaker {
@@ -152,11 +157,13 @@ impl Speaker {
         epoch: Instant,
         reference: Arc<Mutex<Reference>>,
         samples: mpsc::Receiver<f32>,
+        flush: Arc<AtomicBool>,
     ) -> Self {
         Self {
             epoch,
             reference,
             samples,
+            flush,
             timeline: Timeline::new(),
         }
     }
@@ -167,6 +174,10 @@ impl Speaker {
         info: &cpal::OutputCallbackInfo,
         format: &mut OutputFormat,
     ) {
+        if self.flush.swap(false, Ordering::Relaxed) {
+            while self.samples.try_recv().is_ok() {}
+            format.buffer.clear();
+        }
         let time = info.timestamp();
         let mut stamp = self
             .timeline

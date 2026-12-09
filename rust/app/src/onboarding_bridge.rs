@@ -1,12 +1,16 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use friday_core::account::Account;
+use friday_core::agent::AgentPhase;
 use friday_core::home::FridayHome;
 use friday_core::log::Log;
 use friday_core::memory::Memory;
-use friday_core::onboarding::{JumpStep, ModelPath, Onboarding, OnboardingState, TutorialStep};
+use friday_core::onboarding::{
+    JumpStep, ModelPath, Onboarding, OnboardingStage, OnboardingState, TutorialStep,
+};
 use friday_core::settings::Settings;
 use friday_core::skills::SkillsStore;
+use friday_core::talk::GestureEvent;
 use friday_core::voice_preview::preview_data_url;
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -155,6 +159,7 @@ fn on_account_changed(app: &AppHandle, signed_in: bool) {
     let snapshot = state.clone();
     drop(state);
     if should_emit {
+        onboarding_window::set_on_top(app, true);
         emit_state(app, &snapshot);
         onboarding_window::resize_for_stage(app, snapshot.stage, snapshot.show_step_jumper);
     }
@@ -227,6 +232,81 @@ pub(crate) fn replay(app: &AppHandle) {
         Log::write(&format!("onboarding: replay open failed: {err}"));
     }
     emit_state(app, &snapshot);
+}
+
+fn change(app: &AppHandle, mutate: impl FnOnce(&mut OnboardingState) -> bool) {
+    let Some(bridge) = app.try_state::<OnboardingBridge>() else {
+        return;
+    };
+    let mut state = bridge.state.lock().unwrap_or_else(PoisonError::into_inner);
+    if !mutate(&mut state) {
+        return;
+    }
+    let snapshot = state.clone();
+    drop(state);
+    emit_state(app, &snapshot);
+}
+
+pub(crate) fn on_mic_level(app: &AppHandle, level: f32) {
+    change(app, |state| {
+        let checking = state.stage == OnboardingStage::Tutorial(TutorialStep::MicCheck);
+        if checking {
+            state.note_mic_level(level);
+        }
+        checking
+    });
+}
+
+pub(crate) fn on_voice_phase(app: &AppHandle, phase: AgentPhase) {
+    let shown = match phase {
+        AgentPhase::Connecting | AgentPhase::Listening => "listening",
+        AgentPhase::Thinking | AgentPhase::Acting => "thinking",
+        AgentPhase::Speaking => "speaking",
+        AgentPhase::Idle | AgentPhase::Error => "waiting",
+    };
+    change(app, |state| {
+        let greeting = state.stage == OnboardingStage::Tutorial(TutorialStep::VoiceHello)
+            && state.voice_hello_state != "done"
+            && state.voice_hello_state != shown;
+        if greeting {
+            shown.clone_into(&mut state.voice_hello_state);
+        }
+        greeting
+    });
+}
+
+pub(crate) fn on_voice_exchange(app: &AppHandle, heard: &str, reply: &str) {
+    change(app, |state| {
+        let greeting = state.stage == OnboardingStage::Tutorial(TutorialStep::VoiceHello);
+        if greeting {
+            state.note_voice_hello(heard, reply);
+        }
+        greeting
+    });
+}
+
+pub(crate) fn on_gesture(app: &AppHandle, event: GestureEvent) {
+    let gesture = match event {
+        GestureEvent::Edit => "twice",
+        GestureEvent::SendEdit => "tap",
+        GestureEvent::DictationSubmitted => "dictate",
+        GestureEvent::Toggle
+        | GestureEvent::HoldStarted
+        | GestureEvent::HoldReleased
+        | GestureEvent::HoldCancelled
+        | GestureEvent::DictationStarted
+        | GestureEvent::DictationDiscarded => return,
+    };
+    change(app, |state| {
+        let OnboardingStage::Tutorial(step) = state.stage else {
+            return false;
+        };
+        if step == TutorialStep::TextMode && event == GestureEvent::Edit {
+            state.trigger_text_mode_double_tap()
+        } else {
+            step.expected_gesture() == Some(gesture) && state.note_gesture(gesture)
+        }
+    });
 }
 
 pub(crate) fn emit_state(app: &AppHandle, state: &OnboardingState) {

@@ -133,7 +133,7 @@ fn find_executable(name: &str) -> Option<PathBuf> {
 }
 
 pub fn selftest(home: &FridayHome) -> bool {
-    let expected_unavailable: BTreeSet<&str> = BTreeSet::from([
+    let mut expected_unavailable: BTreeSet<&str> = BTreeSet::from([
         "google-workspace",
         "ocr-and-documents",
         "powerpoint",
@@ -146,20 +146,27 @@ pub fn selftest(home: &FridayHome) -> bool {
         "airtable",
         "linear",
     ]);
+    if !cfg!(target_os = "macos") {
+        expected_unavailable.extend(["apple-notes", "apple-reminders", "imessage"]);
+    }
     if CATALOG.len() != 25 || SkillsStore::unavailable_ids() != expected_unavailable {
         return false;
     }
     let mut store = SkillsStore::open(home);
     if !store.set_enabled(&[
-        "apple-reminders",
+        "obsidian",
         "linear",
         "spotify",
         "google-workspace",
-        "apple-reminders",
+        "obsidian",
+        "imessage",
     ]) {
         return false;
     }
-    let expected = vec!["apple-reminders".to_owned(), "spotify".to_owned()];
+    let mut expected = vec!["obsidian".to_owned(), "spotify".to_owned()];
+    if cfg!(target_os = "macos") {
+        expected.push("imessage".to_owned());
+    }
     let persisted: Vec<String> = fs::read(home.join("skills.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -195,7 +202,7 @@ pub fn selftest(home: &FridayHome) -> bool {
         skill_blocks: &voice_skills,
         ..base_ctx
     });
-    let token = "targeting \"Reminders\"";
+    let token = "locate Obsidian vaults";
     if !chat_prompt.contains(token) || voice_prompt.contains(token) {
         return false;
     }

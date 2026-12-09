@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "What Friday's own windows may ask the app to do",
   "windows": ["island", "chat", "ink", "lasso", "writer", "field-face", "dashboard", "onboarding"],
-  "permissions": ["core:default", "deep-link:default", "opener:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "deep-link:default", "opener:default"]
 }

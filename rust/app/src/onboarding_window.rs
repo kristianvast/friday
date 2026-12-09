@@ -1,6 +1,9 @@
 use friday_core::log::Log;
 use friday_core::onboarding::{JumpStep, OnboardingStage, PreSignInStep};
-use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 pub(crate) const ONBOARDING_WINDOW_LABEL: &str = "onboarding";
 
@@ -110,16 +113,43 @@ fn build_or_focus(
     Ok(window)
 }
 
+fn resize_in_place(win: &WebviewWindow, w: f64, h: f64) {
+    let before = win
+        .scale_factor()
+        .ok()
+        .zip(win.outer_position().ok())
+        .zip(win.outer_size().ok());
+    let _resized = win.set_size(LogicalSize::new(w, h));
+    if let Some(((scale, position), size)) = before {
+        let position = position.to_logical::<f64>(scale);
+        let size = size.to_logical::<f64>(scale);
+        let _moved = win.set_position(LogicalPosition::new(
+            position.x + (size.width - w) / 2.0,
+            position.y + (size.height - h) / 2.0,
+        ));
+    }
+}
+
 pub(crate) fn resize_for_stage(app: &AppHandle, stage: OnboardingStage, show_jumper: bool) {
     let (w, h) = preferred_size(stage, show_jumper);
     let handle = app.clone();
     if let Err(err) = app.run_on_main_thread(move || {
         if let Some(win) = handle.get_webview_window(ONBOARDING_WINDOW_LABEL) {
-            let _resized = win.set_size(LogicalSize::new(w, h));
-            let _centered = win.center();
+            resize_in_place(&win, w, h);
         }
     }) {
         Log::write(&format!("onboarding: resize schedule failed: {err}"));
+    }
+}
+
+pub(crate) fn set_on_top(app: &AppHandle, on_top: bool) {
+    let handle = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || {
+        if let Some(win) = handle.get_webview_window(ONBOARDING_WINDOW_LABEL) {
+            let _set = win.set_always_on_top(on_top);
+        }
+    }) {
+        Log::write(&format!("onboarding: on-top schedule failed: {err}"));
     }
 }
 
@@ -133,8 +163,7 @@ pub(crate) fn resize_for_stage_sync(
     let (tx, rx) = std::sync::mpsc::channel();
     let target = win.clone();
     app.run_on_main_thread(move || {
-        let _resized = target.set_size(LogicalSize::new(w, h));
-        let _centered = target.center();
+        resize_in_place(&target, w, h);
         let _sent = tx.send(());
     })
     .map_err(|err| format!("schedule onboarding resize: {err}"))?;

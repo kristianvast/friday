@@ -157,6 +157,7 @@ pub(crate) fn init(
 }
 
 async fn handle_talk_gesture(app: &AppHandle, service: &Arc<WriterService>, event: GestureEvent) {
+    crate::onboarding_bridge::on_gesture(app, event);
     match event {
         GestureEvent::Edit => {
             if let Err(err) = service.open_edit() {
@@ -178,11 +179,11 @@ async fn handle_talk_gesture(app: &AppHandle, service: &Arc<WriterService>, even
         }
         GestureEvent::DictationStarted => service.dictate_started(),
         GestureEvent::DictationDiscarded => service.dictate_discarded(),
-        GestureEvent::DictationSubmitted
-        | GestureEvent::Toggle
+        GestureEvent::Toggle
         | GestureEvent::HoldStarted
         | GestureEvent::HoldReleased
-        | GestureEvent::HoldCancelled => {}
+        | GestureEvent::HoldCancelled => crate::voice_bridge::gesture(app, event),
+        GestureEvent::DictationSubmitted => {}
     }
 }
 

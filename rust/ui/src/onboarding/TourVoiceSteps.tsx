@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { playVoicePreview } from "./bridge";
 import { EYE_COLOR_HEX } from "./catalog";
 import {
   BrandMark,
@@ -46,31 +47,10 @@ export function SpeakerCheckStep({ state, onAction }: StepProps) {
   return (
     <div className="onb-step-col onb-center">
       <IntroHeader
-        title={
-          state.speakerVolumePercent === 0
-            ? "Your volume is at zero"
-            : "Can you hear me?"
-        }
-        subtitle={
-          state.speakerVolumePercent === 0
-            ? "You'd see me talking and hear nothing. One click fixes it before we start."
-            : `Your volume is at ${state.speakerVolumePercent}%. Play the test sound to check.`
-        }
+        title="Can you hear me?"
+        subtitle="Play the test sound. If it's quiet, turn your volume up and play it again."
       />
       <div className="onb-card onb-center onb-full">
-        <div className="onb-vol-bars">
-          {Array.from({ length: 10 }, (_, idx) => {
-            const lit = state.speakerVolumePercent >= (idx + 1) * 10;
-            return (
-              <span
-                key={idx}
-                className="onb-vol-bar"
-                style={{ background: lit ? accent : "rgba(255,255,255,0.14)" }}
-              />
-            );
-          })}
-          <span className="onb-vol-pct">{state.speakerVolumePercent}%</span>
-        </div>
         <div className="onb-btn-row">
           <button
             type="button"
@@ -80,27 +60,25 @@ export function SpeakerCheckStep({ state, onAction }: StepProps) {
                 ? { background: accent, color: "#000000" }
                 : undefined
             }
-            onClick={() =>
-              onAction({ type: "setSpeakerVolume", percent: 50, confirmed: true })
-            }
+            onClick={() => {
+              void playVoicePreview(state.pickedVoiceId, state.cleanCaptureMode).catch(
+                () => {},
+              );
+            }}
           >
-            Set volume to 50%
+            Play test sound
           </button>
-          {state.speakerVolumePercent > 0 && !state.speakerConfirmed ? (
+          {state.speakerConfirmed ? null : (
             <button
               type="button"
               className="onb-btn-secondary onb-btn-compact"
               onClick={() =>
-                onAction({
-                  type: "setSpeakerVolume",
-                  percent: state.speakerVolumePercent,
-                  confirmed: true,
-                })
+                onAction({ type: "setSpeakerVolume", percent: 100, confirmed: true })
               }
             >
-              Play test sound
+              I heard it
             </button>
-          ) : null}
+          )}
         </div>
         {state.speakerConfirmed ? (
           <SuccessPill text="much better. now you'll actually hear me ヽ(^o^)ノ" />

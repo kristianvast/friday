@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createDefaultOnboardingState } from "./catalog";
 import { applyLocalAction } from "./reducer";
 import type { JumpStep, OnboardingAction, OnboardingState } from "./types";
@@ -57,6 +58,11 @@ export async function subscribeOnboardingState(
     onUpdate(event.payload);
   });
   return unlisten;
+}
+
+export function dragOnboardingWindow(): void {
+  if (!isTauriRuntime()) return;
+  void getCurrentWindow().startDragging();
 }
 
 let activeAudio: HTMLAudioElement | null = null;

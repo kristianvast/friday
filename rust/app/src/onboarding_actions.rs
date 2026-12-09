@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::dashboard::DashboardState;
 use crate::dashboard::commands_agents::find_on_path;
 use crate::onboarding_bridge::{OnboardingAction, OnboardingBridge, emit_state};
-use crate::{onboarding_window, signin};
+use crate::{onboarding_window, signin, voice_bridge};
 
 #[derive(Default)]
 enum AsyncEffect {
@@ -54,6 +54,11 @@ pub(crate) fn apply(
     if snapshot.stage != prev_stage && !effects.close {
         onboarding_window::resize_for_stage(app, snapshot.stage, snapshot.show_step_jumper);
     }
+    onboarding_window::set_on_top(app, snapshot.waiting_for_model.is_none());
+    voice_bridge::meter_microphone(
+        app,
+        !effects.close && snapshot.stage == OnboardingStage::Tutorial(TutorialStep::MicCheck),
+    );
     emit_state(app, &snapshot);
     if effects.close {
         onboarding_window::close(app);

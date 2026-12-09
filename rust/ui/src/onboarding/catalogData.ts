@@ -23,6 +23,7 @@ export interface SkillOption {
     | "Communication"
     | "Media";
   readonly preselected: boolean;
+  readonly macOnly?: boolean;
 }
 
 export const DISCOVERY_CHANNELS: readonly {
@@ -83,8 +84,8 @@ export const LANGUAGES: readonly LanguageOption[] = [
 
 export const SKILL_CATALOG: readonly SkillOption[] = [
   { id: "google-workspace", displayName: "Google Workspace", subtitle: "Gmail, Calendar, Drive, Docs & Sheets", category: "Productivity", preselected: true },
-  { id: "apple-notes", displayName: "Apple Notes", subtitle: "Create, search, and edit notes", category: "Productivity", preselected: true },
-  { id: "apple-reminders", displayName: "Apple Reminders", subtitle: "Add, list, and complete reminders", category: "Productivity", preselected: true },
+  { id: "apple-notes", displayName: "Apple Notes", subtitle: "Create, search, and edit notes", category: "Productivity", preselected: true, macOnly: true },
+  { id: "apple-reminders", displayName: "Apple Reminders", subtitle: "Add, list, and complete reminders", category: "Productivity", preselected: true, macOnly: true },
   { id: "notion", displayName: "Notion", subtitle: "Pages, databases, blocks, and search", category: "Productivity", preselected: true },
   { id: "obsidian", displayName: "Obsidian", subtitle: "Read, search, and edit vault notes", category: "Productivity", preselected: false },
   { id: "airtable", displayName: "Airtable", subtitle: "Records CRUD, filters, and upserts", category: "Productivity", preselected: false },
@@ -101,7 +102,7 @@ export const SKILL_CATALOG: readonly SkillOption[] = [
   { id: "claude-design", displayName: "Claude Design", subtitle: "HTML prototypes, decks, and landings", category: "Creative", preselected: false },
   { id: "excalidraw", displayName: "Excalidraw", subtitle: "Hand-drawn architecture diagrams", category: "Creative", preselected: true },
   { id: "blender", displayName: "Blender", subtitle: "3D geometry, materials, and rigging", category: "Creative", preselected: false },
-  { id: "imessage", displayName: "iMessage", subtitle: "Send and receive Messages", category: "Communication", preselected: true },
+  { id: "imessage", displayName: "iMessage", subtitle: "Send and receive Messages", category: "Communication", preselected: true, macOnly: true },
   { id: "findmy", displayName: "Find My", subtitle: "Track devices and tags", category: "Communication", preselected: false },
   { id: "maps", displayName: "Maps", subtitle: "Geocode, POIs, routes, and timezones", category: "Communication", preselected: false },
   { id: "spotify", displayName: "Spotify", subtitle: "Play, search, queue, and playlists", category: "Media", preselected: true },

@@ -36,23 +36,27 @@ const fn builtin(
     }
 }
 
+const fn mac_only(id: &'static str, display_name: &'static str, snippet: &'static str) -> SkillDef {
+    if cfg!(target_os = "macos") {
+        builtin(id, display_name, snippet, None, None)
+    } else {
+        unavailable(id, display_name)
+    }
+}
+
 const GH_NOTE: Option<&str> = Some("Install GitHub CLI (gh) and run gh auth login.");
 
 pub const CATALOG: &[SkillDef] = &[
     unavailable("google-workspace", "Google Workspace"),
-    builtin(
+    mac_only(
         "apple-notes",
         "Apple Notes",
         "Use run_shell with osascript targeting \"Notes\" to list, search, read, create, or update Apple Notes.",
-        None,
-        None,
     ),
-    builtin(
+    mac_only(
         "apple-reminders",
         "Apple Reminders",
         "Use run_shell with osascript targeting \"Reminders\" to list reminder lists and reminders, add items, or mark them completed.",
-        None,
-        None,
     ),
     unavailable("notion", "Notion"),
     builtin(
@@ -124,12 +128,10 @@ pub const CATALOG: &[SkillDef] = &[
         Some("blender"),
         Some("Install Blender and ensure the blender binary is available."),
     ),
-    builtin(
+    mac_only(
         "imessage",
         "iMessage",
         "Use run_shell with osascript targeting \"Messages\" to inspect recent chats or prepare a message; never send without explicit user confirmation.",
-        None,
-        None,
     ),
     unavailable("findmy", "Find My"),
     builtin(
