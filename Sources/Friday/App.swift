@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launchedAtLogin = false
     private var registered: Set<Permissions.Kind> = []
     private var quitConfirmed = false
+    private var keepChat = false
     private let launchedAt = Date()
     private var menuPublisher: Timer?
     private var publishedMenu = Data()
@@ -56,8 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Log.write("app: quitting")
-        FridayAgents.runningApp?.terminate()
-        try? FileManager.default.removeItem(at: FridayAgents.menuFile)
+        if !keepChat {
+            FridayAgents.runningApp?.terminate()
+            try? FileManager.default.removeItem(at: FridayAgents.menuFile)
+        }
         Chat.shared.consolidateCurrent()
         Memory.shared.flushGit()
         AgentBridge.shared.stop()
@@ -377,11 +380,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func restart(unattended: Bool = false) {
         Task { @MainActor in
             let running = await Subagents.shared.runningAgentThreads()
-            if running > 0 {
-                if unattended { agent.state.nudge = Self.restartNote; return }
-                guard confirmStopping(running, action: "Restart") else { return }
+            var withChat = FridayAgents.runningApp != nil
+            if unattended {
+                if running > 0 { agent.state.nudge = Self.restartNote; return }
+            } else if withChat {
+                guard let both = askRestartChat(running) else { return }
+                withChat = both
             }
-            Log.write("app: restarting")
+            keepChat = FridayAgents.runningApp != nil && !withChat
+            Log.write("app: restarting\(keepChat ? " (chat kept)" : "")")
             let relaunch = Process()
             relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
             relaunch.environment = FridayAgents.environment
@@ -389,9 +396,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let swap = "if [ -d \"$3/Contents\" ]; then rm -rf \"$1.old\"; [ -e \"$1\" ] && mv \"$1\" \"$1.old\"; if mv \"$3\" \"$1\"; then rm -rf \"$1.old\" \"$4\"; else [ -e \"$1.old\" ] && mv \"$1.old\" \"$1\"; fi; fi"
             var script = wait
             // Friday's launch reads the project list, which takes the chat's data lock while no chat server runs, so the chat comes back first.
-            if let chat = FridayAgents.runningApp {
+            if withChat, let chat = FridayAgents.runningApp {
                 script += "; n=0; while { kill -0 \(chat.processIdentifier) 2>/dev/null || pgrep -f \"^($1|$4)/Contents/\" >/dev/null 2>&1; } && [ $n -lt 50 ]; do n=$((n+1)); sleep 0.2; done; \(swap); open -g -a \"$1\"; n=0; until [ -f \"$2\" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 0.2; done"
-            } else {
+            } else if !keepChat {
                 script += "; \(swap)"
             }
             script += "; open -n \"$0\" || { sleep 1; open -n \"$0\"; }"
@@ -400,6 +407,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do { try relaunch.run() } catch { Log.write("app: restart failed: \(error.localizedDescription)"); return }
             quitConfirmed = true
             NSApp.terminate(nil)
+        }
+    }
+
+    private func askRestartChat(_ running: Int) -> Bool? {
+        let alert = NSAlert()
+        alert.messageText = "Restart Friday Chat too?"
+        alert.informativeText = running == 0 ? "Friday Chat is open."
+            : running == 1 ? "An agent is still working. Restarting Friday Chat stops it; its thread is kept."
+            : "\(running) agents are still working. Restarting Friday Chat stops them; their threads are kept."
+        alert.addButton(withTitle: "Restart Both")
+        alert.addButton(withTitle: "Only Friday")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return true
+        case .alertSecondButtonReturn: return false
+        default: return nil
         }
     }
 
