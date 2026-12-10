@@ -479,6 +479,8 @@ final class Proactive {
                     return ["message": prompt.hasPrefix("Request: ") ? "Stub prompt answer" : "Stub brief"]
                 }
                 let context = decodeJSON(Data(prompt.utf8)) ?? [:]
+                if context["check"] as? String == "week" { return ["message": "Your week at a glance"] }
+                if (context["now"] as? String ?? "").hasPrefix("Sunday") { return ["message": "Sunday \(context["check"] ?? "")"] }
                 if let gone = (context["let_go"] as? [JSON])?.first {
                     return ["message": "I'll leave \(gone["topic"] ?? "") with you. Say \(gone["keyword"] ?? "") to pick it back up."]
                 }
@@ -551,7 +553,10 @@ final class Proactive {
               await check("second follow-up", at: date(17, 10), expects: ["Any news on the letter?"]),
               await check("third follow-up", at: date(20, 10), expects: ["Any news on the letter?"]),
               await check("let go", at: date(24, 10), expects: [letGo]),
-              proactive.store.loops?.isEmpty == true else { return false }
+              proactive.store.loops?.isEmpty == true,
+              await check("sunday morning", at: date(26, 10), expects: ["Sunday morning"]),
+              await check("no sunday evening slot", at: date(26, 20).addingTimeInterval(-5400), expects: []),
+              await check("week preview", at: date(26, 20), expects: ["Your week at a glance"]) else { return false }
         mailRound = 1
         guard await check("budget first", at: date(27, 10), expects: ["Heads-up: letter waiting"]) else { return false }
         mailRound = 2
