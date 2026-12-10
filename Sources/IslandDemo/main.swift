@@ -734,7 +734,7 @@ MainActor.assumeIsolated {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 MainActor.assumeIsolated {
                     print("DEMO_AGENT_LAUNCH_START")
-                    AgentEyesController.shared.sendOff(id: "demo-agent-launch", name: "Research", duration: 1.0)
+                    AgentEyesController.shared.sendOff(id: "demo-agent-launch", name: options.launch?.name ?? "Research", duration: 1.0)
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -742,11 +742,11 @@ MainActor.assumeIsolated {
                     let item = IslandPromptItem(
                         id: "demo-agent-launch",
                         kind: .agentFinished,
-                        agent: "Research",
+                        agent: options.launch?.name ?? "Research",
                         sessionID: "demo-agent-launch",
-                        sessionTitle: "Flight check",
-                        preview: "Found two nonstop departures tomorrow morning.",
-                        summary: "Found two nonstop departures tomorrow morning with seats open."
+                        sessionTitle: options.launch?.title ?? "Flight check",
+                        preview: options.launch?.summary ?? "Found two nonstop departures tomorrow morning.",
+                        summary: options.launch?.summary ?? "Found two nonstop departures tomorrow morning with seats open."
                     )
                     state.upsertLocalAgentPrompt(item)
                     print("DEMO_AGENT_LAUNCH_DOCKED")
@@ -850,9 +850,9 @@ MainActor.assumeIsolated {
     }
 
     if let screenShotPath = options.screenShotPath, let screen = NSScreen.main {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + options.shotAfter) {
             MainActor.assumeIsolated {
-                let scale = screen.backingScaleFactor
+                let scale = screen.backingScaleFactor * options.shotScale
                 let frame = screen.frame
                 guard let rep = NSBitmapImageRep(
                     bitmapDataPlanes: nil, pixelsWide: Int(frame.width * scale), pixelsHigh: Int(frame.height * scale),
@@ -868,7 +868,12 @@ MainActor.assumeIsolated {
                 for w in windows {
                     guard let view = w.contentView else { continue }
                     view.layoutSubtreeIfNeeded()
-                    guard let viewRep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                    guard let viewRep = NSBitmapImageRep(
+                        bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                    ) else { continue }
+                    viewRep.size = view.bounds.size
                     view.cacheDisplay(in: view.bounds, to: viewRep)
                     viewRep.draw(in: CGRect(x: w.frame.minX - frame.minX, y: w.frame.minY - frame.minY, width: w.frame.width, height: w.frame.height))
                 }

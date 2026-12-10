@@ -78,6 +78,9 @@ struct DemoOptions {
     var finished: (title: String, summary: String)?
     var track: (title: String, artist: String)?
     var screenShotPath: String?
+    var shotScale: CGFloat = 1
+    var shotAfter: TimeInterval = 2.4
+    var launch: (name: String, title: String, summary: String)?
 
     var holdsStaticState: Bool {
         fixedPhase != nil || edge != nil || hover || compose || animateHoverDelay != nil || animateComposeDelay != nil || nudge || agentNotice || agentQuestion || agentLongQuestion || agentFinished || agentShortFinished || agents || agentHome || agentHomeEmpty || agentLaunch || agentLaunchNotify || agentOpen != nil || zoo || micClosed || cursor || ink != nil || demoThrow || demoHoop || fridayOnboarding || notchWidgetDemo != nil
@@ -175,6 +178,23 @@ struct DemoOptions {
             case "--screen-shot":
                 if let val = next {
                     opts.screenShotPath = val
+                    i += 1
+                }
+            case "--shot-scale":
+                if let num = next.flatMap(Double.init) {
+                    opts.shotScale = CGFloat(max(1, num))
+                    i += 1
+                }
+            case "--shot-after":
+                if let num = next.flatMap(Double.init) {
+                    opts.shotAfter = max(0.1, num)
+                    i += 1
+                }
+            case "--launch":
+                if let val = next {
+                    let parts = val.components(separatedBy: "|")
+                    opts.agentLaunch = true
+                    opts.launch = (name: parts[0], title: parts.count > 1 ? parts[1] : parts[0], summary: parts.count > 2 ? parts[2] : "")
                     i += 1
                 }
             case "--agent-notice":
