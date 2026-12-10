@@ -33,6 +33,7 @@ export function UpdatesPage({
     initialData ?? DEFAULT_UPDATES,
   );
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [username, setUsername] = useState(initialData?.githubUsername ?? "");
   const [copiedCla, setCopiedCla] = useState(false);
 
@@ -50,6 +51,23 @@ export function UpdatesPage({
       );
     }
   }, [initialData]);
+
+  useEffect(() => {
+    if (!installing) return;
+    const timer = setInterval(() => {
+      void dashboardInvokeSafe<UpdatesSnapshot>("dashboard_updates_get").then(
+        apply,
+      );
+    }, 500);
+    return () => clearInterval(timer);
+  }, [installing]);
+
+  const installNow = () => {
+    setInstalling(true);
+    void dashboardInvokeSafe<UpdatesSnapshot>("dashboard_updates_install")
+      .then(apply)
+      .finally(() => setInstalling(false));
+  };
 
   const checkNow = () => {
     setChecking(true);
@@ -134,13 +152,15 @@ export function UpdatesPage({
               <button
                 type="button"
                 className="dash-btn dash-btn--primary"
-                onClick={() => void openExternalUrl(data.available?.url ?? "")}
+                disabled={installing}
+                onClick={installNow}
               >
-                Download Update
+                {installing ? "Installing…" : "Install Update"}
               </button>
               <button
                 type="button"
                 className="dash-btn"
+                disabled={installing}
                 onClick={() =>
                   void dashboardInvokeSafe<UpdatesSnapshot>(
                     "dashboard_updates_skip",

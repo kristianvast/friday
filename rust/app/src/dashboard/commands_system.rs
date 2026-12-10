@@ -2,7 +2,11 @@ use std::sync::{Arc, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use friday_core::capture::INDEFINITE_PAUSE;
-use friday_updater::{CheckOutcome, Updater, UpdaterConfig};
+use friday_core::log::Log;
+use friday_updater::{
+    CheckOutcome, UpdatePhase, Updater, UpdaterConfig, UpdaterError, VerifiedDownload,
+    VerifiedRelease,
+};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -144,13 +148,9 @@ pub(crate) fn dashboard_updates_get(dash: State<'_, Arc<DashboardState>>) -> Upd
 pub(crate) async fn dashboard_updates_check(
     dash: State<'_, Arc<DashboardState>>,
 ) -> Result<UpdatesSnapshot, String> {
-    let base = dash.settings.custom_update_url();
-    let base_opt = (!base.is_empty()).then_some(base.as_str());
-    let outcome = match DashboardState::current_build().and_then(|cur| {
-        UpdaterConfig::with_embedded_key(base_opt)
-            .and_then(Updater::new)
-            .map(|u| (u, cur))
-    }) {
+    let outcome = match DashboardState::current_build()
+        .and_then(|cur| release_updater(&dash).map(|u| (u, cur)))
+    {
         Ok((updater, cur)) => updater.check(&cur).await,
         Err(err) => Err(err),
     };
@@ -176,6 +176,106 @@ pub(crate) async fn dashboard_updates_check(
         }
     }
     Ok(build_updates_snapshot(&dash))
+}
+
+fn release_updater(dash: &DashboardState) -> Result<Updater, UpdaterError> {
+    let base = dash.settings.custom_update_url();
+    UpdaterConfig::with_embedded_key((!base.is_empty()).then_some(base.as_str()))
+        .and_then(Updater::new)
+}
+
+fn set_update_status(dash: &DashboardState, phase: &UpdatePhase) {
+    let mut guard = dash.updater.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.status_message = phase.menu_title(None);
+    guard.error_message = None;
+}
+
+#[tauri::command]
+pub(crate) async fn dashboard_updates_install(
+    app: AppHandle,
+    dash: State<'_, Arc<DashboardState>>,
+) -> Result<UpdatesSnapshot, String> {
+    let release = dash
+        .updater
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .available
+        .clone();
+    let Some(release) = release else {
+        return Ok(build_updates_snapshot(&dash));
+    };
+    match install_release(&dash, release).await {
+        Ok(()) => {
+            Log::write("updater: installing update, quitting");
+            app.exit(0);
+        }
+        Err(err) => {
+            Log::write(&format!("updater: install failed: {err}"));
+            let mut guard = dash.updater.lock().unwrap_or_else(PoisonError::into_inner);
+            guard.status_message.clear();
+            guard.error_message = Some(err.to_string());
+        }
+    }
+    Ok(build_updates_snapshot(&dash))
+}
+
+async fn install_release(
+    dash: &DashboardState,
+    release: VerifiedRelease,
+) -> Result<(), UpdaterError> {
+    let updater = release_updater(dash)?;
+    let staging = dash.home.path().join("updates");
+    let download = updater
+        .download_verified(release, &staging, |p| {
+            set_update_status(
+                dash,
+                &UpdatePhase::Downloading {
+                    downloaded: p.downloaded,
+                    total: p.total,
+                },
+            );
+        })
+        .await?;
+    set_update_status(dash, &UpdatePhase::Installing);
+    install_download(&download)
+}
+
+#[cfg(windows)]
+fn install_download(download: &VerifiedDownload) -> Result<(), UpdaterError> {
+    use friday_updater::{
+        DeferredWindowsInstallOptions, EXPECTED_WINDOWS_SIGNER, SystemAuthenticodeVerifier,
+        schedule_deferred_windows_setup, verify_windows_setup,
+    };
+    let setup = verify_windows_setup(
+        download,
+        &SystemAuthenticodeVerifier,
+        EXPECTED_WINDOWS_SIGNER,
+    )?;
+    schedule_deferred_windows_setup(
+        &setup,
+        DeferredWindowsInstallOptions::for_current_process(true),
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn install_download(download: &VerifiedDownload) -> Result<(), UpdaterError> {
+    use friday_updater::{
+        LinuxInstallOptions, LinuxInstallRoots, install_linux_atomic, spawn_linux_relaunch,
+    };
+    let report = install_linux_atomic(
+        download,
+        &LinuxInstallRoots::from_env()?,
+        LinuxInstallOptions::default(),
+    )?;
+    spawn_linux_relaunch(&report.bin_path, std::process::id())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn install_download(download: &VerifiedDownload) -> Result<(), UpdaterError> {
+    Err(UpdaterError::InstallFailed {
+        path: download.staged_path().to_path_buf(),
+        message: "in-app install runs only on Windows and Linux".to_owned(),
+    })
 }
 
 #[tauri::command]

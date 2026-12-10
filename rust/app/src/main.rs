@@ -178,6 +178,7 @@ fn main() -> tauri::Result<()> {
             dashboard::commands_system::dashboard_privacy_set_startup,
             dashboard::commands_system::dashboard_updates_get,
             dashboard::commands_system::dashboard_updates_check,
+            dashboard::commands_system::dashboard_updates_install,
             dashboard::commands_system::dashboard_updates_skip,
             dashboard::commands_system::dashboard_updates_set_github_username,
             dashboard::commands_system::dashboard_help_get,
