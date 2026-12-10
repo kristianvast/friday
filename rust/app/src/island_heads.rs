@@ -1,8 +1,5 @@
-use std::time::{Duration, Instant};
-
 pub(crate) const HEAD_GAP: f64 = 8.0;
 pub(crate) const HEAD_MARGIN: f64 = 8.0;
-pub(crate) const READ_AFTER: Duration = Duration::from_secs(5);
 pub(crate) const DEFAULT_HEAD_WIDTH: f64 = 48.0;
 pub(crate) const DEFAULT_HEAD_HEIGHT: f64 = 48.0;
 
@@ -67,8 +64,6 @@ pub(crate) struct HeadEntry {
     pub(crate) surface_width: f64,
     pub(crate) surface_height: f64,
     pub(crate) shows_card: bool,
-    pub(crate) card_pinned: bool,
-    pub(crate) compose_opened_at: Option<Instant>,
     pub(crate) frame: ScreenRect,
 }
 
@@ -80,12 +75,6 @@ pub(crate) struct StackContext {
     pub(crate) zoo_edge: Option<DropEdge>,
     pub(crate) zoo_frame: ScreenRect,
     pub(crate) mouse: Option<(f64, f64)>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CloseHeadCard {
-    pub(crate) id: String,
-    pub(crate) dismiss_viewed_finished: bool,
 }
 
 #[derive(Debug, Default)]
@@ -116,8 +105,6 @@ impl HeadStack {
             surface_width: DEFAULT_HEAD_WIDTH,
             surface_height: DEFAULT_HEAD_HEIGHT,
             shows_card: false,
-            card_pinned: false,
-            compose_opened_at: None,
             frame: ScreenRect::default(),
         });
         self.restack(ctx, Some(id))
@@ -130,44 +117,6 @@ impl HeadStack {
         self.heads.remove(pos);
         self.restack(ctx, None);
         true
-    }
-
-    pub(crate) fn claim_head_card(
-        &mut self,
-        id: &str,
-        explicit: bool,
-        now: Instant,
-    ) -> Option<Vec<CloseHeadCard>> {
-        if !self.heads.iter().any(|h| h.id == id) {
-            return Some(Vec::new());
-        }
-        if !explicit
-            && self
-                .heads
-                .iter()
-                .any(|h| h.id != id && h.shows_card && h.card_pinned)
-        {
-            return None;
-        }
-        let mut to_close = Vec::new();
-        for head in &mut self.heads {
-            if head.id != id && head.shows_card {
-                let viewed = head
-                    .compose_opened_at
-                    .is_some_and(|opened| now.saturating_duration_since(opened) >= READ_AFTER);
-                head.shows_card = false;
-                head.card_pinned = false;
-                head.compose_opened_at = None;
-                to_close.push(CloseHeadCard {
-                    id: head.id.clone(),
-                    dismiss_viewed_finished: viewed,
-                });
-            } else if head.id == id {
-                head.shows_card = true;
-                head.compose_opened_at = Some(now);
-            }
-        }
-        Some(to_close)
     }
 
     pub(crate) fn restack(&mut self, ctx: &StackContext, held_id: Option<&str>) -> DropPlacement {

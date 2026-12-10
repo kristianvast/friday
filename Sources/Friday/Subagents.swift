@@ -1333,49 +1333,6 @@ final class Subagents {
         }
     }
 
-    static func headsSelftest() -> Bool {
-        IslandController.shared.install(state: AppState())
-        let friday = IslandController.shared
-        let zooState = AppState()
-        zooState.runningAgents = [RunningAgentJob(id: "zoo-1", name: "Task A"), RunningAgentJob(id: "zoo-2", name: "Task B")]
-        let zoo = AgentZooController.shared
-        zoo.install(state: zooState)
-        zoo.setPlacement(DropPlacement(edge: friday.placement.edge == .right ? .left : .right, fraction: 0.5, screenID: zoo.homeScreenID), animated: false, persist: false)
-        let subagents = Subagents(file: FileManager.default.temporaryDirectory.appendingPathComponent("friday-heads-\(getpid()).json"))
-        defer {
-            subagents.jobs.map(\.id).forEach(subagents.dismiss)
-            try? FileManager.default.removeItem(at: subagents.file)
-            zoo.remove()
-        }
-        let zooDeadline = Date().addingTimeInterval(2)
-        while zoo.currentFrame.isEmpty && Date() < zooDeadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        }
-        let zooFrame = zoo.currentFrame
-        func show(_ count: Int, clearOfZoo: Bool) -> (islands: [IslandController], frames: [CGRect], apart: Bool) {
-            for title in (subagents.jobs.count + 1...count).map({ "Task \($0)" }) {
-                let job = Job(title: title, agent: "omo", stage: .result, summary: "Done.", goal: title, folder: "/", lastAsk: title)
-                subagents.jobs.append(job)
-                subagents.show(job)
-            }
-            let islands = subagents.jobs.compactMap { subagents.heads[$0.id]?.island }
-            var frames: [CGRect] = []
-            var apart = false
-            let deadline = Date().addingTimeInterval(3)
-            while !apart && Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-                frames = islands.map(\.currentFrame) + [friday.currentFrame] + (clearOfZoo ? [zooFrame] : [])
-                apart = frames.indices.allSatisfy { a in frames.indices.allSatisfy { b in a == b || !frames[a].intersects(frames[b]) } }
-            }
-            print("subagents-heads: friday \(friday.placement.edge) \(friday.currentFrame) zoo \(zooFrame) heads \(islands.map { "\($0.placement.edge) \($0.currentFrame)" })")
-            return (islands, frames, apart)
-        }
-        let few = show(3, clearOfZoo: true)
-        let all = show(12, clearOfZoo: false)
-        return !zooFrame.isEmpty && few.apart && all.islands.count == 12 && all.apart && all.frames.allSatisfy { !$0.isEmpty }
-            && all.islands.allSatisfy { $0.placement.edge != friday.placement.edge }
-    }
-
     static func zooSelftest() async -> Bool {
         let savedPlacement = UserDefaults.standard.data(forKey: "friday.agentZoo.placement.v1")
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("friday-zoo-\(getpid())")

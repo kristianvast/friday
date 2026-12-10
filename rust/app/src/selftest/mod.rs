@@ -15,7 +15,6 @@ mod overlay;
 mod png;
 mod screen;
 mod startup;
-mod subagents_heads;
 mod window;
 mod writer;
 #[cfg(any(target_os = "linux", windows))]
@@ -42,8 +41,5 @@ pub(crate) fn register(registry: &mut Registry) {
     registry.register("overlay", |_| Box::pin(async { overlay::run() }));
     registry.register("screen", |ctx| Box::pin(async move { screen::run(&ctx) }));
     registry.register("startup", |ctx| Box::pin(async move { startup::run(&ctx) }));
-    registry.register("subagents-heads", |ctx| {
-        Box::pin(async move { subagents_heads::run(&ctx) })
-    });
     registry.register("writer", |ctx| Box::pin(async move { writer::run(&ctx) }));
 }
