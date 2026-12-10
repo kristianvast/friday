@@ -23,10 +23,14 @@ impl TextField for WindowsField {
             let pid = unsafe { field.element.CurrentProcessId() }.map_err(field_error)?;
             // SAFETY: [COM lifetime] The returned rectangle is an owned value in physical pixels.
             let rect = unsafe { field.element.CurrentBoundingRectangle() }.map_err(field_error)?;
-            let (text, selection) = if field.secure {
-                (String::new(), CharRange { start: 0, len: 0 })
+            let none = CharRange { start: 0, len: 0 };
+            let (text, selection, readable) = if field.secure {
+                (String::new(), none, true)
             } else {
-                read_text(&field.element)?
+                match read_text(&field.element) {
+                    Ok((text, selection)) => (text, selection, true),
+                    Err(_) => (String::new(), none, false),
+                }
             };
             Ok(Some(FieldText {
                 app: format!("pid:{pid}"),
@@ -39,62 +43,77 @@ impl TextField for WindowsField {
                     height: f64::from(rect.bottom) - f64::from(rect.top),
                 }),
                 secure: field.secure,
+                readable,
             }))
         })
     }
 
     fn write(&self, text: &str, mode: WriteMode) -> Result<(), PlatformError> {
         with_automation(|automation| {
-            let field = focused_edit(automation)?.ok_or_else(|| {
-                PlatformError::unsupported("write focused field", "no focused edit control")
-            })?;
-            if field.secure {
+            let field = focused_edit(automation)?;
+            if field.as_ref().is_some_and(|field| field.secure) {
                 return Err(PlatformError::Denied {
                     what: "write secure field",
                 });
             }
-            let value: Option<a::IUIAutomationValuePattern> =
-                pattern(&field.element, a::UIA_ValuePatternId)?;
-            if let Some(value) = &value {
-                // SAFETY: [COM lifetime] The value belongs to the non-password element in this apartment.
-                if unsafe { value.CurrentIsReadOnly() }
-                    .map_err(field_error)?
-                    .as_bool()
-                {
-                    return Err(PlatformError::Denied {
-                        what: "write read-only field",
-                    });
+            match mode {
+                WriteMode::Insert => type_lines(text),
+                WriteMode::Retype(erase) => {
+                    for _ in 0..erase {
+                        input::hotkey(&[Key::Backspace])?;
+                    }
+                    type_lines(text)
                 }
-            }
-            let current = focused_edit(automation)?.ok_or_else(|| {
-                PlatformError::unsupported("write focused field", "focus changed")
-            })?;
-            // SAFETY: [COM lifetime] The two live proxies are valid in this same apartment.
-            let same = unsafe { automation.CompareElements(&field.element, &current.element) }
-                .map_err(field_error)?;
-            if !same.as_bool() || current.secure {
-                return Err(PlatformError::Denied {
-                    what: "write field after focus changed",
-                });
-            }
-            match (mode, value) {
-                (WriteMode::ReplaceAll, Some(value)) => {
-                    let text = BSTR::from(text);
-                    // SAFETY: [Buffer lifetime] The live value proxy borrows the BSTR for this call.
-                    unsafe { value.SetValue(&text) }.map_err(field_error)
-                }
-                (WriteMode::ReplaceAll, None) => {
+                WriteMode::ReplaceAll => {
+                    if let Some(field) = &field
+                        && set_value(&field.element, text)?
+                    {
+                        return Ok(());
+                    }
                     input::hotkey(&[Key::Control, Key::Char('a')])?;
                     if text.is_empty() {
                         input::hotkey(&[Key::Backspace])
                     } else {
-                        input::type_text(text)
+                        type_lines(text)
                     }
                 }
-                (WriteMode::Insert, _) => input::type_text(text),
             }
         })
     }
+}
+
+fn set_value(element: &a::IUIAutomationElement, text: &str) -> Result<bool, PlatformError> {
+    let Some(value) = pattern::<a::IUIAutomationValuePattern>(element, a::UIA_ValuePatternId)?
+    else {
+        return Ok(false);
+    };
+    // SAFETY: [COM lifetime] The value belongs to the non-password element in this apartment.
+    if unsafe { value.CurrentIsReadOnly() }
+        .map_err(field_error)?
+        .as_bool()
+    {
+        return Ok(false);
+    }
+    let wanted = BSTR::from(text);
+    // SAFETY: [Buffer lifetime] The live value proxy borrows the BSTR for this call.
+    if unsafe { value.SetValue(&wanted) }.is_err() {
+        return Ok(false);
+    }
+    // SAFETY: [COM lifetime] Reading back through the same live proxy.
+    let now = unsafe { value.CurrentValue() }.map_err(field_error)?;
+    Ok(now.to_string().replace('\r', "") == text.replace('\r', ""))
+}
+
+fn type_lines(text: &str) -> Result<(), PlatformError> {
+    for (index, line) in text.replace('\r', "").split('\n').enumerate() {
+        if index > 0 {
+            input::hotkey(&[Key::Shift, Key::Enter])?;
+        }
+        if !line.is_empty() {
+            input::type_text(line)?;
+        }
+    }
+    Ok(())
 }
 
 fn field_error(error: Error) -> PlatformError {

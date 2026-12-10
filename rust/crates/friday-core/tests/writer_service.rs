@@ -9,9 +9,9 @@ use friday_core::settings::Settings;
 use friday_core::talk::{GestureEvent, Route};
 use friday_core::writer::{
     ClarifyTurn, DictationTranscriber, FIELD_FACE_ENABLED_KEY, FieldFacePhase, Generation,
-    MemoryClipboard, MemoryFixtureHarness, MemoryTextField, NullWindowContext, PayloadContext,
-    Replacement, Scope, VoiceFaceInput, WriterDeps, WriterError, WriterFuture, WriterMode,
-    WriterModel, WriterModelInput, WriterOutcome, WriterService, WriterTarget, WriterToolHandler,
+    MemoryFixtureHarness, MemoryTextField, NullWindowContext, PayloadContext, Replacement, Scope,
+    VoiceFaceInput, WriterDeps, WriterError, WriterFuture, WriterMode, WriterModel,
+    WriterModelInput, WriterOutcome, WriterService, WriterTarget, WriterToolHandler,
     apply_replacement, build_payload, classify_request, compute_field_face, format_edit_bar_words,
     is_blank, is_draft_unfinished, parse_generation, run_writer_scenarios,
 };
@@ -182,6 +182,7 @@ fn field_face_respects_setting_busy_edit_bar_and_typing_bounce() -> TestResult {
             height: 36.0,
         }),
         secure: false,
+        readable: true,
     };
     let earlier = Instant::now();
     let now = earlier + Duration::from_millis(40);
@@ -238,7 +239,6 @@ async fn dictation_and_recent_words_and_tool_handler_work_end_to_end() -> TestRe
         }))),
         memory,
         settings,
-        clipboard: Arc::new(MemoryClipboard::new()),
         window_context: Arc::new(NullWindowContext),
         dictation: Arc::new(FakeDictation(Ok(
             "Please move the meeting to Thursday afternoon.".to_owned(),

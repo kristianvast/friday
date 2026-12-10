@@ -82,8 +82,6 @@ export function WriterOverlay() {
       : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -101,17 +99,9 @@ export function WriterOverlay() {
         setDraft("");
       }
     });
-    const unlistenSend = listen<unknown>("writer-send-requested", () => {
-      void invoke("writer_submit", {
-        instruction: draftRef.current,
-        dictated: false,
-        guessIfEmpty: true,
-      }).catch(() => undefined);
-    });
     return () => {
       active = false;
       void unlistenState.then((fn) => fn());
-      void unlistenSend.then((fn) => fn());
     };
   }, []);
 

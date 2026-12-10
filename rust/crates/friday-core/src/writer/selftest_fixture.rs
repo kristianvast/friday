@@ -100,6 +100,7 @@ impl TextField for MemoryTextField {
                     height: 120.0,
                 }),
                 secure: false,
+                readable: true,
             },
             FixtureSlot::Field => FieldText {
                 app: "Friday writer selftest".to_owned(),
@@ -115,6 +116,7 @@ impl TextField for MemoryTextField {
                     height: 28.0,
                 }),
                 secure: false,
+                readable: true,
             },
             FixtureSlot::Secure => FieldText {
                 app: "Friday writer selftest".to_owned(),
@@ -127,6 +129,7 @@ impl TextField for MemoryTextField {
                     height: 28.0,
                 }),
                 secure: true,
+                readable: true,
             },
         };
         Ok(Some(field))
@@ -141,7 +144,7 @@ impl TextField for MemoryTextField {
             FixtureSlot::Field => {
                 match mode {
                     WriteMode::ReplaceAll => text.clone_into(&mut g.field),
-                    WriteMode::Insert => g.field.push_str(text),
+                    WriteMode::Insert | WriteMode::Retype(_) => g.field.push_str(text),
                 }
                 Ok(())
             }
@@ -154,7 +157,7 @@ impl TextField for MemoryTextField {
                             len: 0,
                         };
                     }
-                    WriteMode::Insert => {
+                    WriteMode::Insert | WriteMode::Retype(_) => {
                         let sel = g.view_sel;
                         g.view = apply_replacement(&g.view, sel, text);
                         g.view_sel = CharRange {

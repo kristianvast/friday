@@ -83,21 +83,12 @@ pub enum Generation {
     Clarify(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeliverOutcome {
-    Applied,
-    CopiedToClipboard,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriterOutcome {
     Applied {
         scope: Scope,
         inserted: bool,
         chars: usize,
-    },
-    CopiedToClipboard {
-        scope: Scope,
     },
     Clarifying {
         question: String,
@@ -198,8 +189,6 @@ pub enum WriterError {
     PasswordField,
     #[error("{NO_FIELD_MESSAGE}")]
     NoField,
-    #[error("The original field is no longer focused.")]
-    FocusLost,
     #[error("The writer is busy in that field.")]
     Busy,
     #[error("No text to write.")]

@@ -6,7 +6,7 @@ use friday_core::writer::{UiRect, WriterMode, WriterUiSnapshot};
 use tauri::PhysicalPosition;
 use tauri::webview::PageLoadEvent;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 pub(crate) const WRITER_LABEL: &str = "writer";
@@ -44,6 +44,70 @@ pub(crate) fn sync(app: &AppHandle, snapshot: &WriterUiSnapshot) {
             Log::write(&format!("writer: emit writer-state failed: {err}"));
         }
     });
+}
+
+#[cfg_attr(
+    not(windows),
+    expect(
+        clippy::unused_async,
+        reason = "only Windows waits for the old window to come back"
+    )
+)]
+pub(crate) async fn hand_back_focus(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(WRITER_LABEL) {
+        let _hidden = win.hide();
+    }
+    #[cfg(windows)]
+    foreground::restore().await;
+}
+
+#[cfg(windows)]
+mod foreground {
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::time::Duration;
+
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+
+    static PREVIOUS: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    fn front() -> *mut c_void {
+        // SAFETY: [FFI contract] GetForegroundWindow has no preconditions.
+        unsafe { GetForegroundWindow() }
+    }
+
+    pub(super) fn remember(own: *mut c_void) {
+        let front = front();
+        if !front.is_null() && front != own {
+            PREVIOUS.store(front, Ordering::Relaxed);
+        }
+    }
+
+    fn raise_previous() -> bool {
+        let previous = PREVIOUS.load(Ordering::Relaxed);
+        if previous.is_null() {
+            return false;
+        }
+        // SAFETY: [FFI contract] A stale HWND is rejected by the OS; Friday is in front, so it may hand over.
+        let _raised = unsafe { SetForegroundWindow(previous) };
+        true
+    }
+
+    fn previous_in_front() -> bool {
+        front() == PREVIOUS.load(Ordering::Relaxed)
+    }
+
+    pub(super) async fn restore() {
+        if !raise_previous() {
+            return;
+        }
+        for _ in 0..50 {
+            if previous_in_front() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
 }
 
 #[cfg(any(target_os = "linux", windows))]
@@ -207,7 +271,7 @@ fn configure_floating(
         use gtk::cairo::Region;
         use gtk::prelude::WidgetExt;
         use gtk_layer_shell::{Edge, KeyboardMode, LayerShell};
-        let _sized = win.set_size(PhysicalSize::new(width, height));
+        let _sized = win.set_size(LogicalSize::new(width, height));
         if let Ok(gtk_win) = win.gtk_window() {
             if gtk_layer_shell::is_supported() {
                 #[expect(
@@ -233,11 +297,15 @@ fn configure_floating(
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _sized = win.set_size(PhysicalSize::new(width, height));
+        let _sized = win.set_size(LogicalSize::new(width, height));
         let _pos = win.set_position(PhysicalPosition::new(x, y));
         let _focusable = win.set_focusable(focus_keyboard);
         let _click = win.set_ignore_cursor_events(!interactive);
         if focus_keyboard {
+            #[cfg(windows)]
+            if let Ok(hwnd) = win.hwnd() {
+                foreground::remember(hwnd.0);
+            }
             let _focused = win.set_focus();
         }
     }

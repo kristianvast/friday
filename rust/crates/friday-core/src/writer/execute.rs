@@ -8,11 +8,11 @@ use super::field_face::VoiceFaceInput;
 use super::ports::{VertexWriterModel, WriterModelInput};
 use super::request::{PayloadContext, build_payload, classify_request, parse_generation};
 use super::service::WriterService;
-use super::state::{apply_status, build_clarify_editor, mode_from_editor};
+use super::state::{build_clarify_editor, mode_from_editor};
 use super::text_ops::is_blank;
 use super::types::{
-    ClarifyTurn, DeliverOutcome, Generation, Replacement, UiRect, WriterError, WriterMode,
-    WriterOutcome, WriterRequest, WriterTarget,
+    ClarifyTurn, Generation, Replacement, UiRect, WriterError, WriterMode, WriterOutcome,
+    WriterRequest, WriterTarget,
 };
 
 impl WriterService {
@@ -150,26 +150,17 @@ impl WriterService {
         };
         match deliver_text(
             &*self.deps.field,
-            &*self.deps.clipboard,
             &request.target,
             range,
             &replacement.text,
+            replacement.erase,
         ) {
-            Ok(DeliverOutcome::Applied) => {
+            Ok(()) => {
                 self.clear_after_success(generation_id);
                 Ok(WriterOutcome::Applied {
                     scope: request.scope,
                     inserted: replacement.insert,
                     chars: replacement.text.chars().count(),
-                })
-            }
-            Ok(DeliverOutcome::CopiedToClipboard) => {
-                self.finish_clipboard_notice(
-                    generation_id,
-                    request.target.bounds.map(UiRect::from),
-                );
-                Ok(WriterOutcome::CopiedToClipboard {
-                    scope: request.scope,
                 })
             }
             Err(err) => {
@@ -214,20 +205,6 @@ impl WriterService {
         let _sent = self.ui_tx.send(snap);
     }
 
-    fn finish_clipboard_notice(&self, generation_id: u64, anchor: Option<UiRect>) {
-        let text = "Result on clipboard — the edit couldn’t be confirmed.".to_owned();
-        let snap = self.with_state(|s| {
-            if s.generation == generation_id {
-                s.busy = false;
-                s.editor = None;
-                apply_status(s, text, anchor);
-                self.sync_field_face_locked(s, None, VoiceFaceInput::default());
-            }
-            s.ui.clone()
-        });
-        let _sent = self.ui_tx.send(snap);
-    }
-
     fn finish_with_error(&self, err: &WriterError, anchor: Option<UiRect>) {
         self.with_state(|s| {
             s.busy = false;
@@ -247,10 +224,6 @@ fn log_outcome(app: &str, outcome: &Result<WriterOutcome, WriterError>, elapsed_
             "writer: {app} scope={} {} {chars} chars ({elapsed_ms} ms)",
             scope.as_str(),
             if *inserted { "inserted" } else { "replaced" }
-        )),
-        Ok(WriterOutcome::CopiedToClipboard { scope }) => Log::write(&format!(
-            "writer: {app} scope={} copied to clipboard ({elapsed_ms} ms)",
-            scope.as_str()
         )),
         Ok(WriterOutcome::Clarifying { round, question }) => Log::write(&format!(
             "writer: {app} clarify round {round}: {question} ({elapsed_ms} ms)"

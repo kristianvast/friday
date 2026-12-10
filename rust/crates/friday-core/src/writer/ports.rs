@@ -1,7 +1,7 @@
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use friday_setup::config::WRITER_MODEL;
@@ -112,36 +112,6 @@ impl WriterModel for VertexWriterModel {
                 .await
                 .map_err(|err| WriterError::Model(err.to_string()))
         })
-    }
-}
-
-pub trait FieldClipboard: Send + Sync + fmt::Debug {
-    fn read_text(&self) -> Option<String>;
-    fn write_text(&self, text: &str) -> bool;
-}
-
-#[derive(Debug, Default)]
-pub struct MemoryClipboard {
-    text: Mutex<Option<String>>,
-}
-
-impl MemoryClipboard {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
-impl FieldClipboard for MemoryClipboard {
-    fn read_text(&self) -> Option<String> {
-        self.text
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    fn write_text(&self, text: &str) -> bool {
-        *self.text.lock().unwrap_or_else(PoisonError::into_inner) = Some(text.to_owned());
-        true
     }
 }
 

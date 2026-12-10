@@ -15,12 +15,16 @@ pub struct FieldText {
     pub bounds: Option<Rect>,
     /// Password fields are never read: `text` is empty when this is set.
     pub secure: bool,
+    /// False when the field takes typing but its text can't be read (`text` is empty).
+    pub readable: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteMode {
     Insert,
     ReplaceAll,
+    /// Deletes this many characters before the caret, then inserts.
+    Retype(usize),
 }
 
 pub trait TextField: Send + Sync {

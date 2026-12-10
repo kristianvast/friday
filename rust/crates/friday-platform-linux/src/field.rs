@@ -56,6 +56,7 @@ impl TextField for Field {
             selection,
             bounds: None,
             secure: focused.secure,
+            readable: true,
         }))
     }
 
@@ -69,9 +70,14 @@ impl TextField for Field {
         let edit = proxy(&bus, &focused.object, EDITABLE_TEXT)?;
         let changed: bool = match mode {
             WriteMode::ReplaceAll => edit.call("SetTextContents", &(value,)).map_err(bus_error)?,
-            WriteMode::Insert => {
+            WriteMode::Insert | WriteMode::Retype(_) => {
                 let text = proxy(&bus, &focused.object, TEXT)?;
-                let (start, end) = selection(&text)?;
+                let (mut start, end) = selection(&text)?;
+                if let WriteMode::Retype(erase) = mode {
+                    let erase =
+                        i32::try_from(erase).map_err(|error| PlatformError::failed(WHAT, error))?;
+                    start = start.saturating_sub(erase).max(0);
+                }
                 if start != end {
                     let deleted: bool =
                         edit.call("DeleteText", &(start, end)).map_err(bus_error)?;

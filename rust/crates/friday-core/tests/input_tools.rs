@@ -110,6 +110,7 @@ fn fixture_tools() -> (Arc<FakeInput>, Arc<FakeField>, InputTools) {
         selection: CharRange { start: 11, len: 0 },
         bounds: None,
         secure: false,
+        readable: true,
     }))));
     let tools = InputTools::new(
         Arc::clone(&fake_input) as Arc<dyn Input>,

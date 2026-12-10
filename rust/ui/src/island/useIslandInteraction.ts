@@ -1,6 +1,8 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorShakeOffset } from "../physics/spring";
 import type { AppState, DropAction } from "../state/appState";
+import { isTauriRuntime } from "../state/outbound";
 import { ISLAND_MOTION } from "../theme/tokens";
 
 export interface InteractionConfig {
@@ -207,6 +209,19 @@ export function useIslandInteraction({
     setHoveredAction(null);
     setVisibleTooltipAction(null);
   };
+
+  const pointerHandlers = useRef({ enter: handlePointerEnter, leave: handlePointerLeave });
+  pointerHandlers.current = { enter: handlePointerEnter, leave: handlePointerLeave };
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const unlisten = listen<boolean>("island-pointer", (event) => {
+      if (event.payload) pointerHandlers.current.enter();
+      else pointerHandlers.current.leave();
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
 
   return {
     isPointerOver,

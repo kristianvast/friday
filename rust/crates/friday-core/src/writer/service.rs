@@ -2,23 +2,22 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime};
 
-use friday_platform::TextField;
+use friday_platform::{CharRange, TextField};
 use tokio::sync::watch;
 
-use crate::log::Log;
 use crate::mask::mask_secrets;
 use crate::memory::Memory;
 use crate::settings::Settings;
 use crate::talk::Route;
 
-use super::deliver::{focus_matches, snapshot_focused, target_from_field};
+use super::deliver::{snapshot_focused, target_from_field};
 use super::field_face::{VoiceFaceInput, compute_field_face};
-use super::ports::{DictationTranscriber, FieldClipboard, WindowContextProvider, WriterModel};
+use super::ports::{DictationTranscriber, WindowContextProvider, WriterModel};
 use super::state::{ActiveEditor, WriterState, apply_status, mode_from_editor};
 use super::text_ops::format_edit_bar_words;
 use super::types::{
     ClarifyTurn, EDIT_IDLE_HINT, EditBarWords, RECENT_WORDS_TTL_SECS, UiRect, WriterError,
-    WriterMode, WriterOutcome, WriterUiSnapshot,
+    WriterMode, WriterOutcome, WriterTarget, WriterUiSnapshot,
 };
 
 pub struct WriterDeps {
@@ -26,7 +25,6 @@ pub struct WriterDeps {
     pub model: Arc<dyn WriterModel>,
     pub memory: Arc<Memory>,
     pub settings: Arc<Settings>,
-    pub clipboard: Arc<dyn FieldClipboard>,
     pub window_context: Arc<dyn WindowContextProvider>,
     pub dictation: Arc<dyn DictationTranscriber>,
 }
@@ -171,16 +169,21 @@ impl WriterService {
             });
         }
         let current = match self.deps.field.focused() {
-            Ok(Some(field)) if focus_matches(&editor.target, &field) => target_from_field(field),
-            _ => {
-                Log::write("writer: edit cancelled: original field no longer focused");
+            Ok(Some(field)) if field.secure => {
                 self.cancel();
                 self.set_status(
-                    WriterError::FocusLost.to_string(),
+                    WriterError::PasswordField.to_string(),
                     editor.target.bounds.map(UiRect::from),
                 );
-                return Err(WriterError::FocusLost);
+                return Err(WriterError::PasswordField);
             }
+            Ok(Some(field)) => target_from_field(field),
+            _ => WriterTarget {
+                text: String::new(),
+                selection: CharRange { start: 0, len: 0 },
+                paste: true,
+                ..editor.target.clone()
+            },
         };
         let (next_instruction, next_dictated, next_clarifications) =
             if let Some(question) = editor.clarify_question {

@@ -7,7 +7,7 @@ use super::deliver::{deliver_text, snapshot_focused};
 use super::ports::{WriterFuture, WriterToolHandler};
 use super::service::WriterService;
 use super::text_ops::slice_chars;
-use super::types::{DeliverOutcome, NO_FIELD_MESSAGE, WriterError};
+use super::types::{NO_FIELD_MESSAGE, WriterError};
 
 impl WriterService {
     pub fn read_field(&self) -> Value {
@@ -46,14 +46,8 @@ impl WriterService {
         } else {
             target.selection
         };
-        match deliver_text(
-            &*self.deps.field,
-            &*self.deps.clipboard,
-            &target,
-            range,
-            text,
-        ) {
-            Ok(DeliverOutcome::Applied) => {
+        match deliver_text(&*self.deps.field, &target, range, text, 0) {
+            Ok(()) => {
                 let mut result = json!({
                     "app": target.app,
                     "written": text.chars().count(),
@@ -69,9 +63,6 @@ impl WriterService {
                 }
                 result
             }
-            Ok(DeliverOutcome::CopiedToClipboard) => json!({
-                "error": format!("Couldn't confirm the edit in {}; the text is on the clipboard.", target.app)
-            }),
             Err(err) => json!({ "error": err.to_string() }),
         }
     }

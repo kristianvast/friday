@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use tauri::{PhysicalPosition, WebviewWindow};
+use friday_core::log::Log;
+use tauri::{Emitter, Manager, PhysicalPosition, WebviewWindow};
 
 use super::HitRect;
 
@@ -8,6 +9,8 @@ const POLL: Duration = Duration::from_millis(33);
 
 /// Windows cannot give a window a clickable shape, so the whole window lets
 /// clicks through and is switched back on while the pointer is over a `HitRect`.
+/// The page hears `island-pointer` too, so hover does not depend on `WebView2`
+/// noticing the pointer enter a window that was letting clicks through.
 pub(super) fn place(window: &WebviewWindow) -> tauri::Result<()> {
     if let Some(monitor) = window.primary_monitor()? {
         let free = f64::from(monitor.size().width) - f64::from(window.outer_size()?.width);
@@ -18,15 +21,30 @@ pub(super) fn place(window: &WebviewWindow) -> tauri::Result<()> {
     let watched = window.clone();
     std::thread::spawn(move || {
         let mut over = false;
-        while let Ok(now) = pointer_over(&watched) {
-            if now != over {
-                if let Err(error) = watched.set_ignore_cursor_events(!now) {
-                    eprintln!("island: {error}");
-                    break;
-                }
-                over = now;
-            }
+        let mut failing = false;
+        loop {
             std::thread::sleep(POLL);
+            if watched.get_webview_window(watched.label()).is_none() {
+                return;
+            }
+            let now = match pointer_over(&watched) {
+                Ok(now) => now,
+                Err(error) => {
+                    if !failing {
+                        Log::write(&format!(
+                            "island: pointer watch for {}: {error}",
+                            watched.label()
+                        ));
+                    }
+                    failing = true;
+                    continue;
+                }
+            };
+            failing = false;
+            if now != over && watched.set_ignore_cursor_events(!now).is_ok() {
+                over = now;
+                let _sent = watched.emit_to(watched.label(), "island-pointer", now);
+            }
         }
     });
     Ok(())

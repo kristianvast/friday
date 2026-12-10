@@ -9,9 +9,7 @@ use crate::home::FridayHome;
 use crate::memory::Memory;
 use crate::settings::Settings;
 
-use super::ports::{
-    FieldClipboard, MemoryClipboard, NullDictationTranscriber, NullWindowContext, WriterModel,
-};
+use super::ports::{NullDictationTranscriber, NullWindowContext, WriterModel};
 use super::selftest_fixture::{MemoryFixtureHarness, WriterFixtureHarness};
 use super::selftest_flows::run_panel_and_safety_flows;
 use super::selftest_gestures::run_gesture_matrix;
@@ -137,20 +135,18 @@ pub async fn run_writer_scenarios(
 ) -> bool {
     let gestures = run_gesture_matrix();
     let scripted = Arc::new(ScriptedWriterModel::default());
-    let clipboard = Arc::new(MemoryClipboard::new());
     let memory = Arc::new(Memory::new(home.path()));
     let writer = WriterService::new(WriterDeps {
         field: harness.text_field(),
         model: Arc::clone(&scripted) as Arc<dyn WriterModel>,
         memory: Arc::clone(&memory),
         settings: Arc::clone(settings),
-        clipboard: Arc::clone(&clipboard) as Arc<dyn FieldClipboard>,
         window_context: Arc::new(NullWindowContext),
         dictation: Arc::new(NullDictationTranscriber),
     });
 
     let scopes = run_scope_cases(&writer, &scripted, &harness).await;
-    let flows = run_panel_and_safety_flows(&writer, &scripted, &clipboard, &harness).await;
+    let flows = run_panel_and_safety_flows(&writer, &scripted, &harness).await;
     let live = run_live_check(home, settings, &memory, args, &harness).await;
 
     let mut summary = format!("writer: gestures {gestures}");
@@ -196,7 +192,6 @@ async fn run_live_check(
         model,
         memory: Arc::clone(memory),
         settings: Arc::clone(settings),
-        clipboard: Arc::new(MemoryClipboard::new()),
         window_context: Arc::new(NullWindowContext),
         dictation: Arc::new(NullDictationTranscriber),
     });

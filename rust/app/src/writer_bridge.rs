@@ -10,12 +10,12 @@ use friday_core::provider::Provider;
 use friday_core::settings::Settings;
 use friday_core::talk::{self, GestureEvent};
 use friday_core::writer::{
-    DictationTranscriber, FieldFacePhase, LazySpeechDictationTranscriber, MemoryClipboard,
-    MemoryTextField, NullWindowContext, VertexWriterModel, VoiceFaceInput, WriterDeps,
-    WriterService, WriterUiSnapshot,
+    DictationTranscriber, FieldFacePhase, LazySpeechDictationTranscriber, MemoryTextField,
+    NullWindowContext, VertexWriterModel, VoiceFaceInput, WriterDeps, WriterService,
+    WriterUiSnapshot,
 };
 use friday_platform::TextField;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc;
 
 use crate::app_state::{AgentPhase, AppStateStore};
@@ -79,7 +79,6 @@ pub(crate) fn init_service(
         model,
         memory,
         settings: Arc::clone(settings),
-        clipboard: Arc::new(MemoryClipboard::new()),
         window_context: Arc::new(NullWindowContext),
         dictation,
     }));
@@ -175,10 +174,10 @@ async fn handle_talk_gesture(app: &AppHandle, service: &Arc<WriterService>, even
             if let Some(bridge) = app.try_state::<WriterBridge>() {
                 bridge.set_draft(String::new());
             }
+            writer_overlay::hand_back_focus(app).await;
             if let Err(err) = service.send_edit(&draft).await {
                 Log::write(&format!("writer: send_edit stopped: {err}"));
             }
-            let _emitted = app.emit("writer-send-requested", ());
         }
         GestureEvent::DictationStarted => service.dictate_started(),
         GestureEvent::DictationDiscarded => service.dictate_discarded(),
@@ -230,12 +229,14 @@ pub(crate) fn writer_state(bridge: State<'_, WriterBridge>) -> WriterUiSnapshot 
 
 #[tauri::command]
 pub(crate) async fn writer_submit(
+    app: AppHandle,
     bridge: State<'_, WriterBridge>,
     instruction: String,
     dictated: bool,
     guess_if_empty: bool,
 ) -> Result<(), String> {
     bridge.set_draft(String::new());
+    writer_overlay::hand_back_focus(&app).await;
     bridge
         .service
         .submit_edit(&instruction, dictated, guess_if_empty)
@@ -245,13 +246,14 @@ pub(crate) async fn writer_submit(
 }
 
 #[tauri::command]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri injects State by value"
-)]
-pub(crate) fn writer_cancel(bridge: State<'_, WriterBridge>) {
+pub(crate) async fn writer_cancel(
+    app: AppHandle,
+    bridge: State<'_, WriterBridge>,
+) -> Result<(), String> {
     bridge.set_draft(String::new());
     bridge.service.cancel();
+    writer_overlay::hand_back_focus(&app).await;
+    Ok(())
 }
 
 #[tauri::command]

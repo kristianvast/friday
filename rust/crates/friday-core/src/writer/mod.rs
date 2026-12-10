@@ -22,9 +22,9 @@ pub use dictation::{
 };
 pub use field_face::{VoiceFaceInput, compute_field_face, field_face_enabled};
 pub use ports::{
-    DictationTranscriber, FieldClipboard, MemoryClipboard, NullDictationTranscriber,
-    NullWindowContext, VertexWriterModel, WRITER_TOOL_NAMES, WindowContextProvider, WriterFuture,
-    WriterModel, WriterModelInput, WriterToolHandler,
+    DictationTranscriber, NullDictationTranscriber, NullWindowContext, VertexWriterModel,
+    WRITER_TOOL_NAMES, WindowContextProvider, WriterFuture, WriterModel, WriterModelInput,
+    WriterToolHandler,
 };
 pub use request::{PayloadContext, build_payload, classify_request, parse_generation};
 pub use selftest::run_writer_scenarios;
@@ -36,9 +36,9 @@ pub use text_ops::{
     slice_chars,
 };
 pub use types::{
-    CLARIFY_HINT, ClarifyMessage, ClarifyTurn, DICTATING_HINT, DeliverOutcome, EDIT_IDLE_HINT,
-    EditBarWords, FIELD_FACE_ENABLED_KEY, FieldFacePhase, FieldFaceSnapshot, Generation,
-    MAX_CLARIFY_ROUNDS, NO_FIELD_MESSAGE, PASSWORD_FIELD_MESSAGE, RECENT_WORDS_TTL_SECS,
-    Replacement, Scope, TRANSCRIBING_HINT, UiPoint, UiRect, WriterError, WriterMode, WriterOutcome,
-    WriterRequest, WriterTarget, WriterUiSnapshot,
+    CLARIFY_HINT, ClarifyMessage, ClarifyTurn, DICTATING_HINT, EDIT_IDLE_HINT, EditBarWords,
+    FIELD_FACE_ENABLED_KEY, FieldFacePhase, FieldFaceSnapshot, Generation, MAX_CLARIFY_ROUNDS,
+    NO_FIELD_MESSAGE, PASSWORD_FIELD_MESSAGE, RECENT_WORDS_TTL_SECS, Replacement, Scope,
+    TRANSCRIBING_HINT, UiPoint, UiRect, WriterError, WriterMode, WriterOutcome, WriterRequest,
+    WriterTarget, WriterUiSnapshot,
 };

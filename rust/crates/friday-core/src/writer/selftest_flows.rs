@@ -3,7 +3,6 @@ use std::sync::Arc;
 use friday_platform::CharRange;
 use serde_json::{Value, json};
 
-use super::ports::{FieldClipboard, MemoryClipboard};
 use super::selftest_fixture::WriterFixtureHarness;
 use super::selftest_mock::ScriptedWriterModel;
 use super::service::WriterService;
@@ -12,7 +11,6 @@ use super::types::{ClarifyTurn, Scope, WriterOutcome};
 pub(super) async fn run_panel_and_safety_flows(
     writer: &WriterService,
     scripted: &Arc<ScriptedWriterModel>,
-    clipboard: &Arc<MemoryClipboard>,
     harness: &Arc<dyn WriterFixtureHarness>,
 ) -> [(&'static str, bool); 8] {
     let edit_panel = check_edit_panel(writer, scripted, harness).await;
@@ -21,7 +19,7 @@ pub(super) async fn run_panel_and_safety_flows(
     let clarify_edit = check_clarify_edit(writer, scripted, harness).await;
     let clarify_cancel = check_clarify_cancel(writer, scripted, harness).await;
     let refused = check_secure(writer, harness);
-    let moved = check_moved(writer, scripted, clipboard, harness).await;
+    let moved = check_moved(writer, scripted, harness).await;
     let tools = check_tools(writer, harness);
     [
         ("editPanel", edit_panel),
@@ -194,7 +192,6 @@ fn check_secure(writer: &WriterService, harness: &Arc<dyn WriterFixtureHarness>)
 async fn check_moved(
     writer: &WriterService,
     scripted: &Arc<ScriptedWriterModel>,
-    clipboard: &Arc<MemoryClipboard>,
     harness: &Arc<dyn WriterFixtureHarness>,
 ) -> bool {
     let Some(target) = harness.set_view("Keep this draft", CharRange { start: 15, len: 0 }) else {
@@ -206,11 +203,9 @@ async fn check_moved(
         Ok(json!({ "operation": "replace", "text": "Replaced while away" }))
     });
     let out = writer.run_direct(target, None, false).await;
-    matches!(out, Ok(WriterOutcome::CopiedToClipboard { .. }))
+    matches!(out, Ok(WriterOutcome::Applied { .. }))
         && harness.view_text() == "Keep this draft"
-        && harness.field_text().is_empty()
-        && clipboard.read_text().as_deref() == Some("Replaced while away")
-        && writer.notice().contains("clipboard")
+        && harness.field_text() == "Replaced while away"
 }
 
 fn check_tools(writer: &WriterService, harness: &Arc<dyn WriterFixtureHarness>) -> bool {
