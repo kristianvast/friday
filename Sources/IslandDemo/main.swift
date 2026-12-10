@@ -144,7 +144,7 @@ MainActor.assumeIsolated {
     }
 
     if options.nudge {
-        state.nudge = "Gate changed to B14 for your 3:20 PM flight."
+        state.nudge = options.nudgeText ?? "Gate changed to B14 for your 3:20 PM flight."
     }
 
     if let notchWidgetKind = options.notchWidgetDemo {
@@ -153,9 +153,9 @@ MainActor.assumeIsolated {
             active: true,
             isPlaying: true,
             trackID: "demo-track-1",
-            title: "Emagination (B - Side) (Remastered Edition)",
-            cleanTitle: "Emagination (B - Side)",
-            artist: "Miami Horror",
+            title: options.track?.title ?? "Emagination (B - Side) (Remastered Edition)",
+            cleanTitle: options.track?.title ?? "Emagination (B - Side)",
+            artist: options.track?.artist ?? "Miami Horror",
             album: "Illumination",
             appName: "Spotify",
             bundleID: "com.spotify.client",
@@ -312,11 +312,11 @@ MainActor.assumeIsolated {
         kind: .agentFinished,
         agent: "omo",
         sessionID: "sess-friday-build",
-        sessionTitle: "Release build",
+        sessionTitle: options.finished?.title ?? "Release build",
         cwd: "/Users/kristianvastveit/projects/FRIDAY",
         surface: "mac",
-        preview: "Mac app relaunched, push live, iOS build 266 on TestFlight",
-        summary: """
+        preview: options.finished?.summary ?? "Mac app relaunched, push live, iOS build 266 on TestFlight",
+        summary: options.finished?.summary ?? """
         - Mac app is fixed and relaunched with accurate idle detection.
         - Gateway push notifications are live on Cloud Run.
         - iOS build 266 is uploaded to TestFlight with Push enabled.
@@ -598,7 +598,11 @@ MainActor.assumeIsolated {
         state.prompts = [sampleQuestionItem, sampleFinishedItem]
     }
 
-    if (options.compose || options.animateComposeDelay != nil) && !options.emptyChat {
+    if let lines = options.chatLines {
+        state.chat = lines.map { ChatLine(fromUser: $0.fromUser, text: $0.text) }
+        state.chatReplying = options.replying
+        if options.replying { state.chatAction = options.actionOverride ?? "" }
+    } else if (options.compose || options.animateComposeDelay != nil) && !options.emptyChat {
         state.chat = [
             ChatLine(fromUser: true, text: "What’s left on my list before 3 PM?"),
             ChatLine(fromUser: false, text: "Two things: **Review Q2 pricing sheet** and reply to Sara about the Thursday launch notes."),
@@ -843,6 +847,38 @@ MainActor.assumeIsolated {
         }
     } else {
         applyStage(stages[0])
+    }
+
+    if let screenShotPath = options.screenShotPath, let screen = NSScreen.main {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            MainActor.assumeIsolated {
+                let scale = screen.backingScaleFactor
+                let frame = screen.frame
+                guard let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(frame.width * scale), pixelsHigh: Int(frame.height * scale),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                ) else { NSApp.terminate(nil); return }
+                rep.size = frame.size
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                let windows = NSApp.windows
+                    .filter { $0.isVisible && $0.frame.intersects(frame) }
+                    .sorted { $0.orderedIndex > $1.orderedIndex }
+                for w in windows {
+                    guard let view = w.contentView else { continue }
+                    view.layoutSubtreeIfNeeded()
+                    guard let viewRep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                    view.cacheDisplay(in: view.bounds, to: viewRep)
+                    viewRep.draw(in: CGRect(x: w.frame.minX - frame.minX, y: w.frame.minY - frame.minY, width: w.frame.width, height: w.frame.height))
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: screenShotPath))
+                }
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     if let shotPath = options.shotPath {

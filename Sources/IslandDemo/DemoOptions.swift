@@ -73,6 +73,11 @@ struct DemoOptions {
     var mood: FaceMood?
     var notchWidgetDemo: String?
     var notchWidgetMode: NotchWidgetExpandedMode = .duo
+    var nudgeText: String?
+    var chatLines: [(fromUser: Bool, text: String)]?
+    var finished: (title: String, summary: String)?
+    var track: (title: String, artist: String)?
+    var screenShotPath: String?
 
     var holdsStaticState: Bool {
         fixedPhase != nil || edge != nil || hover || compose || animateHoverDelay != nil || animateComposeDelay != nil || nudge || agentNotice || agentQuestion || agentLongQuestion || agentFinished || agentShortFinished || agents || agentHome || agentHomeEmpty || agentLaunch || agentLaunchNotify || agentOpen != nil || zoo || micClosed || cursor || ink != nil || demoThrow || demoHoop || fridayOnboarding || notchWidgetDemo != nil
@@ -142,6 +147,36 @@ struct DemoOptions {
                 }
             case "--nudge":
                 opts.nudge = true
+            case "--nudge-text":
+                if let val = next {
+                    opts.nudge = true
+                    opts.nudgeText = val
+                    i += 1
+                }
+            case "--chat":
+                if let val = next {
+                    opts.chatLines = val.components(separatedBy: "||").map { line in
+                        (fromUser: !line.hasPrefix("f:"), text: String(line.drop(while: { $0 != ":" }).dropFirst()))
+                    }
+                    i += 1
+                }
+            case "--finished":
+                if let val = next {
+                    let parts = val.components(separatedBy: "|")
+                    opts.finished = (title: parts[0], summary: parts.count > 1 ? parts[1] : parts[0])
+                    i += 1
+                }
+            case "--track":
+                if let val = next {
+                    let parts = val.components(separatedBy: "|")
+                    opts.track = (title: parts[0], artist: parts.count > 1 ? parts[1] : "")
+                    i += 1
+                }
+            case "--screen-shot":
+                if let val = next {
+                    opts.screenShotPath = val
+                    i += 1
+                }
             case "--agent-notice":
                 opts.agentNotice = true
             case "--agent-question":
