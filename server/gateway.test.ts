@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { Mail } from "./email";
 import { gateway } from "./index";
-import { MemoryDevices } from "./push";
+import { createFcmSender, MemoryDevices } from "./push";
 import type { ApnsSender, DeviceRegistration, PushPayload } from "./push";
 import { FirestoreQuota, MemoryInvites, MemoryQuota, nextMonth, planBudgets } from "./quota";
 import { attestationIssuer, localAttestor } from "./tee";
@@ -540,7 +540,7 @@ test("push registration validates tokens and auth, delivers via APNs, prunes 410
   expect((await post(keyed.url, "/v1/push/register", undefined, { token: goodToken })).status).toBe(401);
   expect((await post(keyed.url, "/v1/push/register", await sign("stranger"), { token: goodToken })).status).toBe(403);
   for (const bad of [{}, { token: "short" }, { token: "z".repeat(64) }, { token: goodToken, environment: "staging" },
-    { token: goodToken, platform: "android" }]) {
+    { token: goodToken, platform: "web" }, { token: "short", platform: "android" }, { token: "has space in fcm token value", platform: "android" }]) {
     expect((await post(keyed.url, "/v1/push/register", token, bad)).status).toBe(400);
   }
 
@@ -574,6 +574,112 @@ test("push registration validates tokens and auth, delivers via APNs, prunes 410
   const unconfigured = await post(unkeyed.url, "/v1/push/send", token, { title: "Local", body: "No APNs" });
   expect(unconfigured.status).toBe(200);
   expect(await unconfigured.json()).toEqual({ sent: 0, failed: 0, removed: 0, configured: false });
+});
+
+test("push registration and delivery support Android FCM HTTP v1 and prune UNREGISTERED and INVALID_ARGUMENT tokens", async () => {
+  const fcmCalls: { url: string; auth: string | null; body: unknown }[] = [];
+  const goodFcm = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqxGoodToken_01";
+  const unregisteredFcm = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqxGoneToken_02";
+  const invalidFcm = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqxBadToken_03";
+  const transientFcm = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqxRetryToken_04";
+  const fcmFetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    const body = JSON.parse(String(init?.body ?? "{}")) as { message?: { token?: string } };
+    fcmCalls.push({ url, auth: headers.get("authorization"), body });
+    const target = body.message?.token;
+    if (target === unregisteredFcm) {
+      return Response.json({
+        error: {
+          code: 404,
+          status: "NOT_FOUND",
+          message: "Requested entity was not found.",
+          details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }],
+        },
+      }, { status: 404 });
+    }
+    if (target === invalidFcm) {
+      return Response.json({
+        error: {
+          code: 400,
+          status: "INVALID_ARGUMENT",
+          message: "The registration token is not a valid FCM registration token",
+          details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "INVALID_ARGUMENT" }],
+        },
+      }, { status: 400 });
+    }
+    if (target === transientFcm) {
+      return Response.json({ error: { code: 500, status: "INTERNAL", message: "Backend error" } }, { status: 500 });
+    }
+    return Response.json({ name: "projects/friday-voice-tvomt/messages/msg-1" }, { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const androidDevices = new MemoryDevices();
+  const iosPushes: { device: DeviceRegistration; payload: PushPayload }[] = [];
+  const fcmServer = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    ...gateway({
+      ...config,
+      quota: new MemoryQuota(),
+      invites,
+      owners: new Set(["owner@example.com"]),
+      allowance: 2,
+      devices: androidDevices,
+      apnsSender: async (device, payload) => {
+        iosPushes.push({ device, payload });
+        return { ok: true, status: 200 };
+      },
+      fcmSender: createFcmSender("friday-voice-tvomt", {
+        fetcher: fcmFetcher,
+        headers: async () => ({ authorization: "Bearer metadata-token", "content-type": "application/json" }),
+      }),
+    }),
+  });
+  try {
+    const token = await sign("push-user");
+    const iosToken = "abcdef0123456789".repeat(4);
+    expect((await post(fcmServer.url, "/v1/push/register", token, { token: iosToken, environment: "production", deviceId: "iphone-2" })).status).toBe(200);
+    expect((await post(fcmServer.url, "/v1/push/register", token, { token: goodFcm, environment: "production", deviceId: "pixel-1", platform: "android" })).status).toBe(200);
+    expect((await post(fcmServer.url, "/v1/push/register", token, { token: unregisteredFcm, environment: "production", deviceId: "pixel-old", platform: "android" })).status).toBe(200);
+    expect((await post(fcmServer.url, "/v1/push/register", token, { token: invalidFcm, environment: "sandbox", deviceId: "pixel-bad", platform: "android" })).status).toBe(200);
+    expect((await post(fcmServer.url, "/v1/push/register", token, { token: transientFcm, environment: "production", deviceId: "pixel-retry", platform: "android" })).status).toBe(200);
+
+    const first = await post(fcmServer.url, "/v1/push/send", token, {
+      title: "Heads up", body: "Meeting in 5m", kind: "friday_headsup", eventId: "evt-android-1",
+    });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ sent: 2, failed: 3, removed: 2, configured: true });
+    expect(iosPushes).toHaveLength(1);
+    expect(fcmCalls).toHaveLength(4);
+    const goodCall = fcmCalls.find((call) => (call.body as { message?: { token?: string } }).message?.token === goodFcm);
+    expect(goodCall).toEqual({
+      url: "https://fcm.googleapis.com/v1/projects/friday-voice-tvomt/messages:send",
+      auth: "Bearer metadata-token",
+      body: {
+        message: {
+          token: goodFcm,
+          notification: { title: "Heads up", body: "Meeting in 5m" },
+          android: { priority: "HIGH", notification: { channel_id: "friday-heads-up", sound: "default" } },
+          data: { eventId: "evt-android-1", kind: "friday_headsup" },
+        },
+      },
+    });
+
+    const second = await post(fcmServer.url, "/v1/push/send", token, { title: "Retry", body: "Still here" });
+    expect(await second.json()).toEqual({ sent: 2, failed: 1, removed: 0, configured: true });
+
+    const del = await fetch(new URL("/v1/push/register", fcmServer.url), {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ token: goodFcm, platform: "android" }),
+    });
+    expect(del.status).toBe(200);
+    const third = await post(fcmServer.url, "/v1/push/send", token, { title: "After delete", body: "Only iOS + retry left" });
+    expect(await third.json()).toEqual({ sent: 1, failed: 1, removed: 0, configured: true });
+  } finally {
+    fcmServer.stop(true);
+  }
 });
 
 test("plans default to free, refuse self-upgrades with 409 coming_soon while recording interest, and reject unauthenticated callers", async () => {

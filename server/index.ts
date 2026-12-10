@@ -9,8 +9,8 @@ import { allowedURL, linkPreviews } from "./preview";
 import type { Fetcher } from "./preview";
 import { signInPage } from "./signin";
 import type { FirebaseConfig } from "./signin";
-import { createApnsSender, FirestoreDevices, hashUser, MemoryDevices, readApnsConfig, sendPushToUser } from "./push";
-import type { ApnsConfig, ApnsSender, DeviceStore, PushPayload } from "./push";
+import { createApnsSender, createFcmSender, FirestoreDevices, hashUser, MemoryDevices, readApnsConfig, sendPushToUser } from "./push";
+import type { ApnsConfig, ApnsSender, DeviceStore, PushPayload, PushSender, PushSenders } from "./push";
 import { CloudSessions, handleCloud } from "./cloud";
 import type { BoxFactory } from "./cloud";
 import { E2BBox } from "./provider";
@@ -163,6 +163,7 @@ const turnPath = /^\/v1\/turns\/([0-9a-f-]{36})$/;
 const callerOf = (request: Request) => request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
 const githubShape = /^[A-Za-z0-9-]{1,39}$/;
 const apnsTokenShape = /^[0-9a-fA-F]{32,256}$/;
+const fcmTokenShape = /^[A-Za-z0-9:._-]{20,512}$/;
 const uidShape = /^[\x21-\x7e]{1,128}$/;
 const discoveryChannels = new Set([
   "instagramAd", "instagram", "youtubeAd", "youtube", "tiktok",
@@ -188,6 +189,8 @@ type Gateway = {
   readonly devices?: DeviceStore;
   readonly apns?: ApnsConfig;
   readonly apnsSender?: ApnsSender;
+  readonly fcmProject?: string;
+  readonly fcmSender?: PushSender;
   readonly boxFactory?: BoxFactory;
   readonly imessage?: IMessageConfig;
   readonly mail?: {
@@ -204,7 +207,10 @@ export function gateway(config: Gateway) {
   const upstream = config.upstream ?? fetch;
   const previews = linkPreviews(config.web ?? fetch);
   const devices = config.devices ?? new MemoryDevices();
-  const pushSender = config.apnsSender ?? (config.apns ? createApnsSender(config.apns) : undefined);
+  const pushSenders: PushSenders = {
+    ios: config.apnsSender ?? (config.apns ? createApnsSender(config.apns) : undefined),
+    android: config.fcmSender ?? (config.fcmProject ? createFcmSender(config.fcmProject) : undefined),
+  };
   const attest = config.sealed && attestation(config.sealed.base, config.sealed.attest, config.sealed.tls);
   const handlePlan = async (request: Request, uid: string) => {
     if (request.method === "GET") {
@@ -272,7 +278,7 @@ export function gateway(config: Gateway) {
   const cloudSessions = config.boxFactory && new CloudSessions(
     config.boxFactory,
     async (uid, sessionId, summary) => {
-      await sendPushToUser(devices, pushSender, hashUser(uid), { title: "Your cloud task needs you", body: summary, kind: "cloud_question", sessionId });
+      await sendPushToUser(devices, pushSenders, hashUser(uid), { title: "Your cloud task needs you", body: summary, kind: "cloud_question", sessionId });
     },
   );
   const optionalField = (input: Record<string, unknown>, key: string) => {
@@ -290,12 +296,14 @@ export function gateway(config: Gateway) {
       const environment = input.environment === undefined ? "production" : input.environment;
       const deviceId = optionalField(input, "deviceId");
       const platform = input.platform === undefined ? "ios" : input.platform;
-      if (!apnsTokenShape.test(token) || (environment !== "production" && environment !== "sandbox") ||
-          deviceId === null || platform !== "ios") {
-        return fail("Expected {token: hex string, environment?, deviceId?, platform?}", 400);
+      const validPlatform = platform === "ios" || platform === "android";
+      const validToken = platform === "android" ? fcmTokenShape.test(token) : apnsTokenShape.test(token);
+      if (!validPlatform || !validToken || (environment !== "production" && environment !== "sandbox") || deviceId === null) {
+        return fail("Expected {token, environment?, deviceId?, platform?: ios|android}", 400);
       }
+      const normalizedToken = platform === "ios" ? token.toLowerCase() : token;
       try {
-        await devices.upsert(userHash, { token: token.toLowerCase(), environment, deviceId, platform: "ios", updatedAt: Date.now() });
+        await devices.upsert(userHash, { token: normalizedToken, environment, deviceId, platform, updatedAt: Date.now() });
       } catch (error) {
         if (error instanceof Error) return fail("Push store unavailable", 503);
         throw error;
@@ -304,9 +312,23 @@ export function gateway(config: Gateway) {
     }
     if (path === "/v1/push/register" && request.method === "DELETE") {
       const token = typeof input.token === "string" ? input.token.trim() : "";
-      if (!apnsTokenShape.test(token)) return fail("Expected {token: hex string}", 400);
+      const platform = input.platform;
+      if (platform !== undefined && platform !== "ios" && platform !== "android") {
+        return fail("Expected {token, platform?: ios|android}", 400);
+      }
+      let normalizedToken: string | null = null;
+      if (platform === "ios") {
+        if (apnsTokenShape.test(token)) normalizedToken = token.toLowerCase();
+      } else if (platform === "android") {
+        if (fcmTokenShape.test(token)) normalizedToken = token;
+      } else if (apnsTokenShape.test(token)) {
+        normalizedToken = token.toLowerCase();
+      } else if (fcmTokenShape.test(token)) {
+        normalizedToken = token;
+      }
+      if (!normalizedToken) return fail("Expected {token, platform?: ios|android}", 400);
       try {
-        await devices.remove(userHash, token.toLowerCase());
+        await devices.remove(userHash, normalizedToken);
       } catch (error) {
         if (error instanceof Error) return fail("Push store unavailable", 503);
         throw error;
@@ -332,7 +354,7 @@ export function gateway(config: Gateway) {
       ...(sessionId ? { sessionId } : {}),
     };
     try {
-      return json(await sendPushToUser(devices, pushSender, userHash, payload));
+      return json(await sendPushToUser(devices, pushSenders, userHash, payload));
     } catch (error) {
       if (error instanceof Error) return fail("Push store unavailable", 503);
       throw error;
@@ -797,6 +819,7 @@ if (import.meta.main) {
     invites: useFirestore ? new FirestoreInvites(firestoreProject) : new MemoryInvites(),
     devices: useFirestore ? new FirestoreDevices(firestoreProject) : new MemoryDevices(),
     apns: readApnsConfig(env),
+    fcmProject: useFirestore && projectId ? projectId : undefined,
     boxFactory: env.E2B_API_KEY
       ? (id: string) => new E2BBox(id, { apiKey: env.E2B_API_KEY!, template: env.E2B_TEMPLATE, bin: env.E2B_OMO_BIN, home: env.E2B_OMO_HOME })
       : undefined,

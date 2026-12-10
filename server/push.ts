@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import http2 from "node:http2";
 import { googleHeaders } from "./quota";
 
+export type PushPlatform = "ios" | "android";
+
 export type DeviceRegistration = {
   readonly token: string;
   readonly environment: "production" | "sandbox";
   readonly deviceId: string;
-  readonly platform: "ios";
+  readonly platform: PushPlatform;
   readonly updatedAt: number;
 };
 
@@ -33,14 +35,20 @@ export type ApnsConfig = {
   readonly bundleId: string;
 };
 
-export type ApnsSendResult = {
+export type PushSendResult = {
   readonly ok: boolean;
   readonly status: number;
   readonly invalidToken?: boolean;
   readonly reason?: string;
 };
+export type ApnsSendResult = PushSendResult;
 
-export type ApnsSender = (device: DeviceRegistration, payload: PushPayload) => Promise<ApnsSendResult>;
+export type PushSender = (device: DeviceRegistration, payload: PushPayload) => Promise<PushSendResult>;
+export type ApnsSender = PushSender;
+export type PushSenders = {
+  readonly ios?: PushSender;
+  readonly android?: PushSender;
+};
 export type PushSummary = { readonly sent: number; readonly failed: number; readonly removed: number; readonly configured: boolean };
 
 const firestore = "https://firestore.googleapis.com/v1";
@@ -112,11 +120,13 @@ export class FirestoreDevices implements DeviceStore {
       const token = f?.token?.stringValue;
       const environment = f?.environment?.stringValue;
       if (!token || (environment !== "production" && environment !== "sandbox")) continue;
+      const rawPlatform = f?.platform?.stringValue;
+      const platform: PushPlatform = rawPlatform === "android" ? "android" : "ios";
       devices.push({
         token,
         environment,
         deviceId: f?.deviceId?.stringValue ?? "",
-        platform: "ios",
+        platform,
         updatedAt: Number(f?.updatedAt?.integerValue ?? 0),
       });
     }
@@ -239,19 +249,116 @@ export function createApnsSender(config: ApnsConfig): ApnsSender {
   });
 }
 
+const fcmBase = "https://fcm.googleapis.com/v1";
+
+type FcmErrorDetail = {
+  readonly "@type"?: string;
+  readonly errorCode?: string;
+  readonly fieldViolations?: readonly { readonly field?: string }[];
+};
+type FcmErrorBody = {
+  readonly error?: {
+    readonly status?: string;
+    readonly message?: string;
+    readonly details?: readonly FcmErrorDetail[];
+  };
+};
+
+function parseFcmError(body: unknown): { readonly invalidToken: boolean; readonly reason?: string } {
+  if (typeof body !== "object" || body === null) return { invalidToken: false };
+  const err = (body as FcmErrorBody).error;
+  if (!err || typeof err !== "object") return { invalidToken: false };
+  const details = Array.isArray(err.details) ? err.details : [];
+  const fcmCode = details.find((d) => typeof d?.errorCode === "string")?.errorCode;
+  const status = typeof err.status === "string" ? err.status : undefined;
+  const reason = fcmCode ?? status;
+  if (fcmCode === "UNREGISTERED" || status === "UNREGISTERED") {
+    return { invalidToken: true, reason };
+  }
+  if (fcmCode === "INVALID_ARGUMENT" || status === "INVALID_ARGUMENT") {
+    const violations = details.flatMap((d) => (Array.isArray(d?.fieldViolations) ? d.fieldViolations : []));
+    const invalidToken = violations.length === 0 || violations.some((v) => v?.field === "message.token");
+    return { invalidToken, reason };
+  }
+  return { invalidToken: false, ...(reason ? { reason } : {}) };
+}
+
+export function createFcmSender(
+  project: string,
+  options?: { readonly fetcher?: typeof fetch; readonly headers?: () => Promise<Record<string, string>> },
+): PushSender {
+  const fetcher = options?.fetcher ?? fetch;
+  const headers = options?.headers ?? googleHeaders;
+  const endpoint = `${fcmBase}/projects/${encodeURIComponent(project)}/messages:send`;
+
+  return async (device, payload) => {
+    const data: Record<string, string> = {};
+    if (payload.eventId) data.eventId = payload.eventId;
+    if (payload.kind) data.kind = payload.kind;
+    if (payload.agent) data.agent = payload.agent;
+    if (payload.sessionId) data.sessionId = payload.sessionId;
+
+    const message = {
+      token: device.token,
+      notification: { title: payload.title, body: payload.body },
+      android: {
+        priority: "HIGH",
+        notification: { channel_id: "friday-heads-up", sound: "default" },
+      },
+      ...(Object.keys(data).length > 0 ? { data } : {}),
+    };
+
+    try {
+      const response = await fetcher(endpoint, {
+        method: "POST",
+        headers: await headers(),
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ message }),
+      });
+      if (response.ok) return { ok: true, status: response.status };
+      let parsed: unknown;
+      try {
+        parsed = await response.json();
+      } catch {
+        parsed = undefined;
+      }
+      const { invalidToken, reason } = parseFcmError(parsed);
+      return {
+        ok: false,
+        status: response.status,
+        ...(invalidToken ? { invalidToken: true } : {}),
+        ...(reason ? { reason } : {}),
+      };
+    } catch (error) {
+      const reason = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+        ? "Timeout"
+        : "RequestError";
+      return { ok: false, status: 0, reason };
+    }
+  };
+}
+
 export async function sendPushToUser(
   store: DeviceStore,
-  sender: ApnsSender | undefined,
+  senders: PushSenders,
   userHash: string,
   payload: PushPayload,
 ): Promise<PushSummary> {
-  if (!sender) return { sent: 0, failed: 0, removed: 0, configured: false };
+  if (!senders.ios && !senders.android) return { sent: 0, failed: 0, removed: 0, configured: false };
   const devices = await store.list(userHash);
   let sent = 0;
   let failed = 0;
   let removed = 0;
-  const results = await Promise.all(devices.map(async (device) => ({ device, result: await sender(device, payload) })));
-  for (const { device, result } of results) {
+  let attempted = 0;
+  const results = await Promise.all(devices.map(async (device) => {
+    const sender = device.platform === "android" ? senders.android : senders.ios;
+    if (!sender) return null;
+    attempted++;
+    return { device, result: await sender(device, payload) };
+  }));
+  for (const entry of results) {
+    if (!entry) continue;
+    const { device, result } = entry;
     if (result.ok) {
       sent++;
     } else {
@@ -262,5 +369,5 @@ export async function sendPushToUser(
       }
     }
   }
-  return { sent, failed, removed, configured: true };
+  return { sent, failed, removed, configured: devices.length === 0 || attempted > 0 };
 }
