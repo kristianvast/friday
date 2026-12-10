@@ -65,25 +65,3 @@ extension AXUIElement {
         return rect
     }
 }
-
-struct Clipboard {
-    let items: [NSPasteboardItem]
-    init() {
-        items = (NSPasteboard.general.pasteboardItems ?? []).map { original in
-            let copy = NSPasteboardItem()
-            for type in original.types {
-                if let data = original.data(forType: type) { copy.setData(data, forType: type) }
-            }
-            return copy
-        }
-    }
-    func restore() {
-        NSPasteboard.general.clearContents()
-        if !items.isEmpty { NSPasteboard.general.writeObjects(items) }
-    }
-    static func put(_ text: String) -> Int {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        return NSPasteboard.general.changeCount
-    }
-}

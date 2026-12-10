@@ -174,37 +174,22 @@ import FridayUI
         return (window, responder)
     }
 
-    private func restoreFocus(to el: AXUIElement, ownWindow: NSWindow?, ownResponder: NSResponder?, selection: NSRange) async -> Target? {
-        if let ownWindow {
+    private func refocus(_ el: AXUIElement, ownWindow: NSWindow?, ownResponder: NSResponder?, selection: NSRange) async -> Target? {
+        if let ownWindow, NSApp.isActive {
             ownWindow.makeKeyAndOrderFront(nil)
             if focusedElement() != el, let ownResponder {
                 ownWindow.makeFirstResponder(ownResponder)
                 if let restored = focusedElement(), restored == el { restored.select(selection) }
             }
         }
-        func settle() async { for _ in 0..<40 where focusedElement() != el { try? await Task.sleep(for: .milliseconds(25)) } }
-        await settle()
-        var pid: pid_t = 0
-        guard focusedElement() != el, ownWindow == nil, AXUIElementGetPid(el, &pid) == .success else { return snapshot(el) }
-        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        await settle()
-        if focusedElement() == el { el.select(selection); return snapshot(el) }
-        var owner: pid_t = 0
-        guard el.read(kAXRoleAttribute, as: String.self) == nil, let now = focused(),
-              AXUIElementGetPid(now, &owner) == .success, owner == pid else { return nil }
-        Log.write("writer: original field was replaced; using the field now focused in the same app")
-        return snapshot(now)
+        for _ in 0..<40 where editTarget() == nil { try? await Task.sleep(for: .milliseconds(25)) }
+        return editTarget().flatMap { snapshot($0) }
     }
 
-    private func lostField(_ words: String, at rect: CGRect, _ what: String) {
-        let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "none"
-        let role = focusedElement()?.read(kAXRoleAttribute, as: String.self) ?? "nothing"
-        Log.write("writer: \(what) cancelled: original field no longer focused (front \(front), focused \(role))")
+    private func nothingFocused(at rect: CGRect) {
+        Log.write("writer: nothing focused to write into")
         cancel()
-        guard !words.isEmpty else { status("The original field is no longer focused.", rect); return }
-        _ = Clipboard.put(words)
-        status("The field lost focus. Your words are on the clipboard.", rect)
+        if editTarget()?.secure != true { status("Click into a text field first.", rect) }
     }
 
     func edit(_ el: AXUIElement) {
@@ -220,8 +205,8 @@ import FridayUI
                 if !instruction.isEmpty {
                     self.lastWords = (instruction, NSRunningApplication(processIdentifier: t.pid)?.localizedName ?? "", Date())
                 }
-                guard let current = await self.restoreFocus(to: el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
-                    self.lostField(instruction, at: t.rect, "edit"); return
+                guard let current = await self.refocus(el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
+                    self.nothingFocused(at: t.rect); return
                 }
                 self.start(current, instruction: instruction.isEmpty ? nil : instruction, dictated: dictated,
                            gesture: instruction.isEmpty ? "tap" : dictated ? "dictate" : "twice",
@@ -263,8 +248,8 @@ import FridayUI
                     overlay.clarify(at: t.rect, messages: messages, question: question, submit: { [weak self] answer, _ in
                         Task { @MainActor in
                             guard let self else { return }
-                            guard let current = await self.restoreFocus(to: t.el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
-                                self.lostField(answer, at: t.rect, "clarify"); return
+                            guard let current = await self.refocus(t.el, ownWindow: ownWindow, ownResponder: ownResponder, selection: t.selection) else {
+                                self.nothingFocused(at: t.rect); return
                             }
                             self.start(current, instruction: instruction, dictated: dictated,
                                        clarifications: clarifications + [ClarifyTurn(question: question, answer: answer)],
@@ -276,25 +261,20 @@ import FridayUI
                         throw FridayError("Friday returned no text.")
                     }
                     let range = replacement.insert ? t.selection : r.range
-                    if try await deliver(replacement.text, to: t, range: range, erase: replacement.erase) {
-                        log("\(replacement.insert ? "inserted" : "replaced") \(replacement.text.count) chars")
-                        overlay.hideIndicator()
-                        overlay.dismissEditor()
-                        if generator == nil, t.pid != getpid(), let instruction, !instruction.isEmpty {
-                            let window = t.el.read(kAXWindowAttribute, as: AXUIElement.self)?.read(kAXTitleAttribute, as: String.self) ?? ""
-                            let input = ([instruction] + clarifications.map(\.answer)).joined(separator: "\n")
-                            Task { await Memory.shared.learnWriting(app: app, window: window, input: input, dictated: dictated, text: t.paste ? "" : t.text) }
+                    let how = try await deliver(replacement.text, to: t, range: range, erase: replacement.erase)
+                    log("\(replacement.insert ? "inserted" : "replaced") \(replacement.text.count) chars (\(how))")
+                    overlay.hideIndicator()
+                    overlay.dismissEditor()
+                    if generator == nil, t.pid != getpid(), let instruction, !instruction.isEmpty {
+                        let window = t.el.read(kAXWindowAttribute, as: AXUIElement.self)?.read(kAXTitleAttribute, as: String.self) ?? ""
+                        let input = ([instruction] + clarifications.map(\.answer)).joined(separator: "\n")
+                        Task { await Memory.shared.learnWriting(app: app, window: window, input: input, dictated: dictated, text: t.paste ? "" : t.text) }
+                    }
+                    if let gesture {
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.2))
+                            Onboarding.shared.noteGesture(gesture)
                         }
-                        if let gesture {
-                            Task {
-                                try? await Task.sleep(for: .seconds(1.2))
-                                Onboarding.shared.noteGesture(gesture)
-                            }
-                        }
-                    } else {
-                        log("left result on clipboard, edit unconfirmed")
-                        overlay.dismissEditor()
-                        status("Result on clipboard — the edit couldn’t be confirmed.", t.rect)
                     }
                 }
             } catch {
@@ -316,74 +296,49 @@ import FridayUI
         overlay.hideIndicator(); overlay.dismissEditor()
     }
 
-    private func deliver(_ text: String, to t: Target, range: NSRange, erase: Int) async throws -> Bool {
-        let expected = (t.text as NSString).replacingCharacters(in: range, with: text)
-        func value() -> String? {
-            guard focusedElement() == t.el, !t.el.secure else { return nil }
-            return t.el.read(kAXValueAttribute)
-        }
-        func copied() -> Bool { _ = Clipboard.put(text); return false }
-        let whole = range == NSRange(location: 0, length: (t.text as NSString).length)
-        func pasteBlind() async throws -> Bool {
-            guard !fixture, focusedElement() == t.el, whole || t.el.selection == range else { return copied() }
-            let old = Clipboard(), revision = Clipboard.put(text)
-            defer { if NSPasteboard.general.changeCount == revision { old.restore() } }
-            if whole, range.length > 0 {
-                for _ in 0..<range.length {
-                    sendKey(CGKeyCode(kVK_Delete), flags: [], to: nil)
-                    sendKey(CGKeyCode(kVK_ForwardDelete), flags: [], to: nil)
-                }
-                try await Task.sleep(for: .milliseconds(60))
-            }
-            sendKey(CGKeyCode(kVK_ANSI_V), to: nil)
-            try await Task.sleep(for: .milliseconds(300))
-            return true
-        }
-        if t.paste {
-            guard focusedElement() == t.el else { return copied() }
-            let old = Clipboard(), revision = Clipboard.put(text)
-            defer { if NSPasteboard.general.changeCount == revision { old.restore() } }
-            if erase > 0 {
-                for _ in 0..<erase { sendKey(CGKeyCode(kVK_Delete), flags: [], to: nil) }
-                try await Task.sleep(for: .milliseconds(60))
-            }
-            sendKey(CGKeyCode(kVK_ANSI_V), to: nil)
-            try await Task.sleep(for: .milliseconds(300))
-            return true
-        }
-        guard value() == t.text else { return copied() }
-        if expected == t.text { return true }
-        t.el.select(range)
-        if value() == t.text, t.el.selection == range {
-            AXUIElementSetAttributeValue(t.el, kAXSelectedTextAttribute as CFString, text as CFString)
-            if value() == expected { return true }
-            try await Task.sleep(for: .milliseconds(80))
-            if value() == expected { return true }
-        }
-        if let now = value(), now != t.text { return true }
-        guard !fixture, value() == t.text else { return copied() }
-        if t.el.selection != range {
+    private func deliver(_ text: String, to t: Target, range: NSRange, erase: Int) async throws -> String {
+        var deletes = erase
+        if !t.paste {
+            if (t.text as NSString).replacingCharacters(in: range, with: text) == t.text { return "unchanged" }
             t.el.select(range)
-            if t.el.selection != range, range == NSRange(location: 0, length: t.text.utf16.count),
-               value() == t.text, t.el.selection == t.selection {
-                sendKey(CGKeyCode(kVK_ANSI_A), to: t.pid)
-                try await Task.sleep(for: .milliseconds(60))
+            if t.el.selection == range,
+               AXUIElementSetAttributeValue(t.el, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
+                for _ in 0..<5 {
+                    if let now: String = t.el.read(kAXValueAttribute), now != t.text { return "accessibility" }
+                    try await Task.sleep(for: .milliseconds(40))
+                }
+            }
+            if range.length > 0, range == NSRange(location: 0, length: (t.text as NSString).length) { deletes = range.length }
+        }
+        guard !fixture else { throw FridayError("Couldn’t write into the field.") }
+        for _ in 0..<deletes {
+            sendKey(CGKeyCode(kVK_Delete), flags: [], to: nil)
+            if !t.paste { sendKey(CGKeyCode(kVK_ForwardDelete), flags: [], to: nil) }
+        }
+        try await type(text)
+        return "typed"
+    }
+
+    private func type(_ text: String) async throws {
+        let source = CGEventSource(stateID: .privateState)
+        for (index, line) in text.components(separatedBy: "\n").enumerated() {
+            if index > 0 { sendKey(CGKeyCode(kVK_Return), flags: .maskShift, to: nil) }
+            let units = Array(line.utf16)
+            var start = 0
+            while start < units.count {
+                var end = min(start + 20, units.count)
+                if end < units.count, UTF16.isTrailSurrogate(units[end]) { end -= 1 }
+                let chunk = Array(units[start..<end])
+                for down in [true, false] {
+                    let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+                    event?.flags = []
+                    event?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                    event?.post(tap: .cghidEventTap)
+                }
+                start = end
+                try await Task.sleep(for: .milliseconds(5))
             }
         }
-        guard value() == t.text, t.el.selection == range else { return try await pasteBlind() }
-        let old = Clipboard(), revision = Clipboard.put(text)
-        var keep = false
-        defer { if !keep, NSPasteboard.general.changeCount == revision { old.restore() } }
-        try await Task.sleep(for: .milliseconds(35))
-        guard NSPasteboard.general.changeCount == revision else { throw FridayError("Clipboard changed. Paste cancelled.") }
-        guard value() == t.text, t.el.selection == range else { keep = true; return false }
-        sendKey(CGKeyCode(kVK_ANSI_V), to: t.pid)
-        for _ in 0..<12 {
-            try await Task.sleep(for: .milliseconds(40))
-            if value() == expected { return true }
-        }
-        if let now = value(), now != t.text { return true }
-        return try await pasteBlind()
     }
 
     private static let noField = "No text field is focused. Ask the user to click into the field first."
@@ -407,9 +362,7 @@ import FridayUI
         let app = NSRunningApplication(processIdentifier: t.pid)?.localizedName ?? ""
         let range = whole ? NSRange(location: 0, length: (t.text as NSString).length) : t.selection
         do {
-            guard try await deliver(text, to: t, range: range, erase: 0) else {
-                return ["error": "Couldn't confirm the edit in \(app); the text is on the clipboard."]
-            }
+            _ = try await deliver(text, to: t, range: range, erase: 0)
             Log.write("writer: write_text \(app) \(whole ? "replaced field" : t.selection.length > 0 ? "replaced selection" : "inserted") \(text.count) chars")
             var result: JSON = ["app": app, "written": text.count]
             if whole, t.paste { result["note"] = "The field could not be read, so the text was inserted at the cursor instead of replacing it." }
@@ -463,7 +416,6 @@ extension Writer {
             return condition()
         }
         let previous = NSWorkspace.shared.frontmostApplication
-        let saved = Clipboard()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 230), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.title = "Friday writer selftest"
@@ -479,7 +431,6 @@ extension Writer {
         defer {
             writer.cancel()
             window.close()
-            saved.restore()
             previous?.activate()
         }
         guard await until({ NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() && window.isKeyWindow }) else {
@@ -628,8 +579,7 @@ extension Writer {
             }
             let task = writer.work
             await task?.value
-            moved = view.string == "Keep this draft" && field.stringValue.isEmpty
-                && NSPasteboard.general.string(forType: .string) == "Replaced while away" && writer.notice.contains("clipboard")
+            moved = view.string == "Replaced while away" && field.stringValue.isEmpty
         }
         if !moved { print("writer moved: text \(view.string.debugDescription), notice \(writer.notice)") }
 

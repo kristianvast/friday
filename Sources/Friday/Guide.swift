@@ -24,8 +24,8 @@ enum Guide {
             The double tap opens the edit bar over the field. It starts listening right away: say what to change \
             and tap right ⌥ to send, transcribed on this Mac; tap without saying anything and she writes from context as above. Start typing instead and the listening stops; press Return \
             to send. The bar stays open for more rounds; Esc or a click outside closes it. \
-            Friday never reads or writes password fields. If the field moved or changed while she worked, the result is \
-            left on the clipboard instead. Writing uses the text of the front window and your recent activity as context. \
+            Friday never reads or writes password fields. The result goes into whatever field has focus when it is \
+            ready, typed in when the field can't be written directly; the clipboard is never touched. Writing uses the text of the front window and your recent activity as context. \
             In a conversation or chat you can also ask Friday to write or edit the focused field ("reply to this", \
             "make that shorter"): she writes the text herself, it goes in straight away, and Cmd+Z undoes it. She can \
             also read your projects and their docs anywhere in your home folder, read-only, except private keys, \
