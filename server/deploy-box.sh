@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 BOX="${1:-}"
+MODE="${2:-}"
+DIGEST="${3:-}"
 PROJECT="${PROJECT:-friday-voice-tvomt}"
 REGION="${REGION:-europe-west1}"
 ZONE="${ZONE:-europe-west1-b}"
@@ -23,22 +25,33 @@ case "$BOX" in
     ENV+=(CONTEXT_HOST=context.friday.vastveit.dev
       FIREBASE_API_KEY="$(gcloud secrets versions access latest --secret=friday-firebase-web-api-key --project="$PROJECT")")
     ;;
-  *) echo "Usage: $0 gateway|context" >&2; exit 64 ;;
+  *) echo "Usage: $0 gateway|context [--build-only | --digest sha256:...]" >&2; exit 64 ;;
+esac
+case "$MODE" in
+  ""|--build-only) ;;
+  --digest) [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] && grep -qx "$DIGEST" "$DIGESTS" || { echo "--digest needs a digest listed in $DIGESTS" >&2; exit 64; } ;;
+  *) echo "Unknown option $MODE" >&2; exit 64 ;;
 esac
 [[ -n "${ACME_EMAIL:-}" ]] && ENV+=(ACME_EMAIL="$ACME_EMAIL")
 
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/friday/$BOX"
-TAG="$IMAGE:$(git rev-parse --short HEAD)"
-CONFIG="$(mktemp)"
-SOURCE="$(mktemp -d)"
-trap 'rm -rf "$CONFIG" "$SOURCE"' EXIT
-git archive HEAD -- . | tar -x -C "$SOURCE"
-printf 'steps:\n- name: gcr.io/cloud-builders/docker\n  args: [build, -f, %s, -t, "%s", .]\nimages: ["%s"]\n' "$DOCKERFILE" "$TAG" "$TAG" > "$CONFIG"
-gcloud builds submit --project="$PROJECT" --region="$REGION" --config="$CONFIG" "$SOURCE"
-DIGEST="$(gcloud artifacts docker images describe "$TAG" --project="$PROJECT" --format='value(image_summary.digest)')"
-[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No image digest for $TAG" >&2; exit 1; }
-echo "Image digest: $DIGEST"
-grep -qx "$DIGEST" "$DIGESTS" 2>/dev/null || echo "$DIGEST" >> "$DIGESTS"
+if [[ "$MODE" != --digest ]]; then
+  TAG="$IMAGE:$(git rev-parse --short HEAD)"
+  CONFIG="$(mktemp)"
+  SOURCE="$(mktemp -d)"
+  trap 'rm -rf "$CONFIG" "$SOURCE"' EXIT
+  git archive HEAD -- . | tar -x -C "$SOURCE"
+  printf 'steps:\n- name: gcr.io/cloud-builders/docker\n  args: [build, -f, %s, -t, "%s", .]\nimages: ["%s"]\n' "$DOCKERFILE" "$TAG" "$TAG" > "$CONFIG"
+  gcloud builds submit --project="$PROJECT" --region="$REGION" --config="$CONFIG" "$SOURCE"
+  DIGEST="$(gcloud artifacts docker images describe "$TAG" --project="$PROJECT" --format='value(image_summary.digest)')"
+  [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No image digest for $TAG" >&2; exit 1; }
+  echo "Image digest: $DIGEST"
+  grep -qx "$DIGEST" "$DIGESTS" 2>/dev/null || echo "$DIGEST" >> "$DIGESTS"
+fi
+if [[ "$MODE" == --build-only ]]; then
+  echo "Built $IMAGE@$DIGEST. Commit $DIGESTS, ship the apps, then run: $0 $BOX --digest $DIGEST"
+  exit 0
+fi
 
 METADATA="^~^tee-image-reference=$IMAGE@$DIGEST~tee-restart-policy=Always~tee-container-log-redirect=true"
 for PAIR in "${ENV[@]}"; do METADATA+="~tee-env-$PAIR"; done
