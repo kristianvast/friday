@@ -147,6 +147,7 @@ fn prompts_json(mac: Platform) -> Value {
         "writer": prompts::writer("__EDIT_RULES__", "__TAP_RULES__"),
         "daySummary": prompts::DAY_SUMMARY,
         "scheduledRequest": prompts::SCHEDULED_REQUEST,
+        "headsUp": prompts::HEADS_UP,
         "brief.morning": prompts::brief(true),
         "brief.evening": prompts::brief(false),
         "meetingNotes": prompts::MEETING_NOTES,

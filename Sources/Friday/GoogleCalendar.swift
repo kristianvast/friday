@@ -326,6 +326,22 @@ final class GoogleCalendar {
         return events
     }
 
+    func upcoming(from: Date, to: Date) async -> [JSON] {
+        var found: [(start: Date, event: JSON)] = []
+        for account in accounts {
+            do {
+                for event in try await list(account, from: from, to: to, query: nil) {
+                    var row = summary(event, account)
+                    row.removeValue(forKey: "description")
+                    found.append((times(event)?.0 ?? from, row))
+                }
+            } catch {
+                Log.write("calendar: upcoming failed for \(account): \(error.localizedDescription)")
+            }
+        }
+        return found.sorted { $0.start < $1.start }.map(\.event)
+    }
+
     private func list(_ account: String, from: Date, to: Date, query: String?) async throws -> [JSON] {
         var items: [(String, String)] = [("timeMin", stamp(from, TimeZone(identifier: "UTC")!)), ("timeMax", stamp(to, TimeZone(identifier: "UTC")!)),
                                          ("singleEvents", "true"), ("orderBy", "startTime"), ("maxResults", "25")]

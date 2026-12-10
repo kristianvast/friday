@@ -760,7 +760,7 @@ pub fn reminders() -> Vec<Value> {
         ),
         simple(
             "nudge_history",
-            "Read recently delivered proactive messages, optionally searching their text.",
+            "Read recently delivered proactive messages (reminders, briefs, heads-ups), optionally searching their text. When the user says a keyword Friday offered to pick a topic back up, search for it.",
             &[("query", "STRING")],
             &[],
         ),

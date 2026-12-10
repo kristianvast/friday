@@ -339,6 +339,29 @@ public final class ChatEngine: ObservableObject {
         await push(recorded)
     }
 
+    /// Appends a Friday message to chat `id` without opening it, or starts a new chat when `id` is gone. Returns the chat id.
+    public func post(_ text: String, to id: String?, title: String) async -> String {
+        let message = ChatMessage(role: .friday, text: text)
+        if let id, chat.id == id || store.entries[id] != nil {
+            await change(id) { $0.messages.append(message) }
+            return id
+        }
+        var created = Chat()
+        created.title = String(title.prefix(60))
+        created.messages = [message]
+        created.updated = Date().timeIntervalSince1970
+        store.put(created, base: nil, dirty: true)
+        relist()
+        await push(created)
+        return created.id
+    }
+
+    /// Chat `id` as synced, so replies made on another device are included.
+    public func latest(_ id: String) async -> Chat? {
+        if let remote = try? await context?.chat(id) { return remote }
+        return chat.id == id ? chat : store.chat(id)
+    }
+
     public func delete(_ id: String) async {
         store.delete(id)
         relist()

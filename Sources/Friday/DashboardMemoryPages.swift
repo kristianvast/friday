@@ -217,6 +217,7 @@ struct RemindersPage: View {
     @State private var eveningWrap = false
     @State private var eveningTime = "16:45"
     @State private var nudges = true
+    @State private var headsUps = true
     @State private var history: [HistoryEntry] = []
     @FocusState private var focusedField: String?
 
@@ -365,6 +366,28 @@ struct RemindersPage: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                 }
+
+                DashboardDivider()
+
+                HStack(alignment: .center, spacing: FridayStyle.Space.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Heads-ups")
+                            .font(.body.weight(.medium))
+                        Text("Watches Gmail and Calendar, follows up on open threads and previews your week. About one a day, also on your iPhone.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { headsUps },
+                        set: { enabled in
+                            headsUps = enabled
+                            Proactive.shared.headsUps = enabled
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
             }
 
             DashboardSection("Last Delivered Messages") {
@@ -409,6 +432,7 @@ struct RemindersPage: View {
         eveningWrap = Proactive.shared.eveningWrap
         eveningTime = Proactive.shared.eveningTime
         nudges = Proactive.shared.nudges
+        headsUps = Proactive.shared.headsUps
 
         let rows = (await Proactive.runTool("nudge_history", [:]))?["history"] as? [JSON] ?? []
         history = rows.prefix(15).enumerated().compactMap { idx, row in
@@ -441,6 +465,7 @@ struct RemindersPage: View {
         case "reminder": return FridayStyle.accent
         case "prompt": return .blue
         case "morning", "evening": return FridayStyle.statusOK
+        case "heads-up": return .orange
         default: return .secondary
         }
     }

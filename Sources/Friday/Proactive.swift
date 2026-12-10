@@ -1,4 +1,5 @@
 import Foundation
+import FridayChat
 
 @MainActor
 final class Proactive {
@@ -20,6 +21,15 @@ final class Proactive {
         var morningTime = "08:45"
         var eveningWrap = false
         var eveningTime = "16:45"
+        var headsUps: Bool?
+    }
+
+    private struct Loop: Codable {
+        let id: String
+        let topic: String
+        let keyword: String
+        var asks: Int
+        var next: Date
     }
 
     private struct Message: Codable {
@@ -33,14 +43,31 @@ final class Proactive {
         var settings = Settings()
         var lastBrief: [String: String] = [:]
         var history: [Message] = []
+        var loops: [Loop]?
+        var seen: [String]?
+        var headsUpChat: String?
+        var lastScan: Date?
     }
+
+    private static let slots = [("morning", "09:30", "12:00"), ("evening", "20:00", "23:00"), ("week", "19:00", "23:00")]
+    private static let dailyHeadsUps = 2
 
     private let file: URL
     private var store: Store
     private var deliver: ((String) -> Void)?
     private var generate: Generate?
+    private var share: ((String) async -> Void)?
     private var timer: Timer?
     private var checking = false
+    private var connected: () -> Bool = { !GoogleAccounts.shared.accounts(for: .mail).isEmpty || GoogleCalendar.shared.connected }
+    private var mail: (String) async -> [JSON] = { query in
+        do { return try await Gmail.shared.recent(query, limit: 10) } catch {
+            Log.write("proactive: mail failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+    private var events: (Date, Date) async -> [JSON] = { await GoogleCalendar.shared.upcoming(from: $0, to: $1) }
+    private var thread: (String) async -> [FridayChat.ChatMessage] = { await Chat.shared.engine.latest($0)?.messages ?? [] }
 
     init(file: URL) {
         self.file = file
@@ -69,6 +96,10 @@ final class Proactive {
         get { store.settings.eveningTime }
         set { if Self.validTime(newValue) { updateSettings { $0.eveningTime = newValue } } }
     }
+    var headsUps: Bool {
+        get { store.settings.headsUps ?? true }
+        set { updateSettings { $0.headsUps = newValue } }
+    }
 
     private func updateSettings(_ update: (inout Settings) -> Void) {
         var next = store
@@ -89,6 +120,7 @@ final class Proactive {
     }) {
         self.deliver = deliver
         self.generate = generate
+        share = { [weak self] in await self?.shareToChat($0) }
         timer?.invalidate()
         let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             Task { await self?.check() }
@@ -139,6 +171,12 @@ final class Proactive {
                 : day
             let summary = Self.activity(period)
             var context = "Activity for \(period) (JSON): \(summary)"
+            if connected() {
+                let start = Calendar.current.startOfDay(for: now)
+                let calendar = await events(morning ? start : now, start.addingTimeInterval(morning ? 86_400 : 2 * 86_400))
+                let unread = await mail("is:unread in:inbox newer_than:1d -category:promotions -category:social")
+                context += "\nCalendar (JSON): \(Self.text(calendar))\nUnread mail (JSON): \(Self.text(unread))"
+            }
             if morning, let item = Memory.shared.resurface(near: summary) {
                 let from = [item.origin?.collection, item.origin?.source].compactMap { $0 }.joined(separator: ", ")
                 context += "\nSaved item: \(item.title): \(item.text)\(from.isEmpty ? "" : " (\(from))")"
@@ -150,6 +188,98 @@ final class Proactive {
             next.lastBrief[kind] = day
             record(text, kind: kind, at: now, next: next)
         }
+        await scan(now: now, day: day, time: time)
+    }
+
+    private func scan(now: Date, day: String, time: String) async {
+        guard headsUps, connected() else { return }
+        let calendar = Calendar.current
+        let today = calendar.component(.weekday, from: now) == 1 ? ["morning", "week"] : ["morning", "evening"]
+        let slot = Self.slots.first { name, from, to in
+            today.contains(name) && time >= from && time < to && store.lastBrief["heads-" + name] != day
+        }?.0
+        let urgent = slot == nil && time >= "08:00" && time < "21:30"
+            && now.timeIntervalSince(store.lastScan ?? .distantPast) >= 1800
+        guard slot != nil || urgent else { return }
+        var next = store
+        next.lastScan = now
+        if let slot { next.lastBrief["heads-" + slot] = day }
+        let sent = store.history.filter { $0.kind == "heads-up" && calendar.isDate($0.at, inSameDayAs: now) }.count
+        guard sent < Self.dailyHeadsUps || slot == "week" else { save(next); return }
+
+        let seen = Set(store.seen ?? [])
+        let fresh = await mail("in:inbox newer_than:2d -category:promotions -category:social").filter { !seen.contains(Self.key($0)) }
+        guard slot != nil || !fresh.isEmpty else { save(next); return }
+        let due = (store.loops ?? []).filter { $0.next <= now }
+        let release = due.filter { $0.asks >= 3 }
+        let follow = due.filter { $0.asks < 3 }
+        let calendarEvents = await events(now, now.addingTimeInterval(slot == "week" ? 7 * 86_400 : 2 * 86_400))
+        var chat: [FridayChat.ChatMessage] = []
+        if let id = store.headsUpChat { chat = await thread(id) }
+        let stamp = Self.formatter("EEEE yyyy-MM-dd HH:mm")
+        let context: JSON = [
+            "check": slot ?? "urgent",
+            "now": stamp.string(from: now),
+            "core_memory": Memory.shared.core,
+            "new_mail": fresh,
+            "calendar": calendarEvents,
+            "open_loops": follow.map { ["id": $0.id, "topic": $0.topic, "asked": $0.asks] },
+            "let_go": release.map { ["topic": $0.topic, "keyword": $0.keyword] },
+            "chat": chat.suffix(8).map { ["from": $0.role == .user ? "user" : "friday", "at": stamp.string(from: Date(timeIntervalSince1970: $0.at)),
+                                          "text": String($0.text.prefix(600))] },
+        ]
+        guard let generate else { return }
+        let result: JSON
+        do {
+            result = try await generate(Prompts.headsUp, Self.text(context))
+        } catch {
+            Log.write("proactive: heads-up check failed")
+            save(next)
+            return
+        }
+        let message = (result["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = Set(result["resolved"] as? [String] ?? [])
+        let dueIDs = Set(due.map(\.id))
+        var loops = (store.loops ?? []).filter { loop in
+            !resolved.contains(loop.id) && !(message.isEmpty == false && release.contains { $0.id == loop.id })
+        }
+        for index in loops.indices where dueIDs.contains(loops[index].id) && loops[index].asks < 3 {
+            loops[index].asks += 1
+            loops[index].next = now.addingTimeInterval(Double(loops[index].asks + 1) * 86_400)
+        }
+        for row in result["loops"] as? [JSON] ?? [] {
+            guard let topic = (row["topic"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !topic.isEmpty,
+                  let keyword = (row["keyword"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !keyword.isEmpty else { continue }
+            loops.append(Loop(id: String(UUID().uuidString.prefix(8)).lowercased(), topic: topic, keyword: keyword, asks: 0,
+                              next: now.addingTimeInterval(2 * 86_400)))
+        }
+        next.loops = Array(loops.suffix(12))
+        next.seen = Array(((store.seen ?? []) + fresh.map(Self.key)).suffix(400))
+        if message.isEmpty { save(next) } else { record(message, kind: "heads-up", at: now, next: next) }
+    }
+
+    private func shareToChat(_ text: String) async {
+        let id = await Chat.shared.engine.post(text, to: store.headsUpChat, title: "Heads-ups")
+        if store.headsUpChat != id {
+            var next = store
+            next.headsUpChat = id
+            save(next)
+        }
+        guard let account = MacAccount.current else { return }
+        do {
+            try await ContextClient(account: account).sendPush(title: "Friday", body: String(text.prefix(180)), eventID: id,
+                                                               kind: "friday_headsup", agent: nil, sessionID: nil)
+        } catch {
+            Log.write("proactive: push failed: \(error.localizedDescription)")
+        }
+    }
+
+    private static func key(_ thread: JSON) -> String {
+        "\(thread["id"] as? String ?? ""):\(thread["messages"] as? Int ?? 0)"
+    }
+
+    private static func text(_ value: Any) -> String {
+        String(decoding: encodeJSON(value), as: UTF8.self)
     }
 
     private static func nextDate(for reminder: Reminder, after now: Date) -> Date? {
@@ -204,6 +334,7 @@ final class Proactive {
         next.history = Array(next.history.suffix(100))
         guard save(next) else { return false }
         deliver(text)
+        if let share { Task { await share(text) } }
         return true
     }
 
@@ -334,11 +465,28 @@ final class Proactive {
         }
 
         var messages: [String] = []
+        var google = false
+        var mailRound = 0
         func open() -> Proactive {
             let proactive = Proactive(file: file)
             proactive.deliver = { messages.append($0) }
-            proactive.generate = { _, prompt in
-                ["message": prompt.hasPrefix("Request: ") ? "Stub prompt answer" : "Stub brief"]
+            proactive.connected = { google }
+            proactive.mail = { _ in [["id": "t\(mailRound)", "messages": 1, "subject": "Letter in Altinn"]] }
+            proactive.events = { _, _ in [] }
+            proactive.thread = { _ in [] }
+            proactive.generate = { instruction, prompt in
+                guard instruction == Prompts.headsUp else {
+                    return ["message": prompt.hasPrefix("Request: ") ? "Stub prompt answer" : "Stub brief"]
+                }
+                let context = decodeJSON(Data(prompt.utf8)) ?? [:]
+                if let gone = (context["let_go"] as? [JSON])?.first {
+                    return ["message": "I'll leave \(gone["topic"] ?? "") with you. Say \(gone["keyword"] ?? "") to pick it back up."]
+                }
+                if (context["open_loops"] as? [JSON])?.isEmpty == false { return ["message": "Any news on the letter?"] }
+                if (context["new_mail"] as? [JSON])?.isEmpty == false {
+                    return ["message": "Heads-up: letter waiting", "loops": [["topic": "Altinn letter", "keyword": "altinn"]]]
+                }
+                return ["message": ""]
             }
             return proactive
         }
@@ -387,8 +535,28 @@ final class Proactive {
         let past = proactive.runTool("set_reminder", ["text": "Past", "when": "2025-01-06 07:00"], now: date(6, 8))
         let error = past?["error"] as? String
         print("reminders: past time: \(error ?? "no error")")
-        return nudged == [true, true, true, true, false]
+        guard nudged == [true, true, true, true, false]
             && texts == Array(messages.reversed()) && history?.count == 9
-            && error == "The reminder time must be in the future."
+            && error == "The reminder time must be in the future." else { return false }
+
+        google = true
+        proactive.morningBrief = false
+        let letGo = "I'll leave Altinn letter with you. Say altinn to pick it back up."
+        guard await check("heads-up from new mail", at: date(13, 10), expects: ["Heads-up: letter waiting"]),
+              proactive.store.loops?.count == 1,
+              await check("same mail later", at: date(13, 11), expects: []),
+              await check("quiet morning", at: date(14, 10), expects: []),
+              await check("first follow-up", at: date(15, 10), expects: ["Any news on the letter?"]),
+              await check("backoff day", at: date(16, 10), expects: []),
+              await check("second follow-up", at: date(17, 10), expects: ["Any news on the letter?"]),
+              await check("third follow-up", at: date(20, 10), expects: ["Any news on the letter?"]),
+              await check("let go", at: date(24, 10), expects: [letGo]),
+              proactive.store.loops?.isEmpty == true else { return false }
+        mailRound = 1
+        guard await check("budget first", at: date(27, 10), expects: ["Heads-up: letter waiting"]) else { return false }
+        mailRound = 2
+        guard await check("budget second", at: date(27, 11), expects: ["Heads-up: letter waiting"]) else { return false }
+        mailRound = 3
+        return await check("budget spent", at: date(27, 12), expects: [])
     }
 }

@@ -50,10 +50,17 @@ final class Gmail {
         }
     }
 
-    private func find(_ query: String, in accounts: [String]) async throws -> JSON {
+    /// Threads matching `query` across every account with Mail on, newest first; empty when Gmail is off.
+    func recent(_ query: String, limit: Int) async throws -> [JSON] {
+        let accounts = google.accounts(for: .mail)
+        guard !accounts.isEmpty else { return [] }
+        return (try await find(query, in: accounts, limit: limit))["threads"] as? [JSON] ?? []
+    }
+
+    private func find(_ query: String, in accounts: [String], limit: Int = 5) async throws -> JSON {
         var found: [(date: Double, thread: JSON)] = []
         for account in accounts {
-            let list = try await api(account, "GET", "threads", query: [("q", query), ("maxResults", "5")])
+            let list = try await api(account, "GET", "threads", query: [("q", query), ("maxResults", String(limit))])
             for item in (list["threads"] as? [JSON]) ?? [] {
                 guard let id = item["id"] as? String else { continue }
                 let thread = try await api(account, "GET", "threads/\(id)", query: [("format", "metadata"), ("metadataHeaders", "From"),
@@ -69,7 +76,7 @@ final class Gmail {
             }
         }
         guard !found.isEmpty else { return ["threads": [], "note": "No mail matched \(query). Say so."] }
-        return ["threads": found.sorted { $0.date > $1.date }.prefix(5).map(\.thread)]
+        return ["threads": found.sorted { $0.date > $1.date }.prefix(limit).map(\.thread)]
     }
 
     private func read(_ id: String, _ account: String) async throws -> JSON {
