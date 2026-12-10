@@ -99,8 +99,9 @@ final class DashboardWindow: NSObject, NSWindowDelegate {
             let size = NSSize(width: min(target.frame.width, area.width), height: min(target.frame.height, area.height))
             target.setFrame(NSRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height), display: false)
         }
-        guard focus else { target.orderFrontRegardless(); return }
-        target.makeKeyAndOrderFront(nil)
+        target.orderFrontRegardless()
+        guard focus else { return }
+        target.makeKey()
         if outsideClick == nil {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
                 Task { @MainActor [weak self] in self?.close() }
