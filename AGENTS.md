@@ -34,7 +34,7 @@ If a step cannot be done, say which and why in your final message.
 ├── Vendor/WebRTCAEC3/    # vendored echo canceller
 ├── scripts/              # bundle.sh (local app), release.sh (publish), live-check.sh (site vs main), dmg.json, Friday.entitlements
 ├── site/ site-v2/        # original landing page / production 3D site (friday.vastveit.dev)
-├── video/                # HyperFrames projects: clips-v2/ (site clips), film-v2/ (current film), film/ (older film, kept for its assets), sizzle/ (58.5 s feature sizzle), films-onboarding/ (onboarding film scripts), creator-film/ (local only, untracked; absent in a clone)
+├── video/                # HyperFrames projects: clips-v2/ (site clips), film-v2/ (current film), film/ (older film, kept for its assets), sizzle/ (58.5 s feature sizzle), films-onboarding/ (onboarding film scripts), creator-film/, creator-film-v2/ and creator-film-v3/ (launch films; local only, untracked; absent in a clone; notes in each `SPEC.md`; v3 builds the Mac and notch in code from `assets/js/mackit.js`)
 ├── reference-chat/       # where FridayChat's ideas come from (local only, git-ignored; absent in a clone)
 └── ink-reference/ blender/ Assets/ # ink-reference/ (local only, git-ignored; absent in a clone), site 3D models, icon + DMG art
 ```
