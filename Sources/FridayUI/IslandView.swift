@@ -1156,15 +1156,6 @@ struct IslandRootView: View {
         let bodyW = max(0, dropW - ear * 2)
         let wingW = max(0, (bodyW - tunedW) * 0.5)
         let showingArtworkPeek = model.notchWidgetArtworkHoverPeek && (compactNotchWidget?.showsMediaCompact == true)
-        let musicEnergy: CGFloat? = {
-            guard !reduceMotion, model.canvasMode == .compact, !showingArtworkPeek,
-                  let widget = activeUnifiedNotchWidget, widget.showsMediaCompact, widget.media.isPlaying,
-                  widget.liveWaveform, !widget.disableCompactWaveform, !showsNudge, activeNotificationPrompt == nil,
-                  !(widget.focusEnabled && widget.focus.active && widget.focusReplacesWaveform)
-            else { return nil }
-            return CGFloat(max(0, min(1, (widget.media.waveformEnergy - 0.02) / 0.98)))
-        }()
-        let beat = musicEnergy ?? 0
 
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -1186,10 +1177,6 @@ struct IslandRootView: View {
                                 }
                                 face()
                                     .frame(width: (compactNotchWidget?.hasCompactLiveActivity == true) ? 30 : 34, height: tunedH)
-                                    .animation(musicEnergy == nil ? nil : .easeOut(duration: 0.12)) { eyes in
-                                        eyes.scaleEffect(x: 1, y: 1 - 0.08 * beat * beat)
-                                            .offset(y: -3 * beat)
-                                    }
                                     .scaleEffect(model.isPointerOver ? 1.08 : 1.0)
                                     .scaleEffect(x: tuck.eyeScaleX, y: tuck.eyeScaleY)
                                     .offset(tuck.contentOffset)
