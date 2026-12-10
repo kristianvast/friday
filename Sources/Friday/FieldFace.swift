@@ -29,6 +29,7 @@ import SwiftUI
 
     nonisolated private static let chatApps: Set<String> = [
         "com.apple.mobilesms",
+        FridayAgents.bundleID,
         "net.whatsapp.whatsapp", "desktop.whatsapp",
         "com.tinyspeck.slackmacgap",
         "com.hnc.discord", "com.hnc.discordptb", "com.hnc.discordcanary",
@@ -198,8 +199,7 @@ import SwiftUI
         if target.isOwnProcess { return false }
         let id = target.bundleID.lowercased()
         let name = target.appName.lowercased()
-        if id == FridayAgents.bundleID || id.hasPrefix("com.kristianvastveit.friday")
-            || ["friday", "friday chat", "friday agents chat"].contains(name) {
+        if id != FridayAgents.bundleID, id.hasPrefix("com.kristianvastveit.friday") || ["friday", "friday chat"].contains(name) {
             return false
         }
         if Capture.terminalApps.contains(id) { return false }
@@ -328,7 +328,7 @@ import SwiftUI
             ("Gemini prompt", Target(bundleID: "com.google.Chrome", appName: "Google Chrome", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "Skriv inn en forespørsel til Gemini", webHost: "gemini.google.com", inWebArea: true), true),
             ("Web terminal", Target(bundleID: "com.google.Chrome", appName: "Google Chrome", isOwnProcess: false, role: "AXTextField", subrole: "", label: "Terminal input", webHost: "ssh.vastveit.dev", inWebArea: true), false),
             ("Friday own window", Target(bundleID: "com.kristianvastveit.friday", appName: "Friday", isOwnProcess: true, role: "AXTextArea", subrole: "", label: "Message", webHost: nil, inWebArea: false), false),
-            ("Friday Agents Chat", Target(bundleID: "com.kristianvastveit.friday.complex", appName: "Friday Agents Chat", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "Message Ask anything.", webHost: nil, inWebArea: false), false),
+            ("Friday Agents Chat", Target(bundleID: "com.kristianvastveit.friday.complex", appName: "Friday Agents Chat", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "Message Ask anything.", webHost: nil, inWebArea: false), true),
             ("Ghostty terminal", Target(bundleID: "com.mitchellh.ghostty", appName: "Ghostty", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "Terminal content area", webHost: nil, inWebArea: false), false),
             ("Notes", Target(bundleID: "com.apple.Notes", appName: "Notater", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "", webHost: nil, inWebArea: false), false),
             ("Xcode", Target(bundleID: "com.apple.dt.Xcode", appName: "Xcode", isOwnProcess: false, role: "AXTextArea", subrole: "", label: "", webHost: nil, inWebArea: false), false),
