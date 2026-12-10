@@ -125,7 +125,9 @@ public struct ContextClient: Sendable {
         agent: String?,
         sessionID: String?
     ) async throws {
-        var payload: [String: Any] = ["title": title, "body": body]
+        let line = body.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let short = line.count > 80 ? String(line.prefix(79)).trimmingCharacters(in: .whitespaces) + "…" : line
+        var payload: [String: Any] = ["title": title, "body": short]
         if let eventID { payload["eventId"] = eventID }
         if let kind { payload["kind"] = kind }
         if let agent { payload["agent"] = agent }

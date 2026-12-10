@@ -267,7 +267,7 @@ final class Proactive {
         }
         guard let account = MacAccount.current else { return }
         do {
-            try await ContextClient(account: account).sendPush(title: "Friday", body: String(text.prefix(180)), eventID: id,
+            try await ContextClient(account: account).sendPush(title: "Friday", body: text, eventID: id,
                                                                kind: "friday_headsup", agent: nil, sessionID: nil)
         } catch {
             Log.write("proactive: push failed: \(error.localizedDescription)")

@@ -789,7 +789,7 @@ final class AgentBridge: ObservableObject {
     private func sendAPNs(for item: IslandPromptItem) async {
         guard let account = MacAccount.current else { return }
         let title = item.isQuestion ? "\(item.sourceLabel) has a question" : "\(item.sourceLabel) finished"
-        let body = item.summary.isEmpty ? item.preview : String(item.summary.prefix(180))
+        let body = item.summary.isEmpty ? item.preview : item.summary
         do {
             try await ContextClient(account: account).sendPush(
                 title: title,
