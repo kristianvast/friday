@@ -1,7 +1,7 @@
 import type { Server, ServerWebSocket } from "bun";
 import { agentsRelay, type AgentsRelay } from "./agentsRelay";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { FirestoreInvites, FirestoreQuota, isPlanKey, MemoryInvites, MemoryQuota, nextMonth, planBudgetRatios, planBudgets } from "./quota";
+import { FirestoreInvites, FirestoreQuota, isPlanKey, MemoryInvites, MemoryQuota, nextWeek, planBudgetRatios, planBudgets } from "./quota";
 import type { Invites, Meter, PlanKey, Pot, Quota } from "./quota";
 import { inviteMail, sendMail, signInLink, signInMail } from "./email";
 import type { Mail } from "./email";
@@ -27,14 +27,14 @@ const imageModel = "gemini-3.1-flash-image";
 const generateModels = new Set(["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", imageModel]);
 const codingModels = new Set(["gemini-4-neon", "gemini-4-hydrogen"]);
 
-type Rates = { readonly input: Readonly<Record<string, number>>; readonly output: Readonly<Record<string, number>> };
+type Rates = { readonly input: Readonly<Record<string, number>>; readonly output: Readonly<Record<string, number>>; readonly cached?: number };
 // USD per 1M tokens, which is microdollars per token (ai.google.dev/gemini-api/docs/pricing, paid tier).
 const prices: Readonly<Record<string, Rates>> = {
-  [liveModel]: { input: { TEXT: 0.75, AUDIO: 3, IMAGE: 1, VIDEO: 1 }, output: { TEXT: 4.5, AUDIO: 12 } },
-  "gemini-4-neon": { input: { TEXT: 3 }, output: { TEXT: 15 } },
-  "gemini-4-hydrogen": { input: { TEXT: 1.5 }, output: { TEXT: 7.5 } },
-  "gemini-3.8-flash": { input: { TEXT: 0.75 }, output: { TEXT: 3.75 } },
-  "gemini-3.5-flash-lite": { input: { TEXT: 0.3 }, output: { TEXT: 2.5 } },
+  [liveModel]: { input: { TEXT: 0.75, AUDIO: 3, IMAGE: 1, VIDEO: 1 }, output: { TEXT: 4.5, AUDIO: 12 }, cached: 0.2 },
+  "gemini-4-neon": { input: { TEXT: 3 }, output: { TEXT: 15 }, cached: 0.15 },
+  "gemini-4-hydrogen": { input: { TEXT: 1.5 }, output: { TEXT: 7.5 }, cached: 0.075 },
+  "gemini-3.8-flash": { input: { TEXT: 0.75 }, output: { TEXT: 3.75 }, cached: 0.075 },
+  "gemini-3.5-flash-lite": { input: { TEXT: 0.3 }, output: { TEXT: 2.5 }, cached: 0.03 },
   [imageModel]: { input: { TEXT: 0.5, IMAGE: 0.5 }, output: { TEXT: 3, IMAGE: 60 } },
 };
 
@@ -54,8 +54,11 @@ export function cost(model: string, usage: unknown) {
     }
     return sum + rest * text;
   };
+  const cached = Math.min(tokens(usage.cachedContentTokenCount), tokens(usage.promptTokenCount));
+  const cacheSaving = rates.cached === undefined ? 0 :
+    priced(cached, usage.cacheTokensDetails, rates.input) - cached * rates.cached;
   return Math.ceil(
-    priced(usage.promptTokenCount, usage.promptTokensDetails, rates.input) +
+    priced(usage.promptTokenCount, usage.promptTokensDetails, rates.input) - cacheSaving +
     priced(usage.toolUsePromptTokenCount, usage.toolUsePromptTokensDetails, rates.input) +
     priced(usage.candidatesTokenCount ?? usage.responseTokenCount,
       usage.candidatesTokensDetails ?? usage.responseTokensDetails, rates.output) +
@@ -155,7 +158,7 @@ const readJSON = async (request: Request): Promise<unknown> => {
 const spentOut = "You've used today's Friday Cloud usage. It resets at midnight UTC.";
 // omo reads insufficient_quota / "usage limit reached" as a billing failure and moves to the user's fallback model.
 const codingSpentOut = () =>
-  `insufficient_quota: Friday Cloud's monthly coding budget is used up (Monthly usage limit reached). It resets on ${nextMonth()} UTC.`;
+  `insufficient_quota: Friday Cloud's weekly coding budget is used up (Weekly usage limit reached). It resets on ${nextWeek()} UTC.`;
 type Relay = { readonly uid: string; spent: number; readonly budget: number; upstream?: WebSocket; setup: boolean; readonly pending: string[] };
 type Turn = { readonly uid: string; readonly events: string[]; done: boolean; expires: number; readonly waiting: Set<() => void> };
 const turnLifetime = 5 * 60_000;
@@ -203,7 +206,7 @@ export function gateway(config: Gateway) {
   const agents = agentsRelay();
   const verify = firebaseVerifier(config.firebase.projectId, config.jwksURL);
   const budgets = config.budgets ?? planBudgets(config.budget);
-  const codingBudget = config.codingBudget ?? 20_000_000;
+  const codingBudget = config.codingBudget ?? 50_000_000;
   const upstream = config.upstream ?? fetch;
   const previews = linkPreviews(config.web ?? fetch);
   const devices = config.devices ?? new MemoryDevices();
@@ -220,7 +223,7 @@ export function gateway(config: Gateway) {
         ]);
         return json({
           plan: account.plan, budget: budgets[account.plan], used, purchasable: false,
-          coding: { budget: codingBudget, used: coding, resets: nextMonth() },
+          coding: { budget: codingBudget, used: coding, resets: nextWeek() },
         });
       } catch {
         return fail("Quota store unavailable", 503);
@@ -827,7 +830,7 @@ if (import.meta.main) {
     owners: new Set((env.OWNER_EMAILS ?? "").split(/[,;]/).map((email) => email.trim().toLowerCase()).filter(Boolean)),
     budget: budgets.free,
     budgets,
-    codingBudget: Math.round(budgetUSD("CODING_BUDGET_USD", 20) * 1_000_000),
+    codingBudget: Math.round(budgetUSD("CODING_BUDGET_USD", 50) * 1_000_000),
     limits: {
       invite: limit("INVITES_PER_DAY", 5),
       email: limit("EMAILS_PER_ADDRESS_PER_DAY", 5),

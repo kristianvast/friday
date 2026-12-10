@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { Mail } from "./email";
-import { gateway } from "./index";
+import { cost, gateway } from "./index";
 import { createFcmSender, MemoryDevices } from "./push";
 import type { ApnsSender, DeviceRegistration, PushPayload } from "./push";
-import { FirestoreQuota, MemoryInvites, MemoryQuota, nextMonth, planBudgets } from "./quota";
+import { FirestoreQuota, MemoryInvites, MemoryQuota, nextWeek, planBudgets } from "./quota";
 import { attestationIssuer, localAttestor } from "./tee";
 import { createLocalJWKSet, jwtVerify } from "jose";
 
@@ -452,7 +452,14 @@ test("Gemini 4 Neon is allowed and charged at its own rate", async () => {
   expect(await quota.spent("neon-user")).toBe(1000 * 3 + 100 * 15);
 });
 
-test("coding calls on Neon and Hydrogen spend the monthly coding budget, not the daily one, and end with a quota error", async () => {
+test("cached prompt tokens are charged at the model's cached rate", () => {
+  const usage = { promptTokenCount: 1000, cachedContentTokenCount: 800, cacheTokensDetails: [{ modality: "TEXT", tokenCount: 800 }], candidatesTokenCount: 10 };
+  expect(cost("gemini-4-neon", usage)).toBe(Math.ceil(200 * 3 + 800 * 0.15 + 10 * 15));
+  expect(cost("gemini-4-live", { promptTokenCount: 100, cachedContentTokenCount: 500 })).toBe(Math.ceil(100 * 0.2));
+  expect(cost("gemini-3.1-flash-image", { promptTokenCount: 100, cachedContentTokenCount: 100 })).toBe(100 * 0.5);
+});
+
+test("coding calls on Neon and Hydrogen spend the weekly coding budget, not the daily one, and end with a quota error", async () => {
   const token = await sign("coding-user");
   const body = { contents: ["test prompt"] };
   expect((await post(keyed.url, generate, token, { model: "gemini-3.8-flash", body, pot: "coding" })).status).toBe(400);
@@ -466,10 +473,10 @@ test("coding calls on Neon and Hydrogen spend the monthly coding budget, not the
   expect(capped.status).toBe(429);
   const message: string = (await capped.json()).error.message;
   expect(message).toStartWith("insufficient_quota:");
-  expect(message).toContain(nextMonth());
+  expect(message).toContain(nextWeek());
   expect((await post(keyed.url, generate, token, { model: "gemini-4-neon", body })).status).toBe(200);
   const plan = await fetch(new URL("/v1/plan", keyed.url), { headers: { Authorization: `Bearer ${token}` } });
-  expect((await plan.json()).coding).toEqual({ budget: 6000, used: 9000, resets: nextMonth() });
+  expect((await plan.json()).coding).toEqual({ budget: 6000, used: 9000, resets: nextWeek() });
 });
 
 test("a turn keeps streaming after its reader drops; the owner reattaches from the last event id and is charged once", async () => {
@@ -696,7 +703,7 @@ test("plans default to free, refuse self-upgrades with 409 coming_soon while rec
   const token = await sign("plan-user");
   const initial = await getPlan(token);
   expect(initial.status).toBe(200);
-  const coding = { coding: { budget: 6000, used: 0, resets: nextMonth() } };
+  const coding = { coding: { budget: 6000, used: 0, resets: nextWeek() } };
   expect(await initial.json()).toEqual({ plan: "free", budget: 1000, used: 0, purchasable: false, ...coding });
 
   for (const bad of [{}, { plan: "enterprise" }, { plan: 42 }]) {
@@ -732,7 +739,7 @@ test("admin grant sets paid plans and per-plan daily budgets are enforced withou
   const getPlan = (token: string) => fetch(new URL("/v1/plan", keyed.url), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const coding = { coding: { budget: 6000, used: 0, resets: nextMonth() } };
+  const coding = { coding: { budget: 6000, used: 0, resets: nextWeek() } };
 
   expect((await post(keyed.url, "/v1/admin/plan", proToken, { uid: "pro-budget-user", plan: "pro" })).status).toBe(403);
   expect((await quota.account("pro-budget-user")).plan).toBe("free");

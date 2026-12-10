@@ -54,11 +54,11 @@ export interface Quota {
 }
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
-const utcMonth = () => utcDay().slice(0, 7);
-export const nextMonth = () => {
+const utcWeek = () => {
   const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (now.getUTCDay() + 6) % 7)).toISOString().slice(0, 10);
 };
+export const nextWeek = () => new Date(Date.parse(utcWeek()) + 7 * 86_400_000).toISOString().slice(0, 10);
 const expiry = (day: string) => new Date(Date.parse(day) + 2 * 86_400_000).toISOString();
 
 type AccountRecord = {
@@ -91,14 +91,14 @@ export class MemoryQuota implements Quota {
   }
 
   async spent(uid: string, pot: Pot = "daily") {
-    if (pot === "coding") return this.coding.get(`${utcMonth()}:${uid}`) ?? 0;
+    if (pot === "coding") return this.coding.get(`${utcWeek()}:${uid}`) ?? 0;
     this.today();
     return this.counts.get(`usage:${uid}`) ?? 0;
   }
 
   async charge(uid: string, microdollars: number, pot: Pot = "daily") {
     if (pot === "coding") {
-      const key = `${utcMonth()}:${uid}`;
+      const key = `${utcWeek()}:${uid}`;
       this.coding.set(key, (this.coding.get(key) ?? 0) + microdollars);
       return;
     }
@@ -366,10 +366,10 @@ export class FirestoreQuota implements Quota {
 
   private usage(uid: string, pot: Pot) {
     const coding = pot === "coding";
-    const period = coding ? utcMonth() : utcDay();
+    const period = coding ? utcWeek() : utcDay();
     return {
       name: `${this.database}/documents/fridayQuota/${sha256(uid)}-${period}-${coding ? "coding" : "usage"}`,
-      deleteAfter: expiry(coding ? nextMonth() : period),
+      deleteAfter: expiry(coding ? nextWeek() : period),
     };
   }
 
