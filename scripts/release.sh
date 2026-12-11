@@ -56,7 +56,8 @@ publish_here() {
     spctl --assess --type execute --verbose=2 "$app"
 
     step "deploy site"
-    mkdir -p site-v2/download
+    mkdir -p site-v2/download site-v2/sealed
+    cp FridayChat/Sources/FridayChat/Released/{gateway,context}.txt{,.sig} site-v2/sealed/
     cp "$dmg" site-v2/download/Friday.dmg
     sha256=$(shasum -a 256 "$dmg" | awk '{print $1}')
     size=$(stat -f%z "$dmg")

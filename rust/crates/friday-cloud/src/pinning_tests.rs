@@ -175,6 +175,40 @@ fn embeds_released_digests_and_filters_by_prefix_and_length() {
 }
 
 #[test]
+fn trusts_committed_signed_lists_only_as_signed_and_for_their_own_server() {
+    let lists: [(&str, &[u8], &[u8]); 2] = [
+        (
+            "gateway",
+            include_bytes!("../../../../FridayChat/Sources/FridayChat/Released/gateway.txt"),
+            include_bytes!("../../../../FridayChat/Sources/FridayChat/Released/gateway.txt.sig"),
+        ),
+        (
+            "context",
+            include_bytes!("../../../../FridayChat/Sources/FridayChat/Released/context.txt"),
+            include_bytes!("../../../../FridayChat/Sources/FridayChat/Released/context.txt.sig"),
+        ),
+    ];
+    for (name, text, signature) in lists {
+        assert_eq!(
+            SealedService::verify_signed(text, signature, name),
+            Some(SealedService::released(name))
+        );
+        let mut tampered = text.to_vec();
+        tampered.extend_from_slice(format!("sha256:{}\n", "e".repeat(64)).as_bytes());
+        assert_eq!(
+            SealedService::verify_signed(&tampered, signature, name),
+            None
+        );
+        let other = if name == "gateway" {
+            "context"
+        } else {
+            "gateway"
+        };
+        assert_eq!(SealedService::verify_signed(text, signature, other), None);
+    }
+}
+
+#[test]
 fn is_sealed_host_matches_scheme_host_and_port() -> TestResult {
     let cloud = SealedCloud::new(vec![
         SealedService::default_gateway(),

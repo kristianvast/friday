@@ -86,7 +86,10 @@ fn push_service_pair(
         SealedService::released(spec.name)
     };
     if let Some(default_url) = valid_service_url(spec.default_raw) {
-        out.push(SealedService::new(default_url, digests.clone()));
+        out.push(
+            SealedService::new(default_url, digests.clone())
+                .with_list(SealedService::signed_list(spec.name)),
+        );
     }
     if register_override && let Some(extra) = spec.override_url {
         let duplicate = out

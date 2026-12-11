@@ -102,7 +102,7 @@ enum Config {
             let digests = contextTestOverrides
                 ? UserDefaults.standard.stringArray(forKey: "\(name)Digests").map(Set.init) ?? SealedService.released(name)
                 : SealedService.released(name)
-            return urls.compactMap { $0 }.map { SealedService(base: $0, digests: digests) }
+            return urls.compactMap { $0 }.map { SealedService(base: $0, digests: digests, list: SealedService.list(name)) }
         }
         return services("gateway", plist: "FridayGatewayURL", fallback: defaultGatewayURL, override: gatewayURL)
             + services("context", plist: "FridayContextURL", fallback: defaultContextURL, override: contextURL)

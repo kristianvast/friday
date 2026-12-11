@@ -25,14 +25,32 @@ case "$BOX" in
     ENV+=(CONTEXT_HOST=context.friday.vastveit.dev
       FIREBASE_API_KEY="$(gcloud secrets versions access latest --secret=friday-firebase-web-api-key --project="$PROJECT")")
     ;;
-  *) echo "Usage: $0 gateway|context [--build-only | --digest sha256:...]" >&2; exit 64 ;;
+  *) echo "Usage: $0 gateway|context [--build-only | --sign-only | --digest sha256:...]" >&2; exit 64 ;;
 esac
 case "$MODE" in
-  ""|--build-only) ;;
+  ""|--build-only|--sign-only) ;;
   --digest) [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] && grep -qx "$DIGEST" "$DIGESTS" || { echo "--digest needs a digest listed in $DIGESTS" >&2; exit 64; } ;;
   *) echo "Unknown option $MODE" >&2; exit 64 ;;
 esac
 [[ -n "${ACME_EMAIL:-}" ]] && ENV+=(ACME_EMAIL="$ACME_EMAIL")
+
+# Apps trust digests from their bundled list or from this list signed with the release key (served by release.sh at /sealed/).
+sign_list() {
+  local openssl key message
+  openssl="$(for c in /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl openssl; do "$c" version 2>/dev/null | grep -q '^OpenSSL' && { echo "$c"; break; }; done)"
+  [[ -n "$openssl" ]] || { echo "OpenSSL 3 is required to sign $DIGESTS" >&2; exit 1; }
+  key="$(mktemp)"; message="$(mktemp)"
+  chmod 600 "$key"
+  local raw; raw="${FRIDAY_RELEASE_SIGNING_KEY:-$(security find-generic-password -s friday-release-ed25519 -w)}"
+  case "$raw" in -----BEGIN*) printf '%s\n' "$raw" > "$key" ;; *) printf '%s' "$raw" | xxd -r -p > "$key" ;; esac
+  printf 'friday-released:%s\n' "$BOX" | cat - "$DIGESTS" > "$message"
+  "$openssl" pkeyutl -sign -inkey "$key" -rawin -in "$message" | base64 > "$DIGESTS.sig"
+  base64 -d < "$DIGESTS.sig" > "$key"
+  "$openssl" pkeyutl -verify -pubin -inkey ../rust/installer/release-key.pub.pem -rawin -in "$message" -sigfile "$key" >/dev/null
+  rm -f "$key" "$message"
+  echo "Signed $DIGESTS"
+}
+if [[ "$MODE" == --sign-only ]]; then sign_list; exit 0; fi
 
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/friday/$BOX"
 if [[ "$MODE" != --digest ]]; then
@@ -47,6 +65,7 @@ if [[ "$MODE" != --digest ]]; then
   [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No image digest for $TAG" >&2; exit 1; }
   echo "Image digest: $DIGEST"
   grep -qx "$DIGEST" "$DIGESTS" 2>/dev/null || echo "$DIGEST" >> "$DIGESTS"
+  sign_list
 fi
 if [[ "$MODE" == --build-only ]]; then
   echo "Built $IMAGE@$DIGEST. Commit $DIGESTS, ship the apps, then run: $0 $BOX --digest $DIGEST"

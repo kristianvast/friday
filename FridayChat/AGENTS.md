@@ -18,7 +18,7 @@ Standalone Swift package (macOS 14) holding the Mac app's chat, plus the face, t
 
 ## SEALED CLOUD
 - `SealedCloud` calls `/v1/attest?nonce=<32 bytes>`, records the TLS leaf SPKI hash, verifies the RS256 token against Google's Confidential Computing JWKS: `swname == CONFIDENTIAL_SPACE`, `dbgstat == disabled-since-boot`, `image_digest` listed in `Sources/FridayChat/Released/` (`Sources/FridayChat/Released/gateway.txt` or `Sources/FridayChat/Released/context.txt`), `eat_nonce == [nonce, leaf hash, box key hash?]`. Then every request on `SealedCloud.session` is pinned to that leaf key; a new certificate is attested again.
-- `Sources/FridayChat/Released/`: one `sha256:<hex>` per line. Written only by `server/deploy-box.sh` (appends the new build's digest); commit it and ship the apps afterwards, since they trust only listed digests. Never hand-edit or add an unpublished digest.
+- `Sources/FridayChat/Released/`: one `sha256:<hex>` per line, plus `<name>.txt.sig` (base64 Ed25519 over `friday-released:<name>\n` + the list, release key `SealedService.releaseKey` = `rust/installer/release-key.pub.pem`, pinned by a test). Written only by `server/deploy-box.sh`; `scripts/release.sh` publishes both at `https://friday.vastveit.dev/sealed/`. A digest missing from the bundled list is looked up there (`SealedService.signedDigests`), so a new box needs no app update. A box neither list knows posts `SealedCloud.untrusted`; the Mac's `Updater` nudges and installs the update, and `Account` reports it instead of a cancelled request. Never hand-edit or add an unpublished digest.
 - Mac uses it via `Config.sealed`, iPhone via `Settings.sealed`. Gateway/context calls must go through that session, never `URLSession.shared`.
 - What it covers: root `SECURITY.md`.
 

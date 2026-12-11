@@ -21,6 +21,7 @@ selftest = [
 [dependencies]
 base64 = "0.22"
 rcgen = { version = "0.14", optional = true }
+ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "json"] }
 rsa = { version = "0.9", default-features = false, features = ["std", "sha2", "getrandom"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

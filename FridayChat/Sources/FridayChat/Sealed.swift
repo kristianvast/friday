@@ -3,18 +3,51 @@ import Foundation
 import Security
 
 public struct SealedService: Sendable {
+    // rust/installer/release-key.pub.pem, the Ed25519 key that signs Windows/Linux updates and the lists at /sealed/.
+    static let releaseKey = "MCowBQYDK2VwAyEAWbvfh9cNU8EUDhNPv1S+C7MvyaSk8G3QqanrvkNKJv0="
     public let base: URL
     public let digests: Set<String>
+    public let list: URL?
 
-    public init(base: URL, digests: Set<String>) {
+    public init(base: URL, digests: Set<String>, list: URL? = nil) {
         self.base = base
         self.digests = digests
+        self.list = list
     }
 
     public static func released(_ name: String) -> Set<String> {
         guard let url = Bundle.module.url(forResource: name, withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-        return Set(text.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("sha256:") && $0.count == 71 })
+        return parse(text)
+    }
+
+    /// The released list `server/deploy-box.sh` signs and `scripts/release.sh` publishes, so a new box needs no app update.
+    public static func list(_ name: String) -> URL? { URL(string: "https://friday.vastveit.dev/sealed/\(name).txt") }
+
+    static func parse(_ text: String) -> Set<String> {
+        Set(text.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("sha256:") && $0.count == 71 })
+    }
+
+    static func signed(_ text: Data, signature: Data, name: String) -> Set<String>? {
+        guard let spki = Data(base64Encoded: releaseKey), let key = try? Curve25519.Signing.PublicKey(rawRepresentation: spki.suffix(32)),
+              let raw = Data(base64Encoded: String(decoding: signature, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)),
+              key.isValidSignature(raw, for: Data("friday-released:\(name)\n".utf8) + text) else { return nil }
+        return parse(String(decoding: text, as: UTF8.self))
+    }
+
+    func signedDigests() async -> Set<String> {
+        guard let list else { return [] }
+        func load(_ url: URL) async throws -> Data {
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ChatError("No signed list at \(url)") }
+            return data
+        }
+        do {
+            let (text, signature) = try await (load(list), load(list.appendingPathExtension("sig")))
+            return Self.signed(text, signature: signature, name: list.deletingPathExtension().lastPathComponent) ?? []
+        } catch {
+            return []
+        }
     }
 }
 
@@ -26,10 +59,14 @@ public struct Attested: Sendable {
 
 public final class SealedCloud: NSObject, URLSessionDelegate, @unchecked Sendable {
     public static let issuer = "https://confidentialcomputing.googleapis.com"
+    /// Posted with the host as object when a server runs a build neither the bundled nor the signed list knows: this app is too old.
+    public static let untrusted = Notification.Name("FridaySealedServerUntrusted")
+    static let unreleased = "Sealed server attestation rejected: image digest is not a released build"
     private let services: [SealedService]
     private let jwks: URL?
     private let lock = NSLock()
     private var verified: [String: String] = [:]
+    private var refused: Set<String> = []
     private var pending: [String: Task<Attested, Error>] = [:]
     public private(set) lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
 
@@ -42,9 +79,23 @@ public final class SealedCloud: NSObject, URLSessionDelegate, @unchecked Sendabl
         guard let service = services.first(where: { $0.base.host == base.host && $0.base.scheme == base.scheme }) else {
             throw ChatError("\(base.host ?? "This server") is not a sealed Friday server")
         }
-        let attested = try await Self.fetch(service, jwks: jwks)
+        let attested = try await attested(service)
         if let host = base.host, let leaf = attested.leaf { lock.withLock { verified[host] = leaf } }
         return attested
+    }
+
+    public func refused(_ host: String) -> Bool { lock.withLock { refused.contains(host) } }
+
+    private func attested(_ service: SealedService) async throws -> Attested {
+        let host = service.base.host ?? ""
+        do {
+            let attested = try await Self.fetch(service, jwks: jwks)
+            lock.withLock { _ = refused.remove(host) }
+            return attested
+        } catch let error as ChatError where error.message == Self.unreleased {
+            if lock.withLock({ refused.insert(host).inserted }) { NotificationCenter.default.post(name: Self.untrusted, object: host) }
+            throw error
+        }
     }
 
     public func wrap(_ secret: Data, for attested: Attested) throws -> Data {
@@ -69,7 +120,7 @@ public final class SealedCloud: NSObject, URLSessionDelegate, @unchecked Sendabl
         if lock.withLock({ verified[space.host] == leaf }) { return accept() }
         let task = lock.withLock { () -> Task<Attested, Error> in
             if let running = pending[space.host] { return running }
-            let started = Task { [jwks] in try await Self.fetch(service, jwks: jwks) }
+            let started = Task { try await self.attested(service) }
             pending[space.host] = started
             return started
         }
@@ -101,8 +152,15 @@ public final class SealedCloud: NSObject, URLSessionDelegate, @unchecked Sendabl
         if service.base.scheme == "https", leaf == nil { throw ChatError("The sealed server's TLS certificate was not seen") }
         let publicKey = (reply["publicKey"] as? String).flatMap(pemBody)
         let keys = try await attestationKeys(jwks)
-        let digest = try verify(token, nonce: nonce, leaf: leaf, publicKey: publicKey, audience: service.base,
-                                digests: service.digests, keys: keys)
+        func check(_ digests: Set<String>) throws -> String {
+            try verify(token, nonce: nonce, leaf: leaf, publicKey: publicKey, audience: service.base, digests: digests, keys: keys)
+        }
+        let digest: String
+        do {
+            digest = try check(service.digests)
+        } catch let error as ChatError where error.message == unreleased && service.list != nil {
+            digest = try check(service.digests.union(await service.signedDigests()))
+        }
         return Attested(digest: digest, publicKey: publicKey, leaf: leaf)
     }
 
@@ -131,7 +189,7 @@ public final class SealedCloud: NSObject, URLSessionDelegate, @unchecked Sendabl
         guard claims["swname"] as? String == "CONFIDENTIAL_SPACE" else { throw reject("not Confidential Space") }
         guard claims["dbgstat"] as? String == "disabled-since-boot" else { throw reject("debugging is enabled") }
         guard let digest = ((claims["submods"] as? [String: Any])?["container"] as? [String: Any])?["image_digest"] as? String,
-              digests.contains(digest) else { throw reject("image digest is not a released build") }
+              digests.contains(digest) else { throw ChatError(unreleased) }
         let nonces = claims["eat_nonce"] as? [String] ?? [claims["eat_nonce"] as? String].compactMap { $0 }
         let expected = [nonce, leaf ?? base64URL(SHA256.hash(data: Data()))] + (publicKey.map { [base64URL(SHA256.hash(data: $0))] } ?? [])
         guard nonces == expected else { throw reject("nonce does not match") }

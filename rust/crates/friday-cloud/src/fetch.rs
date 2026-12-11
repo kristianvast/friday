@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -88,18 +89,67 @@ pub(crate) async fn fetch_attestation(
         .and_then(Value::as_str)
         .and_then(der::pem_body);
     let keys = fetch_jwks(jwks_override, roots).await?;
-    let digest = verify::verify_attestation_token(&VerifyInput {
-        token,
-        nonce: &nonce,
-        leaf: leaf.as_deref(),
-        public_key: public_key.as_deref(),
-        audience: service.base(),
-        digests: service.digests(),
-        keys: &keys,
-        now: SystemTime::now(),
-    })?;
+    let check = |digests: &BTreeSet<String>| {
+        verify::verify_attestation_token(&VerifyInput {
+            token,
+            nonce: &nonce,
+            leaf: leaf.as_deref(),
+            public_key: public_key.as_deref(),
+            audience: service.base(),
+            digests,
+            keys: &keys,
+            now: SystemTime::now(),
+        })
+    };
+    let digest = match (check(service.digests()), service.list()) {
+        (Err(SealedError::UnreleasedDigest), Some(list)) => {
+            let mut digests = service.digests().clone();
+            digests.extend(fetch_signed_list(list, roots).await);
+            check(&digests)?
+        }
+        (result, _) => result?,
+    };
 
     Ok(Attested::new(digest, public_key, leaf))
+}
+
+// Mirrors `SealedService.signedDigests` in `Sealed.swift`: any failure trusts nothing extra.
+async fn fetch_signed_list(list: &Url, roots: &Arc<RootCertStore>) -> BTreeSet<String> {
+    let Ok(tls_config) = tls::build_plain_rustls_config(roots) else {
+        return BTreeSet::new();
+    };
+    let Ok(http) = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(ATTEST_TIMEOUT)
+        .tls_backend_preconfigured(tls_config)
+        .build()
+    else {
+        return BTreeSet::new();
+    };
+    let load = |url: Url| {
+        let http = http.clone();
+        async move {
+            let response = http.get(url).send().await.ok()?;
+            if response.status().as_u16() != 200 {
+                return None;
+            }
+            response.bytes().await.ok()
+        }
+    };
+    let name = list
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .and_then(|file| file.strip_suffix(".txt"))
+        .unwrap_or_default()
+        .to_owned();
+    let Ok(signature_url) = Url::parse(&format!("{list}.sig")) else {
+        return BTreeSet::new();
+    };
+    let (Some(text), Some(signature)) = (load(list.clone()).await, load(signature_url).await)
+    else {
+        return BTreeSet::new();
+    };
+    SealedService::verify_signed(&text, &signature, &name).unwrap_or_default()
 }
 
 // Mirrors `SealedCloud.attestationKeys` and `fetchJSON` in `Sealed.swift` L141-157.

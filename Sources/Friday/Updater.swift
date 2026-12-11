@@ -2,10 +2,12 @@ import AppKit
 import Combine
 import CryptoKit
 import Foundation
+import FridayChat
 
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
+    static let outdatedForCloud = "Friday needs an update to keep using Friday Cloud. Updating now."
     static let claPhrase = "I have read the CLA Document and I hereby sign the CLA"
     static let claAllowlist: Set<String> = ["kristianvast"]
     static let repoSlug = "kristianvast/friday"
@@ -110,6 +112,9 @@ final class Updater: ObservableObject {
         guard !started else { return }
         started = true
         announceUpdate()
+        NotificationCenter.default.addObserver(forName: SealedCloud.untrusted, object: nil, queue: .main) { _ in
+            Task { @MainActor in await Updater.shared.updateForCloud() }
+        }
         if build.channel == .release {
             let staged = (NSDictionary(contentsOf: Self.stagedRelease.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String).flatMap(Int.init)
             if let staged, staged > build.build { readyBuild = staged } else { try? FileManager.default.removeItem(at: Self.stagedRelease) }
@@ -204,6 +209,16 @@ final class Updater: ObservableObject {
             }
         }
         restart?(false)
+    }
+
+    private func updateForCloud() async {
+        guard build.channel == .release else {
+            deliverNudge?("Friday Cloud runs a newer server than this build trusts. Rebuild Friday from main.")
+            return
+        }
+        deliverNudge?(Self.outdatedForCloud)
+        if !releaseUpdateAvailable { await checkNow(userInitiated: false) }
+        if releaseUpdateAvailable { await installReleaseUpdate() }
     }
 
     private func installWhenAway() async {

@@ -277,9 +277,19 @@ final class Account: ObservableObject {
 
     private func send(_ request: URLRequest, service: String = "Friday gateway") async throws -> Data {
         try Task.checkCancellation()
-        let (data, response) = try await Config.sealed.session.data(for: request)
+        let (data, response) = try await sealed { try await Config.sealed.session.data(for: request) }
         try check(response, data, service: service)
         return data
+    }
+
+    /// A server running a build this app does not trust cancels the TLS challenge; say why instead of "cancelled".
+    private func sealed<T>(_ call: () async throws -> T) async throws -> T {
+        do {
+            return try await call()
+        } catch let error as URLError where error.code == .cancelled {
+            guard let host = error.failingURL?.host, Config.sealed.refused(host) else { throw error }
+            throw FridayError(Updater.outdatedForCloud)
+        }
     }
 
     static let usageSpent = "You've used today's Friday Cloud usage. It resets at midnight UTC."
@@ -296,7 +306,8 @@ final class Account: ObservableObject {
     }
 
     func stream(_ path: String, body: Data, timeout: Double = 120) async throws -> URLSession.AsyncBytes {
-        let (bytes, response) = try await Config.sealed.session.bytes(for: gatewayRequest(path, body, timeout))
+        let request = try await gatewayRequest(path, body, timeout)
+        let (bytes, response) = try await sealed { try await Config.sealed.session.bytes(for: request) }
         if (response as? HTTPURLResponse)?.statusCode != 200 {
             var data = Data()
             for try await byte in bytes { data.append(byte) }
