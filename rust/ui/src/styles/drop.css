@@ -362,7 +362,7 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 6.5px 13px 7.5px 13px;
+  padding: 8px 13px 9px 13px;
   border: 0;
   border-radius: var(--island-radius-bubble) var(--island-radius-bubble)
     var(--island-radius-bubble) var(--island-radius-bubble-tail);

@@ -6,7 +6,6 @@ import type { DropBubbleItem } from "../drop/dropSizing";
 import { resolveDropGlassSurface } from "../drop/glassStyle";
 import type { FaceInputs } from "../face/faceTypes";
 import { FridayFace } from "../face/FridayFace";
-import { DropIcon } from "../island/DropIcon";
 import { useReducedMotion } from "../island/useReducedMotion";
 import { useAppState } from "../state/useAppState";
 import { ISLAND_COLORS } from "../theme/tokens";
@@ -155,8 +154,8 @@ export function WriterOverlay() {
         >
           <FridayFace
             inputs={faceInputs}
-            width={28}
-            height={24}
+            width={30}
+            height={28}
             avatar={state.face.avatar}
             color={state.face.color}
             mood={state.face.mood}
@@ -173,19 +172,6 @@ export function WriterOverlay() {
 
   const layout = deriveWriterLayout(mode, draft);
   const clarifyItems = buildClarifyBubbles(mode);
-  const faceInputs: FaceInputs = {
-    phase: mode.listening
-      ? "listening"
-      : mode.transcribing
-        ? "thinking"
-        : "idle",
-    micClosed: false,
-    micLevel: mode.listening ? mode.micLevel : 0,
-    outLevel: 0,
-    awake: true,
-    startAwake: true,
-  };
-
   const submit = (guessIfEmpty: boolean) => {
     if (!layout.canSubmit && !guessIfEmpty) return;
     const text = draft;
@@ -251,58 +237,23 @@ export function WriterOverlay() {
           </div>
         ) : null}
 
-        <div className="drop-composer writer-composer">
-          <div className="drop-composer-row">
-            <div className="drop-composer-face">
-              <FridayFace
-                inputs={faceInputs}
-                width={28}
-                height={28}
-                avatar={state.face.avatar}
-                color={state.face.color}
-                mood={state.face.mood}
-                isLight={state.appearance === "light"}
-                reduceMotion={reduceMotion}
-              />
-            </div>
-
-            <div className="drop-composer-input-wrap">
-              <input
-                ref={inputRef}
-                type="text"
-                value={draft}
-                placeholder={layout.placeholder}
-                aria-label={
-                  layout.isClarifying
-                    ? "Clarification reply"
-                    : "Edit instruction"
-                }
-                className="drop-composer-input writer-input"
-                style={{
-                  color: surface.textColor,
-                  caretColor: ISLAND_COLORS.accentSystem,
-                }}
-                onChange={(e) => handleChange(e.target.value)}
-                onKeyDown={handleKeyDown}
-              />
-            </div>
-
-            <div className="drop-composer-trailing-wrap">
-              <button
-                type="button"
-                className={
-                  layout.canSubmit
-                    ? "drop-send-btn drop-send-btn--ready"
-                    : "drop-send-btn"
-                }
-                disabled={!layout.canSubmit}
-                aria-label="Apply edit"
-                onClick={() => submit(draft.trim().length === 0)}
-              >
-                <DropIcon kind="sendArrow" size={12} lineWidth={2} />
-              </button>
-            </div>
-          </div>
+        <div className="writer-composer">
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            placeholder={layout.placeholder}
+            aria-label={
+              layout.isClarifying ? "Clarification reply" : "Edit instruction"
+            }
+            className="drop-composer-input writer-input"
+            style={{
+              color: surface.textColor,
+              caretColor: ISLAND_COLORS.accentSystem,
+            }}
+            onChange={(e) => handleChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
           <div className="writer-hint">{mode.hint}</div>
         </div>
       </div>

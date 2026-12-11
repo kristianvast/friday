@@ -12,14 +12,16 @@ use tauri::{
 pub(crate) const WRITER_LABEL: &str = "writer";
 pub(crate) const FIELD_FACE_LABEL: &str = "field-face";
 
-const EDIT_WIDTH: f64 = 336.0;
-const CLARIFY_WIDTH: f64 = 356.0;
-const EDIT_HEIGHT: f64 = 96.0;
-const CLARIFY_HEIGHT: f64 = 286.0;
+const STAGE_INSET: f64 = 6.0;
+const EDIT_WIDTH: f64 = 320.0 + 2.0 * STAGE_INSET;
+const CLARIFY_WIDTH: f64 = 340.0 + 2.0 * STAGE_INSET;
+const EDIT_HEIGHT: f64 = 62.0 + 2.0 * STAGE_INSET;
+const CLARIFY_HEIGHT: f64 = 190.0 + 60.0 + 2.0 * STAGE_INSET;
+const THINKING_WIDTH: f64 = 34.0 + 2.0 * STAGE_INSET;
 const CHIP_WIDTH: f64 = 320.0;
-const CHIP_HEIGHT: f64 = 48.0;
-const FACE_WIDTH: f64 = 46.0;
-const FACE_HEIGHT: f64 = 34.0;
+const CHIP_HEIGHT: f64 = 32.0 + 2.0 * STAGE_INSET;
+const FACE_WIDTH: f64 = 28.0;
+const FACE_HEIGHT: f64 = 18.0;
 
 static LATEST_SNAPSHOT: LazyLock<Mutex<WriterUiSnapshot>> =
     LazyLock::new(|| Mutex::new(WriterUiSnapshot::default()));
@@ -146,7 +148,7 @@ fn sync_writer_window(app: &AppHandle, snapshot: &WriterUiSnapshot) -> Option<Ui
             true,
             true,
         ),
-        WriterMode::Thinking => (52.0, CHIP_HEIGHT, true, false),
+        WriterMode::Thinking => (THINKING_WIDTH, CHIP_HEIGHT, true, false),
         WriterMode::Status { .. } => (CHIP_WIDTH, CHIP_HEIGHT, false, false),
     };
     let (x, y) = resolve_writer_origin(snapshot.anchor, width, height);
@@ -160,10 +162,10 @@ fn sync_writer_window(app: &AppHandle, snapshot: &WriterUiSnapshot) -> Option<Ui
     configure_floating(&win, x, y, width, height, interactive, focus_kb);
     let _shown = win.show();
     Some(UiRect {
-        x,
-        y,
-        width,
-        height,
+        x: x + STAGE_INSET,
+        y: y + STAGE_INSET,
+        width: width - 2.0 * STAGE_INSET,
+        height: height - 2.0 * STAGE_INSET,
     })
 }
 
@@ -197,7 +199,7 @@ fn sync_field_face_window(app: &AppHandle, snapshot: &WriterUiSnapshot, bar_rect
     let _shown = win.show();
 }
 
-fn ensure_window(
+pub(crate) fn ensure_window(
     app: &AppHandle,
     label: &str,
     url: &str,
@@ -257,7 +259,7 @@ fn init_layer_shell(win: &WebviewWindow, namespace: &str) {
 #[cfg(not(target_os = "linux"))]
 fn init_layer_shell(_win: &WebviewWindow, _namespace: &str) {}
 
-fn configure_floating(
+pub(crate) fn configure_floating(
     win: &WebviewWindow,
     x: f64,
     y: f64,
@@ -314,14 +316,14 @@ fn configure_floating(
 fn resolve_writer_origin(anchor: Option<UiRect>, width: f64, height: f64) -> (f64, f64) {
     match anchor {
         Some(rect) => {
-            let x = rect.x.max(58.0);
-            let above = rect.y - height - 8.0;
-            let y = if above >= 8.0 {
+            let panel_height = height - 2.0 * STAGE_INSET;
+            let above = rect.y - panel_height - 5.0;
+            let y = if above >= 4.0 {
                 above
             } else {
-                rect.y + rect.height + 8.0
+                rect.y + rect.height + 5.0
             };
-            (x, y)
+            (rect.x.max(4.0) - STAGE_INSET, y - STAGE_INSET)
         }
         None => ((1920.0 - width) / 2.0, 140.0),
     }
@@ -330,9 +332,9 @@ fn resolve_writer_origin(anchor: Option<UiRect>, width: f64, height: f64) -> (f6
 fn resolve_face_origin(anchor: Option<UiRect>) -> (f64, f64) {
     match anchor {
         Some(rect) => {
-            let line = rect.height.min(36.0);
+            let line = rect.height.min(30.0);
             (
-                (rect.x - FACE_WIDTH - 6.0).max(4.0),
+                (rect.x - FACE_WIDTH - 5.0).max(2.0),
                 (rect.y + line / 2.0 - FACE_HEIGHT / 2.0).max(4.0),
             )
         }

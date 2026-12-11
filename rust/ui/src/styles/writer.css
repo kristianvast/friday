@@ -27,14 +27,17 @@
 }
 
 .writer-composer {
-  padding: 6px 10px 8px 10px;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px 9px 14px;
 }
 
 .writer-input {
-  height: 28px;
-  padding: 3px 0;
-  font-size: 14px;
+  height: 23px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 23px;
 }
 
 .writer-input::placeholder {
@@ -42,10 +45,9 @@
 }
 
 .writer-hint {
-  padding-left: 34px;
   font-family: var(--island-font-sans);
   font-size: 11px;
-  line-height: 15px;
+  line-height: 16px;
   opacity: 0.65;
   white-space: nowrap;
   overflow: hidden;
@@ -55,9 +57,9 @@
 .writer-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   height: 32px;
-  padding: 2px 10px 2px 4px;
+  padding: 2px;
   border: 0;
   border-radius: 15px;
   box-sizing: border-box;
@@ -68,26 +70,31 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
+  margin-right: 6px;
   white-space: nowrap;
 }
 
-.field-face-stage {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  width: 100%;
-  height: 100%;
-  padding: 4px;
-  box-sizing: border-box;
-  background: transparent;
-}
-
 .field-face-pill {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 26px;
-  border-radius: 13px;
+  width: 28px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.12);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   box-sizing: border-box;
+}
+
+.field-face-pill--light {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.field-face-eyes {
+  filter: drop-shadow(0 0.4px 1.2px rgba(0, 0, 0, 0.35));
+}
+
+.field-face-eyes--glow {
+  filter: drop-shadow(0 0.4px 1.2px rgba(255, 255, 255, 0.35));
 }

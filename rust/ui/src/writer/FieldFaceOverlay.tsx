@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { resolveDropGlassSurface } from "../drop/glassStyle";
 import { FridayFace } from "../face/FridayFace";
 import { useReducedMotion } from "../island/useReducedMotion";
 import { useAppState } from "../state/useAppState";
@@ -57,40 +56,34 @@ export function FieldFaceOverlay() {
 
   if (!face.visible) return null;
 
-  const surface = resolveDropGlassSurface(state.glass, state.appearance);
+  const isLight = state.appearance === "light";
+  const darkEyes = isLight && state.face.color === "white";
   const center = face.anchor
     ? {
-        x: Math.max(2, face.anchor.x - 44) + 19,
+        x: Math.max(2, face.anchor.x - 33) + 14,
         y: face.anchor.y + Math.min(face.anchor.height, 30) / 2,
       }
-    : { x: 19, y: 13 };
+    : { x: 14, y: 9 };
   const gaze = computeFieldFaceGaze(face, center);
 
   return (
-    <div className="field-face-stage">
-      <div
-        className={
-          surface.useBlur
-            ? "field-face-pill drop-bubble--glass"
-            : "field-face-pill"
-        }
-        style={{
-          backgroundColor: surface.backgroundColor,
-          boxShadow: surface.boxShadow,
-        }}
-      >
-        <FridayFace
-          inputs={buildFieldFaceInputs(face)}
-          width={30}
-          height={22}
-          avatar={state.face.avatar}
-          color={state.face.color}
-          mood={state.face.mood}
-          isLight={state.appearance === "light"}
-          reduceMotion={reduceMotion}
-          gazeOverride={gaze}
-        />
-      </div>
+    <div
+      className={
+        isLight ? "field-face-pill field-face-pill--light" : "field-face-pill"
+      }
+    >
+      <FridayFace
+        className={darkEyes ? "field-face-eyes field-face-eyes--glow" : "field-face-eyes"}
+        inputs={buildFieldFaceInputs(face)}
+        width={24}
+        height={16}
+        avatar={state.face.avatar}
+        color={state.face.color}
+        mood={state.face.mood}
+        isLight={isLight}
+        reduceMotion={reduceMotion}
+        gazeOverride={gaze}
+      />
     </div>
   );
 }
