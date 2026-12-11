@@ -55,53 +55,58 @@ public enum FridayTutorialStep: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum FridayPermissionStepKind: String, CaseIterable, Identifiable, Sendable {
-    case microphone
-    case screenRecording
-    case accessibility
+public struct FridayPermissionStepKind: Hashable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let shortName: String
+    public let explanation: String
+    public let privacyLine: String
+    public let actionTitle: String
+    public let symbol: String
+    public let settingsPane: String
 
-    public var id: String { rawValue }
+    public static let microphone = Self(
+        id: "microphone", title: "Let me hear you", shortName: "Mic",
+        explanation: "The microphone powers push-to-talk, HUD follow-up voice, and handoff capture. Nothing stays hot in the background unless you explicitly start it.",
+        privacyLine: "Only while you’re holding the shortcut.", actionTitle: "Allow Microphone",
+        symbol: "mic.fill", settingsPane: "Privacy_Microphone"
+    )
+    public static let screenRecording = Self(
+        id: "screen", title: "Let me see your screen", shortName: "Screen",
+        explanation: "I look at your screen when you ask, so I can point at things and draw on it.",
+        privacyLine: "I only see your screen when you press the hotkey.", actionTitle: "Grant Screen Recording",
+        symbol: "rectangle.dashed.badge.record", settingsPane: "Privacy_ScreenCapture"
+    )
+    public static let accessibility = Self(
+        id: "accessibility", title: "I need accessibility permissions.", shortName: "Accessibility",
+        explanation: "Friday uses Accessibility to follow the focused app, attach to text inputs, and keep the companion feeling physically connected to your workflow.",
+        privacyLine: "Needed for focus tracking and handoff, not background watching.", actionTitle: "Grant Accessibility",
+        symbol: "figure.arms.open", settingsPane: "Privacy_Accessibility"
+    )
+    public static let friday: [Self] = [.microphone, .screenRecording, .accessibility]
 
-    public var title: String {
-        switch self {
-        case .microphone: return "Let me hear you"
-        case .screenRecording: return "Let me see your screen"
-        case .accessibility: return "I need accessibility permissions."
-        }
-    }
+    public var isFriday: Bool { Self.friday.contains(self) }
 
-    public var shortName: String {
-        switch self {
-        case .microphone: return "Mic"
-        case .screenRecording: return "Screen"
-        case .accessibility: return "Accessibility"
-        }
-    }
-
-    public var explanation: String {
-        switch self {
-        case .microphone:
-            return "The microphone powers push-to-talk, HUD follow-up voice, and handoff capture. Nothing stays hot in the background unless you explicitly start it."
-        case .screenRecording:
-            return "I look at your screen when you ask, so I can point at things and draw on it."
-        case .accessibility:
-            return "Friday uses Accessibility to follow the focused app, attach to text inputs, and keep the companion feeling physically connected to your workflow."
-        }
-    }
-
-    public var privacyLine: String {
-        switch self {
-        case .microphone: return "Only while you’re holding the shortcut."
-        case .screenRecording: return "I only see your screen when you press the hotkey."
-        case .accessibility: return "Needed for focus tracking and handoff, not background watching."
-        }
-    }
-
-    public var actionTitle: String {
-        switch self {
-        case .microphone: return "Allow Microphone"
-        case .screenRecording: return "Grant Screen Recording"
-        case .accessibility: return "Grant Accessibility"
+    /// A permission an installed extension names in its store listing (`permissions`); `app` is the display name for `automation:<bundle id>`.
+    public static func declared(_ id: String, by name: String, app: String? = nil) -> Self? {
+        switch id {
+        case "system_audio":
+            return Self(id: id, title: "Let \(name) hear your Mac’s sound", shortName: "Sound",
+                        explanation: "\(name) uses the sound your Mac plays.", privacyLine: "Only what apps play, never your microphone.",
+                        actionTitle: "Allow System Audio", symbol: "waveform", settingsPane: "Privacy_ScreenCapture")
+        case "calendar":
+            return Self(id: id, title: "Let \(name) read your calendar", shortName: "Calendar",
+                        explanation: "\(name) shows your upcoming events.", privacyLine: "Read on this Mac only.",
+                        actionTitle: "Allow Calendar", symbol: "calendar", settingsPane: "Privacy_Calendars")
+        case "input_monitoring":
+            return Self(id: id, title: "Let \(name) hear your keyboard", shortName: "Keys",
+                        explanation: "\(name) reacts to the keys you press in any app.", privacyLine: "Keys stay on this Mac.",
+                        actionTitle: "Allow Input Monitoring", symbol: "keyboard", settingsPane: "Privacy_ListenEvent")
+        default:
+            guard id.hasPrefix("automation:"), let app else { return nil }
+            return Self(id: id, title: "Let \(name) control \(app)", shortName: app,
+                        explanation: "\(name) sends commands to \(app) when you use it.", privacyLine: "Only \(app), nothing else.",
+                        actionTitle: "Allow \(app)", symbol: "applescript", settingsPane: "Privacy_Automation")
         }
     }
 }

@@ -117,7 +117,9 @@ public struct FridayNotchPermissionsView: View {
                     Text("Need permissions to get started.")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.white)
-                    Text("Three quick Mac permissions so I can hear you, see your screen, and stay attached.")
+                    Text(state.permissionSteps.count > 3
+                         ? "A few quick Mac permissions so I can hear you, see your screen, stay attached, and run your extensions."
+                         : "Three quick Mac permissions so I can hear you, see your screen, and stay attached.")
                         .font(.system(size: 12.5, weight: .regular))
                         .foregroundStyle(Color.white.opacity(0.64))
                         .fixedSize(horizontal: false, vertical: true)
@@ -126,9 +128,9 @@ public struct FridayNotchPermissionsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 8) {
-                ForEach(FridayPermissionStepKind.allCases) { step in
+                ForEach(state.permissionSteps) { step in
                     HStack(spacing: 6) {
-                        Image(systemName: symbolName(for: step))
+                        Image(systemName: step.symbol)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(accent)
                         Text(step.shortName)
@@ -165,21 +167,24 @@ public struct FridayNotchPermissionsView: View {
 
     private var permissionActiveCardBlock: some View {
         let current = state.activePermissionStep
-        let stepNumber = (FridayPermissionStepKind.allCases.firstIndex(of: current) ?? 0) + 1
+        let steps = state.permissionSteps
+        let stepNumber = (steps.firstIndex(of: current) ?? 0) + 1
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 9) {
                 FridayBrandMark(color: accent, size: 22, blinking: !state.cleanCaptureMode, glowing: true)
 
-                Text("Step \(stepNumber) of 3")
+                Text("Step \(stepNumber) of \(steps.count)")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.62))
 
                 Spacer(minLength: 4)
 
-                HStack(spacing: 5) {
-                    ForEach(FridayPermissionStepKind.allCases) { kind in
-                        permissionChip(for: kind)
+                if steps.count <= 4 {
+                    HStack(spacing: 5) {
+                        ForEach(steps) { kind in
+                            permissionChip(for: kind)
+                        }
                     }
                 }
             }
@@ -190,14 +195,14 @@ public struct FridayNotchPermissionsView: View {
                         .fill(Color.white.opacity(0.10))
                     Capsule()
                         .fill(accent)
-                        .frame(width: max(20, geo.size.width * CGFloat(stepNumber) / 3.0))
+                        .frame(width: max(20, geo.size.width * CGFloat(stepNumber) / CGFloat(steps.count)))
                 }
             }
             .frame(height: 3)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: symbolName(for: current))
+                    Image(systemName: current.symbol)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(accent)
                         .frame(width: 24, height: 24)
@@ -275,7 +280,7 @@ public struct FridayNotchPermissionsView: View {
 
             HStack(spacing: 9) {
                 Button {
-                    state.advancePermissionFlow(simulateGrant: true)
+                    state.requestActivePermission()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.shield.fill")
@@ -308,6 +313,13 @@ public struct FridayNotchPermissionsView: View {
                     )
                 }
                 .buttonStyle(.plain)
+
+                Button("Later") {
+                    state.permissionAnswered(current)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.56))
             }
         }
     }
@@ -372,25 +384,8 @@ public struct FridayNotchPermissionsView: View {
         )
     }
 
-    private func symbolName(for kind: FridayPermissionStepKind) -> String {
-        switch kind {
-        case .microphone: return "mic.fill"
-        case .screenRecording: return "rectangle.dashed.badge.record"
-        case .accessibility: return "figure.arms.open"
-        }
-    }
-
     private func openSystemSettings(for kind: FridayPermissionStepKind) {
-        let urlString: String
-        switch kind {
-        case .microphone:
-            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        case .screenRecording:
-            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        case .accessibility:
-            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        }
-        if let url = URL(string: urlString) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(kind.settingsPane)") {
             NSWorkspace.shared.open(url)
         }
     }

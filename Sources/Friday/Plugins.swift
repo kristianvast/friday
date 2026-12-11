@@ -22,6 +22,7 @@ final class Plugins: ObservableObject {
         let source: String?
         let app: String?
         let uses: [String]?
+        let permissions: [String]?
         let plugin: String?
         let pluginSha256: String?
     }
@@ -111,6 +112,8 @@ final class Plugins: ObservableObject {
     private var deliver: ((String) -> Void)?
     private var timers: [Timer] = []
     private var staged: [Listing] = []
+    /// Set at launch while onboarding runs: extensions load only after its permission step, so their own macOS prompts come after Friday's.
+    var held = false
 
     private nonisolated static var folder: URL { Config.home.appendingPathComponent("plugins") }
     private nonisolated static var file: URL { folder.appendingPathComponent("plugins.json") }
@@ -155,6 +158,13 @@ final class Plugins: ObservableObject {
         }
         let fresh = reload()
         return Task { await begin(fresh) }
+    }
+
+    func release() {
+        guard held else { return }
+        held = false
+        let fresh = reload()
+        Task { await begin(fresh) }
     }
 
     func refreshSettings(_ id: String) async {
@@ -367,6 +377,7 @@ final class Plugins: ObservableObject {
 
     @discardableResult
     private func reload() -> [Loaded] {
+        guard !held else { return [] }
         let previous = snapshot.get()
         let enabled = installed.filter(\.enabled)
         let same = { (plugin: Loaded, listing: Listing) in plugin.id == listing.id && plugin.version == listing.version && plugin.sha256 == listing.sha256 }

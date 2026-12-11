@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import AVFoundation
+import EventKit
 import ScreenCaptureKit
 
 @MainActor
@@ -70,7 +71,7 @@ final class Permissions: ObservableObject {
         defer { refreshing = false }
         repeat {
             needsRefresh = false
-            let screen = await Self.screen()
+            let screen = await Self.screen(probe: !Onboarding.shared.beforePermissions)
             set(.microphone, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized ? .granted : .missing)
             if let screen { set(.screen, screen) }
             set(.accessibility, Computer.isTrusted ? .granted : .missing)
@@ -176,9 +177,11 @@ final class Permissions: ObservableObject {
         return .missing
     }
 
-    private nonisolated static func screen() async -> State? {
+    /// The capture probe makes macOS ask for Screen Recording, so before onboarding's permission step only the preflight runs.
+    private nonisolated static func screen(probe: Bool) async -> State? {
         guard screenAvailable else { return nil }
         let preflight = Screen.hasPermission
+        guard probe else { return preflight ? .granted : .missing }
         let sck: ScreenProbe = (try? await withDeadline(seconds: 3) {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             return content.displays.isEmpty ? ScreenProbe.emptyDisplays : .granted
@@ -198,6 +201,43 @@ final class Permissions: ObservableObject {
                   let name = window[kCGWindowName as String] as? String else { return false }
             return !name.isEmpty
         } ?? false
+    }
+
+    /// Permissions extensions name in their store listing (`permissions`): `system_audio`, `calendar`, `input_monitoring`, `automation:<bundle id>`.
+    nonisolated static func declaredGranted(_ id: String) -> Bool {
+        switch id {
+        case "calendar": return EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        case "input_monitoring": return CGPreflightListenEventAccess()
+        default: return automationTarget(id).map { automate($0, ask: false) == noErr } ?? false
+        }
+    }
+
+    static func requestDeclared(_ id: String) async {
+        switch id {
+        case "system_audio":
+            if #available(macOS 14.2, *) {
+                let audio = SystemAudio()
+                try? audio.start()
+                audio.stop()
+            }
+        case "calendar": _ = try? await EKEventStore().requestFullAccessToEvents()
+        case "input_monitoring": CGRequestListenEventAccess()
+        default:
+            guard let bundle = automationTarget(id) else { return }
+            _ = await Task.detached { automate(bundle, ask: true) }.value
+        }
+    }
+
+    nonisolated static func automationTarget(_ id: String) -> String? {
+        id.hasPrefix("automation:") ? String(id.dropFirst("automation:".count)) : nil
+    }
+
+    private nonisolated static func automate(_ bundle: String, ask: Bool) -> OSStatus {
+        var target = AEAddressDesc()
+        let made = bundle.withCString { AECreateDesc(DescType(typeApplicationBundleID), $0, strlen($0), &target) }
+        guard made == noErr else { return OSStatus(made) }
+        defer { AEDisposeDesc(&target) }
+        return AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
     }
 
     static func selftest() async -> Bool {

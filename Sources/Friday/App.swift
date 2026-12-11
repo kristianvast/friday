@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let state = agent.state
         Proactive.shared.start(deliver: { state.nudge = $0 })
         Meeting.shared.start(state: state)
+        Plugins.shared.held = Onboarding.shared.isNeeded
         Plugins.shared.start(deliver: { state.nudge = $0 })
         state.performNotchWidgetAction = { action, payload in
             var full = payload

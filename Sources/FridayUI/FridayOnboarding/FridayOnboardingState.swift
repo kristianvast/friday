@@ -31,6 +31,7 @@ public final class FridayOnboardingState: ObservableObject {
     @Published public var connectMail = false
 
     @Published public var notchCardPhase: FridayNotchCardPhase = .permissionIntro
+    @Published public var permissionSteps = FridayPermissionStepKind.friday
     @Published public var activePermissionStep: FridayPermissionStepKind = .microphone
     @Published public var grantedPermissions: Set<FridayPermissionStepKind> = []
     @Published public var screenRecordingNeedsReopen = false
@@ -94,6 +95,9 @@ public final class FridayOnboardingState: ObservableObject {
     public var onSkipOnboarding: (() -> Void)?
     public var onDockChosen: ((Bool) -> Void)?
     public var onModelPath: ((FridayModelPath) -> Void)?
+    public var onPermissionSteps: (() -> [FridayPermissionStepKind])?
+    public var onRequestPermission: ((FridayPermissionStepKind) -> Void)?
+    public var onPermissionsDone: (() -> Void)?
     public var canTalk: (() -> Bool)?
     public var canDrive: (() -> Bool)?
 
@@ -253,9 +257,42 @@ public final class FridayOnboardingState: ObservableObject {
         waitingForModel = nil
         isSignedIn = true
         onPlaySound?("ding-1.wav")
+        permissionSteps = onPermissionSteps?() ?? FridayPermissionStepKind.friday
         notchCardPhase = .permissionIntro
-        activePermissionStep = .microphone
+        activePermissionStep = permissionSteps[0]
         stage = .notchPermissions
+    }
+
+    public func requestActivePermission() {
+        guard let onRequestPermission else { return advancePermissionFlow(simulateGrant: true) }
+        onRequestPermission(activePermissionStep)
+    }
+
+    public func syncGrantedPermissions(_ granted: Set<FridayPermissionStepKind>) {
+        let justGranted = granted.contains(activePermissionStep) && !grantedPermissions.contains(activePermissionStep)
+        grantedPermissions = granted
+        guard justGranted, notchCardPhase == .permissionActive, case .notchPermissions = stage else { return }
+        onPlaySound?("ding-1.wav")
+        nextPermission()
+    }
+
+    /// Moves past `step` once its macOS dialog was answered, granted or not, or the user chose Later.
+    public func permissionAnswered(_ step: FridayPermissionStepKind) {
+        guard step == activePermissionStep, notchCardPhase == .permissionActive else { return }
+        nextPermission()
+    }
+
+    private func nextPermission() {
+        let start = (permissionSteps.firstIndex(of: activePermissionStep) ?? -1) + 1
+        guard let next = permissionSteps.dropFirst(start).first(where: { !grantedPermissions.contains($0) }) else {
+            showPermissionGuide = false
+            notchCardPhase = .ready
+            stage = .tourInvite
+            onPermissionsDone?()
+            return
+        }
+        activePermissionStep = next
+        showPermissionGuide = next.isFriday
     }
 
     public func advancePermissionFlow(simulateGrant: Bool = true) {
@@ -265,28 +302,18 @@ public final class FridayOnboardingState: ObservableObject {
             notchCardPhase = .permissionIntro
         case .permissionIntro:
             notchCardPhase = .permissionActive
-            activePermissionStep = .microphone
-            showPermissionGuide = true
+            activePermissionStep = permissionSteps[0]
+            if grantedPermissions.contains(activePermissionStep) { nextPermission() } else { showPermissionGuide = true }
         case .permissionActive:
             if simulateGrant {
                 grantedPermissions.insert(activePermissionStep)
                 onPlaySound?("ding-1.wav")
             }
-            switch activePermissionStep {
-            case .microphone:
-                activePermissionStep = .screenRecording
-                showPermissionGuide = true
-            case .screenRecording:
-                activePermissionStep = .accessibility
-                showPermissionGuide = true
-            case .accessibility:
-                showPermissionGuide = false
-                notchCardPhase = .ready
-                stage = .tourInvite
-            }
+            nextPermission()
         case .ready:
             showPermissionGuide = false
             stage = .tourInvite
+            onPermissionsDone?()
         }
     }
 
@@ -462,6 +489,7 @@ public final class FridayOnboardingState: ObservableObject {
         isHatchFlying = false
         isSignedIn = false
         notchCardPhase = .permissionIntro
+        permissionSteps = FridayPermissionStepKind.friday
         activePermissionStep = .microphone
         showPermissionGuide = false
         completedTutorialSteps = []
@@ -497,6 +525,7 @@ public final class FridayOnboardingState: ObservableObject {
         state.advancePreSignIn()
         state.advancePreSignIn()
         guard case .notchPermissions = state.stage, state.isSignedIn else { return false }
+        state.grantedPermissions = []
         state.advancePermissionFlow(simulateGrant: true)
         state.advancePermissionFlow(simulateGrant: true)
         state.advancePermissionFlow(simulateGrant: true)

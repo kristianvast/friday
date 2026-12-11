@@ -26,6 +26,7 @@ final class Onboarding {
     private var modelWait: Timer?
     private var discovery: (channel: String, detail: String?)?
     private var installTask: Task<Void, Never>?
+    private var installing: Set<String> = []
 
     init(file: URL, presents: Bool = true) {
         self.file = file
@@ -34,6 +35,11 @@ final class Onboarding {
     }
 
     var isNeeded: Bool { progress.completedAt == nil }
+    /// Before sign-in nothing may make macOS ask for a permission; the permission step after it asks for each one.
+    var beforePermissions: Bool {
+        guard isNeeded, case .preSignIn = FridayOnboardingCoordinator.shared.state.stage else { return false }
+        return true
+    }
     var practicing: Bool {
         let stage = FridayOnboardingCoordinator.shared.state.stage
         guard isNeeded, case .tutorial(let step) = stage else { return false }
@@ -123,6 +129,19 @@ final class Onboarding {
             Skills.shared.setEnabled(ids)
         }
         coordinator.state.installsDone = Self.installedNow
+        coordinator.state.onPermissionSteps = { [weak self] in self?.permissionSteps() ?? FridayPermissionStepKind.friday }
+        coordinator.state.onRequestPermission = { step in
+            if let kind = Permissions.Kind(rawValue: step.id) {
+                Permissions.shared.keepPolling = true
+                Permissions.shared.request(kind)
+                return
+            }
+            Task { @MainActor in
+                await Permissions.requestDeclared(step.id)
+                coordinator.state.permissionAnswered(step)
+            }
+        }
+        coordinator.state.onPermissionsDone = { Plugins.shared.release() }
         coordinator.state.onInstallBackground = { [weak self] items in
             self?.startBackgroundInstall(items)
         }
@@ -185,6 +204,7 @@ final class Onboarding {
 
     private func startBackgroundInstall(_ items: Set<FridayOnboardingInstall>) {
         guard installTask == nil else { return }
+        installing.formUnion(items.map(\.rawValue))
         let state = FridayOnboardingCoordinator.shared.state
         state.installsRunning = true
         state.installStatus = "Installing in the background…"
@@ -239,7 +259,24 @@ final class Onboarding {
         progress.completedAt = Date()
         save()
         Permissions.shared.keepPolling = false
+        Plugins.shared.release()
         Self.rememberLanguage()
+    }
+
+    /// Friday's own three, then what installed extensions and the ones onboarding installs name in their listing; Automation only for apps running now, since macOS cannot ask for one that is not.
+    private func permissionSteps() -> [FridayPermissionStepKind] {
+        let plugins = Plugins.shared
+        let listings = plugins.installed.map(\.listing) + plugins.store.filter { installing.contains($0.id) }
+        var steps = FridayPermissionStepKind.friday
+        for listing in listings {
+            for id in listing.permissions ?? [] where !steps.contains(where: { $0.id == id }) {
+                let app = Permissions.automationTarget(id).flatMap { bundle in
+                    NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundle }?.localizedName
+                }
+                if let step = FridayPermissionStepKind.declared(id, by: listing.name, app: app) { steps.append(step) }
+            }
+        }
+        return steps
     }
 
     static func rememberLanguage() {
@@ -307,8 +344,10 @@ final class Onboarding {
         if p[.microphone] == .granted { granted.insert(.microphone) }
         if p[.screen] == .granted { granted.insert(.screenRecording) }
         if p[.accessibility] == .granted { granted.insert(.accessibility) }
-        FridayOnboardingCoordinator.shared.state.grantedPermissions = granted
-        FridayOnboardingCoordinator.shared.state.screenRecordingNeedsReopen = (p[.screen] == .restart)
+        let state = FridayOnboardingCoordinator.shared.state
+        for step in state.permissionSteps where !step.isFriday && Permissions.declaredGranted(step.id) { granted.insert(step) }
+        state.syncGrantedPermissions(granted)
+        state.screenRecordingNeedsReopen = (p[.screen] == .restart)
     }
 
     private func seedIdentity() {
