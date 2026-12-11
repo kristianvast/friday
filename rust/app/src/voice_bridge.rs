@@ -57,11 +57,17 @@ pub(crate) fn init(
             None,
         )));
         deps.screen = screen;
-        deps.input = Some(Arc::new(InputTools::new(
-            host.input_arc(),
-            Some(host.desktop_arc()),
-            Some(host.field_arc()),
-        )));
+        let halo_app = app.clone();
+        deps.input = Some(Arc::new(
+            InputTools::new(
+                host.input_arc(),
+                Some(host.desktop_arc()),
+                Some(host.field_arc()),
+            )
+            .with_pointer_halo(host.screen_arc(), move |sample| {
+                crate::cursor_halo::sample(&halo_app, sample);
+            }),
+        ));
     }
 
     let mut config = AgentConfig::interactive(current_platform());

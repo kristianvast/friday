@@ -12,6 +12,7 @@ import "./styles/dashboard.css";
 import "./styles/dashboard-controls.css";
 import { ChatWindow } from "./chat/ChatWindow";
 import { DashboardApp } from "./dashboard/DashboardApp";
+import { CursorHalo } from "./face/CursorHalo";
 import { InkOverlay } from "./ink/InkOverlay";
 import { Island } from "./island/Island";
 import { LassoOverlay } from "./lasso/LassoOverlay";
@@ -33,6 +34,8 @@ if (root) {
       <InkOverlay />
     ) : view === "lasso" ? (
       <LassoOverlay />
+    ) : view === "cursor-halo" ? (
+      <CursorHalo />
     ) : view === "writer" ? (
       <WriterOverlay />
     ) : view === "field-face" ? (

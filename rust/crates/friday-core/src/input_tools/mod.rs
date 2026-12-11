@@ -1,4 +1,5 @@
 mod coords;
+mod pointer_halo;
 
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,6 +11,8 @@ use crate::keyboard::parse_key_chord;
 
 pub use coords::{ScreenTarget, map_screenshot_point, parse_scroll};
 use coords::{find_window_at, format_focused_field, format_window_label};
+use pointer_halo::PointerHalo;
+pub use pointer_halo::PointerSample;
 
 pub const DIRECT_INPUT_TOOLS: &[&str] = &[
     "move_mouse",
@@ -29,6 +32,7 @@ pub struct InputTools {
     desktop: Option<Arc<dyn DesktopEnv>>,
     field: Option<Arc<dyn TextField>>,
     fallback_target: Mutex<Option<ScreenTarget>>,
+    halo: Option<PointerHalo>,
 }
 
 impl fmt::Debug for InputTools {
@@ -48,6 +52,29 @@ impl InputTools {
             desktop,
             field,
             fallback_target: Mutex::new(None),
+            halo: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_pointer_halo(
+        mut self,
+        screen: Arc<dyn friday_platform::Screen>,
+        sample: impl Fn(PointerSample) + Send + Sync + 'static,
+    ) -> Self {
+        self.halo = Some(PointerHalo::new(screen, sample));
+        self
+    }
+
+    fn pointer_action(
+        &self,
+        action: &Action,
+        target: ScreenTarget,
+    ) -> Result<(), friday_platform::PlatformError> {
+        if let Some(halo) = &self.halo {
+            halo.act(self.input.as_ref(), action, target)
+        } else {
+            self.input.act(action, target.display)
         }
     }
 
@@ -94,7 +121,7 @@ impl InputTools {
             Ok(mapped) => mapped,
             Err(err) => return json!({ "error": err }),
         };
-        match self.input.act(&Action::Move { to }, target.display) {
+        match self.pointer_action(&Action::Move { to }, target) {
             Ok(()) => json!({ "ok": true }),
             Err(err) => json!({ "error": err.to_string() }),
         }
@@ -118,10 +145,7 @@ impl InputTools {
         };
         let count = if bool_arg(args, "double") { 2 } else { 1 };
         let clicked = self.describe_at(pixel);
-        match self
-            .input
-            .act(&Action::Click { at, button, count }, target.display)
-        {
+        match self.pointer_action(&Action::Click { at, button, count }, target) {
             Ok(()) => json!({ "ok": true, "clicked": clicked, "at_screen": target.number }),
             Err(err) => json!({ "error": err.to_string() }),
         }
@@ -149,7 +173,7 @@ impl InputTools {
             Ok(mapped) => mapped,
             Err(err) => return json!({ "error": err }),
         };
-        match self.input.act(&Action::Drag { from, to }, target.display) {
+        match self.pointer_action(&Action::Drag { from, to }, target) {
             Ok(()) => json!({ "ok": true }),
             Err(err) => json!({ "error": err.to_string() }),
         }
@@ -178,7 +202,7 @@ impl InputTools {
             direction,
             clicks,
         };
-        match self.input.act(&action, target.display) {
+        match self.pointer_action(&action, target) {
             Ok(()) => json!({
                 "ok": true,
                 "at_screen": target.number,

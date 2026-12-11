@@ -5,6 +5,7 @@ mod bridge;
 mod chat_bridge;
 mod chat_commands;
 mod console;
+mod cursor_halo;
 mod dashboard;
 mod ink_events;
 mod ink_overlay;
@@ -201,6 +202,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             .map_err(std::io::Error::other)?,
     );
     let initial_state = app_state::AppState::from_settings(&settings);
+    cursor_halo::init(app.handle());
     chat_bridge::init(app.handle(), &home, &settings, &account)?;
     writer_bridge::init(app.handle(), &home, &settings, &account)?;
     onboarding_bridge::init(app.handle(), &home, &settings, &account);

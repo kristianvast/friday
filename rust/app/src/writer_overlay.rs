@@ -281,8 +281,16 @@ pub(crate) fn configure_floating(
                     reason = "screen coordinates fit in i32 layer-shell margins"
                 )]
                 {
-                    gtk_win.set_layer_shell_margin(Edge::Left, (x.round() as i32).max(4));
-                    gtk_win.set_layer_shell_margin(Edge::Top, (y.round() as i32).max(4));
+                    let margin = |value: f64| {
+                        let rounded = value.round() as i32;
+                        if win.label() == crate::cursor_halo::LABEL {
+                            rounded
+                        } else {
+                            rounded.max(4)
+                        }
+                    };
+                    gtk_win.set_layer_shell_margin(Edge::Left, margin(x));
+                    gtk_win.set_layer_shell_margin(Edge::Top, margin(y));
                 }
                 gtk_win.set_keyboard_mode(if focus_keyboard {
                     KeyboardMode::OnDemand
