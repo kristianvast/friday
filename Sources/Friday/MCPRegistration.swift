@@ -318,7 +318,7 @@ enum MCPRegistration {
 
         - `friday_core_memory`: Read Friday's short standing notes and user profile (`memory/core.md`).
         - `friday_recall`: Unified search over saved Markdown notes (facts, preferences, procedures, people), daily summaries, and screen activity. Pass `scope` as `all` (default), `memory`, `activity`, `recent` (windows seen in the last N minutes), or `summary`.
-        - `friday_remember`: Save one durable fact, preference, procedure, person note, or `core` line when asked. Do not use it for temporary notes or secrets.
+        - `friday_remember`: Save one durable fact, preference, procedure, person note, lesson, or `core` line when asked. Pass `project` (the project folder's absolute path) when it only concerns that project. Do not use it for temporary notes or secrets.
         - `friday_snapshots`: Full verbatim captured text by id. Open these before quoting wording, numbers, or times; search results are an index, not evidence.
         - `friday_chronicle`: Daily summaries for `today`, `yesterday`, `this week`, `last week`, `this month`, `last month`, or `YYYY-MM-DD`.
 

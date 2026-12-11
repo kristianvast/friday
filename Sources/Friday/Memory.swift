@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 
 final class Memory: @unchecked Sendable {
-    static let shared = Memory(home: Config.home)
+    static let shared = Memory(home: Config.home, omo: .installed)
 
     struct Item: Identifiable, Equatable, Sendable {
         let id: String
@@ -19,6 +19,7 @@ final class Memory: @unchecked Sendable {
         var source: String?
         var collection: String?
         var file: String?
+        var project: String?
     }
 
     struct Commit: Identifiable, Equatable, Sendable {
@@ -31,6 +32,17 @@ final class Memory: @unchecked Sendable {
 
     private struct DreamState: Codable {
         var lastDreamAt: Double = 0
+        var omoSeen: [String] = []
+        var omoIndexed: [String: String] = [:]
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            lastDreamAt = try values.decodeIfPresent(Double.self, forKey: .lastDreamAt) ?? 0
+            omoSeen = try values.decodeIfPresent([String].self, forKey: .omoSeen) ?? []
+            omoIndexed = try values.decodeIfPresent([String: String].self, forKey: .omoIndexed) ?? [:]
+        }
     }
 
     private struct RecallState: Codable {
@@ -46,6 +58,7 @@ final class Memory: @unchecked Sendable {
     }
 
     private let home: URL
+    private let omo: OmoMemory?
     let root: URL
     private let notesDir: URL
     private let peopleDir: URL
@@ -64,10 +77,11 @@ final class Memory: @unchecked Sendable {
 
     private static let coreLimit = 2000
     private static let dreamInterval: TimeInterval = 12 * 3600
-    private static let validKinds: Set<String> = ["fact", "preference", "procedure", "person", "meeting", "saved"]
+    private static let validKinds: Set<String> = ["fact", "preference", "procedure", "person", "meeting", "saved", "lesson", "project"]
 
-    init(home: URL) {
+    init(home: URL, omo: OmoMemory? = nil) {
         self.home = home
+        self.omo = omo
         root = home.appendingPathComponent("memory", isDirectory: true)
         notesDir = root.appendingPathComponent("notes", isDirectory: true)
         peopleDir = root.appendingPathComponent("people", isDirectory: true)
@@ -475,37 +489,59 @@ final class Memory: @unchecked Sendable {
     }
 
     func dream(force: Bool = false, structured: Structured? = nil) async -> Bool {
-        let snapshot: ([Item], String)? = lock.withLock {
-            guard !dreaming else { return nil }
-            let state = readDreamStateLocked()
-            let now = Date().timeIntervalSince1970
-            let existing = loadIndexLocked().map(\.item)
-            let currentCore = (try? String(contentsOf: coreFile, encoding: .utf8)) ?? ""
+        let start: Bool = lock.withLock {
+            guard !dreaming else { return false }
             if !force {
-                let due = now - state.lastDreamAt >= Self.dreamInterval
-                let needsWork = existing.count >= 6 || currentCore.count > 1400 || existing.contains { $0.id.hasPrefix("inbox/") }
-                guard due && needsWork else { return nil }
+                let existing = loadIndexLocked().map(\.item)
+                let currentCore = (try? String(contentsOf: coreFile, encoding: .utf8)) ?? ""
+                let due = Date().timeIntervalSince1970 - readDreamStateLocked().lastDreamAt >= Self.dreamInterval
+                let needsWork = omo != nil || existing.count >= 6 || currentCore.count > 1400 || existing.contains { $0.id.hasPrefix("inbox/") }
+                guard due && needsWork else { return false }
             }
             dreaming = true
-            return (existing, currentCore)
+            return true
         }
-        guard let (existing, currentCore) = snapshot else { return false }
+        guard start else { return false }
         defer {
             lock.withLock { dreaming = false }
         }
+        let run: Structured = structured ?? { instruction, prompt in
+            try await Vertex.structured(model: Config.memoryModel, instruction: instruction, prompt: prompt)
+        }
+        var changed = await liftFromOmo(structured ?? { instruction, prompt in
+            try await Vertex.structured(model: Config.workerModel, instruction: instruction, prompt: prompt)
+        })
+        for _ in 0..<4 {
+            guard let pass = await dreamPass(run) else { break }
+            changed = pass.changed || changed
+            if pass.inboxLeft == 0 || !pass.changed { break }
+        }
+        lock.withLock {
+            var state = readDreamStateLocked()
+            state.lastDreamAt = Date().timeIntervalSince1970
+            writeDreamStateLocked(state)
+        }
+        if changed { Log.write("memory: dream pass consolidated and shrank memory") }
+        return changed
+    }
 
+    private func dreamPass(_ run: Structured) async -> (changed: Bool, inboxLeft: Int)? {
+        let (existing, currentCore) = lock.withLock { (loadIndexLocked().map(\.item), (try? String(contentsOf: coreFile, encoding: .utf8)) ?? "") }
         let now = Date().timeIntervalSince1970
         let recalls = lock.withLock { recallStateLocked() }
         let line: (Item) -> String = { item in
             let age = Int((now - item.updated) / 86_400)
             let seen = recalls.last[item.id].map { "\(Int((now - $0) / 86_400))d ago" } ?? (item.updated < recalls.since ? "unknown" : "never")
-            return "\(item.id) [\(item.kind)] (\(item.title)) {age \(age)d, recalled \(seen)}: \(item.text)" + (item.links.isEmpty ? "" : " -> links: \(item.links.joined(separator: ", "))")
+            let project = item.origin?.project.map { " {project \($0)}" } ?? ""
+            return "\(item.id) [\(item.kind)] (\(item.title)) {age \(age)d, recalled \(seen)}\(project): \(item.text)" + (item.links.isEmpty ? "" : " -> links: \(item.links.joined(separator: ", "))")
         }
         let notes = existing.filter { !$0.id.hasPrefix("inbox/") && $0.kind != "meeting" }
         let inbox = Array(existing.filter { $0.id.hasPrefix("inbox/") }.prefix(60))
+        let projects = projectsToIndex(notes)
         let notesText = notes.prefix(200).map(line).joined(separator: "\n")
         let inboxText = inbox.map(line).joined(separator: "\n")
         let sessionsText = recentSessions(limit: 10).joined(separator: "\n")
+        let projectsText = projects.map { "- \($0.path): \($0.about)" }.joined(separator: "\n")
         let prompt = """
             Today: \(Self.dayString(Date()))
             Core memory (\(currentCore.count) chars, target <= 1500):
@@ -517,26 +553,175 @@ final class Memory: @unchecked Sendable {
             Inbox (\(inbox.count)):
             \(inboxText)
 
+            Projects (\(projects.count)):
+            \(projectsText)
+
             Recent sessions:
             \(sessionsText)
             """
-        let run: Structured = structured ?? { instruction, prompt in
-            try await Vertex.structured(model: Config.memoryModel, instruction: instruction, prompt: prompt)
-        }
         do {
             let reply = try await run(Prompts.memoryDream, prompt)
-            let counts = ["archive", "delete", "rewrite", "promote", "links"].map { "\($0) \((reply[$0] as? [Any])?.count ?? 0)" }
+            let counts = ["archive", "delete", "rewrite", "promote", "file", "projects", "links"].map { "\($0) \((reply[$0] as? [Any])?.count ?? 0)" }
             Log.write("memory: dream reply: \(counts.joined(separator: ", "))")
-            let changed = applyDream(reply, existing: existing.filter { $0.kind != "meeting" }, inbox: inbox.map(\.id))
-            lock.withLock {
-                writeDreamStateLocked(DreamState(lastDreamAt: Date().timeIntervalSince1970))
-            }
-            if changed { Log.write("memory: dream pass consolidated and shrank memory") }
-            return changed
+            let (filed, kept) = fileIntoProjects(reply["file"] as? [JSON] ?? [], inbox: inbox)
+            var changed = applyDream(reply, existing: existing.filter { $0.kind != "meeting" && !filed.contains($0.id) },
+                                     inbox: inbox.map(\.id).filter { !filed.contains($0) && !kept.contains($0) })
+            changed = indexProjects(reply["projects"] as? [JSON] ?? [], offered: projects) || changed || !filed.isEmpty
+            let inboxLeft = lock.withLock { loadIndexLocked().filter { $0.item.id.hasPrefix("inbox/") }.count }
+            return (changed, inboxLeft)
         } catch {
             Log.write("memory: dream failed: \(error.localizedDescription)")
-            return false
+            return nil
         }
+    }
+
+    private func liftFromOmo(_ run: Structured) async -> Bool {
+        guard let omo else { return false }
+        let seen = Set(lock.withLock { readDreamStateLocked().omoSeen })
+        var present = Set<String>()
+        var fresh: [OmoMemory.Entry] = []
+        for store in omo.stores() {
+            let entries = omo.entries(store)
+            present.formUnion(entries.map(\.id))
+            let unseen = entries.filter { !seen.contains($0.id) }
+            if !unseen.isEmpty, !omo.isBusy(store) { fresh += unseen }
+        }
+        var done = seen.intersection(present)
+        var liftedCount = 0
+        var removedCount = 0
+        let known = allNotes().filter { $0.kind != "meeting" }.prefix(200).map { "[\($0.kind)] \($0.title)" }.joined(separator: "\n")
+        var batchStart = 0
+        while batchStart < fresh.count {
+            let batch = Array(fresh[batchStart..<min(batchStart + 60, fresh.count)])
+            batchStart += 60
+            let entriesText = batch.map { "\($0.id) (project \($0.store), \($0.file)): \($0.line)" }.joined(separator: "\n")
+            let prompt = """
+                Core memory:
+                \(core)
+
+                Stored notes:
+                \(known)
+
+                Entries (\(batch.count)):
+                \(entriesText)
+                """
+            guard let reply = try? await run(Prompts.memoryLift, prompt) else {
+                Log.write("memory: omo lift failed for \(batch.count) entries")
+                continue
+            }
+            let byID = Dictionary(batch.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let lifts = (reply["lift"] as? [JSON] ?? []).compactMap { entry -> (OmoMemory.Entry, JSON)? in
+                guard let id = entry["id"] as? String, let item = byID[id] else { return nil }
+                return (item, entry)
+            }
+            let drops = (reply["drop"] as? [JSON] ?? []).compactMap { entry -> OmoMemory.Entry? in
+                guard let id = entry["id"] as? String, let reason = entry["duplicate_of"] as? String,
+                      !reason.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+                return byID[id]
+            }
+            Log.write("memory: omo lift batch: \(batch.count) entries, lift \(lifts.count), drop \(drops.count)")
+            for store in Set(batch.map(\.store)) {
+                let storeLifts = lifts.filter { $0.0.store == store }
+                let removing = storeLifts.map { $0.0 } + drops.filter { $0.store == store }
+                guard omo.apply(store, removing: removing, notes: []) else { continue }
+                done.formUnion(batch.filter { $0.store == store }.map(\.id))
+                removedCount += removing.count
+                for (_, entry) in storeLifts {
+                    guard let text = entry["text"] as? String else { continue }
+                    if add(kind: (entry["kind"] as? String) ?? "lesson", text: text, title: entry["title"] as? String, inbox: false) { liftedCount += 1 }
+                }
+            }
+        }
+        lock.withLock {
+            var state = readDreamStateLocked()
+            state.omoSeen = Array(done).sorted()
+            writeDreamStateLocked(state)
+        }
+        if !fresh.isEmpty { Log.write("memory: omo lift: \(fresh.count) new entries, \(liftedCount) to notes, \(removedCount) taken out of project memory") }
+        return liftedCount + removedCount > 0
+    }
+
+    private func projectsToIndex(_ notes: [Item]) -> [(path: String, store: String, about: String)] {
+        guard let omo else { return [] }
+        let fm = FileManager.default
+        let user = fm.homeDirectoryForCurrentUser
+        let projectsDir = user.appendingPathComponent("projects")
+        let folders = ((try? fm.contentsOfDirectory(atPath: projectsDir.path)) ?? []).map { projectsDir.appendingPathComponent($0).path }
+        let candidates = [user.path] + folders + notes.compactMap { $0.origin?.project }
+        let indexed = lock.withLock { readDreamStateLocked().omoIndexed }
+        let existing = Set(notes.filter { $0.kind == "project" }.compactMap { $0.origin?.project })
+        var result: [(path: String, store: String, about: String)] = []
+        for (store, path) in omo.projects(candidates: candidates) where result.count < 12 {
+            let titles = omo.noteTitles(store, limit: 12)
+            guard !titles.isEmpty, indexed[path] != omo.fingerprint(store) || !existing.contains(path) else { continue }
+            let readme = ["AGENTS.md", "README.md"].lazy.compactMap { try? String(contentsOfFile: path + "/" + $0, encoding: .utf8) }.first ?? ""
+            let summary = readme.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }.prefix(4).joined(separator: " ")
+            result.append((path, store, "\(String(summary.prefix(400))) Notes: \(titles.joined(separator: "; "))"))
+        }
+        return result
+    }
+
+    private func fileIntoProjects(_ entries: [JSON], inbox: [Item]) -> (filed: Set<String>, kept: Set<String>) {
+        let byID = Dictionary(inbox.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var groups: [String: [(Item, String, String)]] = [:]
+        for entry in entries {
+            guard let id = entry["id"] as? String, let item = byID[id], let project = item.origin?.project else { continue }
+            let title = (entry["title"] as? String).map(Self.cleanTitle).flatMap { $0.isEmpty ? nil : $0 } ?? item.title
+            let text = (entry["text"] as? String).map(Self.cleanText).flatMap { $0.isEmpty ? nil : $0 } ?? item.text
+            groups[project, default: []].append((item, title, text))
+        }
+        var filed = Set<String>()
+        var kept = Set<String>()
+        for (project, items) in groups {
+            guard let omo, let store = omo.store(forProject: project) else { continue }
+            if omo.apply(store, removing: [], notes: items.map { ($0.1, $0.2) }) {
+                for (item, _, _) in items {
+                    _ = delete(id: item.id)
+                    filed.insert(item.id)
+                }
+                Log.write("memory: filed \(items.count) inbox notes into \(store)")
+            } else {
+                kept.formUnion(items.map { $0.0.id })
+            }
+        }
+        return (filed, kept)
+    }
+
+    private func indexProjects(_ entries: [JSON], offered: [(path: String, store: String, about: String)]) -> Bool {
+        guard let omo else { return false }
+        let paths = Set(offered.map(\.path))
+        var changed = false
+        for entry in entries {
+            guard let path = entry["path"] as? String, paths.contains(path), let text = entry["text"] as? String,
+                  let store = offered.first(where: { $0.path == path })?.store else { continue }
+            let title = entry["title"] as? String
+            let current = allNotes().first { $0.kind == "project" && $0.origin?.project == path }
+            let wrote = current.map { update(id: $0.id, text: text, title: title) }
+                ?? lock.withLock {
+                    let saved = writeNoteLocked(kind: "project", title: title, text: text, at: Date().timeIntervalSince1970, origin: Origin(project: path)) != nil
+                    if saved { cachedDocs = nil }
+                    return saved
+                }
+            guard wrote else { continue }
+            changed = true
+            lock.withLock {
+                var state = readDreamStateLocked()
+                state.omoIndexed[path] = omo.fingerprint(store)
+                writeDreamStateLocked(state)
+            }
+        }
+        if changed { scheduleCommit("chore(dream): update project index notes") }
+        return changed
+    }
+
+    func agentRecall(query: String, project: String?) -> String {
+        let hits = scoredSearch(query, limit: 12)
+            .filter { $0.score >= 0.9 && $0.item.kind != "meeting" && ($0.item.origin?.project == nil || $0.item.origin?.project == project) }
+            .prefix(4)
+        guard !hits.isEmpty else { return "" }
+        markRecalled(hits.map(\.item.id))
+        let lines = hits.map { "- [\($0.item.kind) · \($0.item.id)] \($0.item.title): \(String($0.item.text.prefix(220)))\(Self.originNote($0.item))" }
+        return Prompts.recalled(lines.joined(separator: "\n"))
     }
 
     private func applyConsolidation(_ reply: JSON, existing: [Item]) {
@@ -794,7 +979,7 @@ final class Memory: @unchecked Sendable {
         let updated = meta["updated"].flatMap(Self.parseTimestamp) ?? mtime
         let links = (meta["links"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let value: (String) -> String? = { meta[$0].flatMap { $0.isEmpty ? nil : $0 } }
-        let origin = Origin(source: value("source"), collection: value("collection"), file: value("file"))
+        let origin = Origin(source: value("source"), collection: value("collection"), file: value("file"), project: value("project"))
         return Item(id: relPath, kind: kind, title: title, text: cleanedBody, updated: updated, links: links,
                     origin: origin == Origin() ? nil : origin)
     }
@@ -907,18 +1092,19 @@ final class Memory: @unchecked Sendable {
         if let source = item.origin?.source { json["source"] = source }
         if let collection = item.origin?.collection { json["collection"] = collection }
         if let file = item.origin?.file { json["file"] = file }
+        if let project = item.origin?.project { json["project"] = project }
         return json
     }
 
     private static func originNote(_ item: Item) -> String {
-        let parts = [item.origin?.collection, item.origin?.source.map { "source: \($0)" }].compactMap { $0 }
+        let parts = [item.origin?.collection, item.origin?.source.map { "source: \($0)" }, item.origin?.project.map { "project: \($0)" }].compactMap { $0 }
         return parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
     }
 
     private static func renderMarkdown(kind: String, title: String, updated: Double, body: String, links: [String] = [], origin: Origin? = nil) -> String {
         let flat: (String) -> String = { $0.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\"", with: "'") }
         let linkLine = links.isEmpty ? "" : "\nlinks: \(links.joined(separator: ", "))"
-        let originLines = [("source", origin?.source), ("collection", origin?.collection), ("file", origin?.file)]
+        let originLines = [("source", origin?.source), ("collection", origin?.collection), ("file", origin?.file), ("project", origin?.project)]
             .compactMap { key, value in value.map { "\n\(key): \(flat($0))" } }.joined()
         return """
             ---

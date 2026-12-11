@@ -3,6 +3,7 @@ pub const REGISTER_HOME: &str = "FRIDAY_REGISTER_HOME";
 pub const TRACE: &str = "FRIDAY_TRACE";
 pub const SCREEN: &str = "FRIDAY_SCREEN";
 pub const OMO_BIN: &str = "FRIDAY_OMO_BIN";
+pub const OMO_MEMORY: &str = "FRIDAY_OMO_MEMORY";
 pub const DRIVE_MODEL: &str = "FRIDAY_DRIVE_MODEL";
 pub const PROVIDER_MOCK_URL: &str = "FRIDAY_PROVIDER_MOCK_URL";
 pub const TEST_UPDATE_URL: &str = "FRIDAY_TEST_UPDATE_URL";
@@ -15,6 +16,7 @@ pub const ALL: &[&str] = &[
     TRACE,
     SCREEN,
     OMO_BIN,
+    OMO_MEMORY,
     DRIVE_MODEL,
     PROVIDER_MOCK_URL,
     TEST_UPDATE_URL,

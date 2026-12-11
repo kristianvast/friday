@@ -167,8 +167,9 @@ final class MCPServer {
             let kind = (args["kind"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let title = (args["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let value = { (key: String) in (args[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-            let origin = Memory.Origin(source: value("source"), collection: value("collection"))
-            return ["stored": Memory.shared.add(kind: kind.isEmpty ? (origin == Memory.Origin() ? "fact" : "saved") : kind, text: args["text"] as? String ?? "",
+            let origin = Memory.Origin(source: value("source"), collection: value("collection"), project: value("project"))
+            let saved = origin.source != nil || origin.collection != nil
+            return ["stored": Memory.shared.add(kind: kind.isEmpty ? (saved ? "saved" : "fact") : kind, text: args["text"] as? String ?? "",
                                                 title: title.isEmpty ? nil : title, origin: origin == Memory.Origin() ? nil : origin)]
         case "friday_snapshots":
             result = Chronicle.readSnapshots(ids: args["ids"] as? String ?? "")
@@ -201,8 +202,9 @@ final class MCPServer {
                       "scope": "all, memory, activity, recent, or summary",
                       "days": "Days back for activity search, default 30"]),
         Tool(name: "friday_remember", description: "Save a durable note to Friday's Markdown memory, or kind 'core' to add a standing core note.",
-             fields: ["text": "One self-contained note", "kind": "fact, preference, procedure, person, saved, or core; defaults to fact", "title": "Optional short title",
-                       "source": "Optional link or origin of a saved item", "collection": "Optional short plural label for a saved item, e.g. Recipes"], required: ["text"]),
+             fields: ["text": "One self-contained note", "kind": "fact, preference, procedure, person, lesson, saved, or core; defaults to fact", "title": "Optional short title",
+                       "source": "Optional link or origin of a saved item", "collection": "Optional short plural label for a saved item, e.g. Recipes",
+                       "project": "Absolute path of the project folder when the note is about that project only"], required: ["text"]),
         Tool(name: "friday_snapshots", description: "Read the full captured text of activity snapshots by comma-separated id.",
              fields: ["ids": "Comma-separated snapshot ids from friday_recall"], required: ["ids"]),
         Tool(name: "friday_chronicle", description: "Read Friday's daily summaries of what the user did in a period.",

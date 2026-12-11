@@ -211,6 +211,10 @@ pub const fn memory_dream() -> &'static str {
     templates::MEMORY_DREAM
 }
 
+pub const fn memory_lift() -> &'static str {
+    templates::MEMORY_LIFT
+}
+
 pub fn writer(edit_rules: &str, tap_rules: &str) -> String {
     templates::writer(edit_rules, tap_rules)
 }
