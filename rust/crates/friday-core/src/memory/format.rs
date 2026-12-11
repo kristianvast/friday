@@ -16,6 +16,8 @@ pub const VALID_KINDS: &[&str] = &[
     "person",
     "meeting",
     "saved",
+    "lesson",
+    "project",
 ];
 
 pub fn is_valid_kind(kind: &str) -> bool {

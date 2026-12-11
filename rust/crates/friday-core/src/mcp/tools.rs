@@ -68,13 +68,17 @@ pub const TOOLS: &[McpToolSpec] = &[
             ("text", "One self-contained note"),
             (
                 "kind",
-                "fact, preference, procedure, person, saved, or core; defaults to fact",
+                "fact, preference, procedure, person, lesson, saved, or core; defaults to fact",
             ),
             ("title", "Optional short title"),
             ("source", "Optional link or origin of a saved item"),
             (
                 "collection",
                 "Optional short plural label for a saved item, e.g. Recipes",
+            ),
+            (
+                "project",
+                "Absolute path of the project folder when the note is about that project only",
             ),
         ],
         required: &["text"],

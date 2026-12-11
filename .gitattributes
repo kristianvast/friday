@@ -1,0 +1,2 @@
+# Signed bytes: keep them identical on every checkout (Windows would add CR).
+FridayChat/Sources/FridayChat/Released/* -text
