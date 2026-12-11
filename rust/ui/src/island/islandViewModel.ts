@@ -1,4 +1,4 @@
-import type { FaceInputs } from "../face/faceTypes";
+import type { FaceInputs, Point2D } from "../face/faceTypes";
 import {
   DROP_ACTIONS,
   toFacePhase,
@@ -6,6 +6,7 @@ import {
   type DropAction,
 } from "../state/appState";
 import { ISLAND_MOTION, ISLAND_SIZE, type SpringSpec } from "../theme/tokens";
+import type { IslandSurfaceLayout } from "./layout";
 
 export function selectIslandSpring(options: {
   readonly reduceMotion: boolean;
@@ -25,6 +26,11 @@ export function selectIslandSpring(options: {
 export function buildIslandFaceInputs(
   state: AppState,
   awake: boolean,
+  motion?: {
+    readonly dragging?: boolean;
+    readonly travel?: Point2D | null;
+    readonly cheer?: boolean;
+  },
 ): FaceInputs {
   return {
     phase: toFacePhase(state.phase),
@@ -32,7 +38,10 @@ export function buildIslandFaceInputs(
     micLevel: state.micLevel,
     outLevel: state.outLevel,
     awake,
-    startAwake: state.phase !== "idle" || awake,
+    dragging: motion?.dragging ?? false,
+    travel: motion?.travel ?? null,
+    cheer: motion?.cheer ?? false,
+    startAwake: state.phase !== "idle" || awake || Boolean(motion?.dragging || motion?.travel),
   };
 }
 
@@ -52,6 +61,29 @@ export function computeHoverTooltipX(
     idx * ISLAND_SIZE.hoverIconStep +
     ISLAND_SIZE.hoverButton * 0.5
   );
+}
+
+export function computeHoverTooltipPosition(
+  action: DropAction | null,
+  layout: IslandSurfaceLayout,
+  animatedSize: { readonly width: number; readonly height: number },
+): { readonly left: number; readonly top: number; readonly align: "center" | "left" | "right" } {
+  if (!action) return { left: 0, top: 0, align: "center" };
+  const idx = Math.max(0, DROP_ACTIONS.indexOf(action));
+  if (layout.isVerticalEdge) {
+    const iconBlockTop = layout.earRadius + 6 + (layout.hoverGrowsUp ? 0 : 34);
+    const buttonCenterY =
+      iconBlockTop + idx * ISLAND_SIZE.hoverIconStep + ISLAND_SIZE.hoverButton * 0.5;
+    if (layout.edge === "right") {
+      return { left: -6, top: buttonCenterY, align: "right" };
+    }
+    return { left: animatedSize.width + 6, top: buttonCenterY, align: "left" };
+  }
+  return {
+    left: computeHoverTooltipX(action, animatedSize.width),
+    top: animatedSize.height + 16,
+    align: "center",
+  };
 }
 
 export function deriveLiveStatusText(state: AppState): string {

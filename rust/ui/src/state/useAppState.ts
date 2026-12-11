@@ -31,6 +31,12 @@ export interface AppStateHandle {
   readonly forcedComposeForPrompt: boolean;
   readonly initialDraft: string;
   readonly forceBriefError: boolean;
+  readonly demoEdge?: "left" | "right" | "top";
+  readonly demoFraction?: number;
+  readonly demoOrb: boolean;
+  readonly demoCheer: boolean;
+  readonly demoSquash?: number;
+  readonly demoHoop: boolean;
   readonly inboundCommand: IslandInboundCommand | null;
   readonly clearInboundCommand: () => void;
   readonly dismissNudge: () => void;
@@ -254,6 +260,12 @@ export function useAppState(): AppStateHandle {
     forcedComposeForPrompt: demo?.forcedComposeForPrompt ?? false,
     initialDraft: demo?.initialDraft ?? "",
     forceBriefError: demo?.forceBriefError ?? false,
+    demoEdge: demo?.edge,
+    demoFraction: demo?.fraction,
+    demoOrb: demo?.forceOrb ?? false,
+    demoCheer: demo?.forceCheer ?? false,
+    demoSquash: demo?.forceSquash,
+    demoHoop: demo?.forceHoop ?? false,
     inboundCommand,
     clearInboundCommand,
     dismissNudge,

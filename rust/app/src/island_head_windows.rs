@@ -13,7 +13,7 @@ use crate::app_state::{
 };
 use crate::bridge;
 use crate::island;
-use crate::island_heads::{DropEdge, HeadStack, ScreenRect, StackContext};
+use crate::island_heads::{HeadStack, ScreenRect, StackContext};
 
 pub(crate) struct IslandHeadManager {
     app: AppHandle,
@@ -39,32 +39,65 @@ impl IslandHeadManager {
     }
 
     fn stack_context(&self) -> StackContext {
-        let visible = self
-            .app
-            .get_webview_window("island")
-            .and_then(|w| w.primary_monitor().ok().flatten())
-            .map_or(
-                ScreenRect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 1440.0,
-                    height: 900.0,
-                },
-                |m| ScreenRect {
-                    x: f64::from(m.position().x),
-                    y: f64::from(m.position().y),
-                    width: f64::from(m.size().width),
-                    height: f64::from(m.size().height),
-                },
-            );
+        let placement = island::current_placement(&self.app);
+        let visible = island::current_display(&self.app).map_or_else(
+            || {
+                self.app
+                    .get_webview_window("island")
+                    .and_then(|w| w.primary_monitor().ok().flatten())
+                    .map_or(
+                        ScreenRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1440.0,
+                            height: 900.0,
+                        },
+                        |m| ScreenRect {
+                            x: f64::from(m.position().x),
+                            y: f64::from(m.position().y),
+                            width: f64::from(m.size().width),
+                            height: f64::from(m.size().height),
+                        },
+                    )
+            },
+            |d| d.work,
+        );
         StackContext {
-            friday_edge: DropEdge::Top,
-            screen_id: "primary".to_owned(),
+            friday_edge: placement.edge,
+            screen_id: placement.screen_id,
             visible,
             zoo_edge: None,
             zoo_frame: ScreenRect::default(),
             mouse: None,
         }
+    }
+
+    pub(crate) fn reposition_heads(&self) {
+        let ctx = self.stack_context();
+        let placements: Vec<(String, ScreenRect)> = {
+            let mut stack = self.stack.lock().unwrap_or_else(PoisonError::into_inner);
+            if stack.heads().is_empty() {
+                return;
+            }
+            stack.restack(&ctx, None);
+            stack
+                .heads()
+                .iter()
+                .map(|e| (head_label(&e.id), e.frame))
+                .collect()
+        };
+        let app = self.app.clone();
+        let _scheduled = self.app.run_on_main_thread(move || {
+            for (label, frame) in placements {
+                if let Some(win) = app.get_webview_window(&label)
+                    && let Err(err) = win.set_position(PhysicalPosition::new(frame.x, frame.y))
+                {
+                    Log::write(&format!(
+                        "island_heads: failed to reposition {label}: {err}"
+                    ));
+                }
+            }
+        });
     }
 }
 

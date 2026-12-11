@@ -12,6 +12,8 @@ mod ink_overlay;
 mod island;
 mod island_head_windows;
 mod island_heads;
+mod island_hoop;
+mod island_placement;
 mod lasso_overlay;
 mod launch_at_login;
 mod links;
@@ -89,6 +91,10 @@ fn maybe_run_selftest() -> Option<i32> {
     Some(runtime.block_on(registry.run(name, &forwarded)))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Tauri command handler registration table"
+)]
 fn main() -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
     disable_nvidia_explicit_sync();
@@ -109,6 +115,11 @@ fn main() -> tauri::Result<()> {
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
             island::set_interactive,
+            island::island_get_env,
+            island::island_set_frame,
+            island::island_save_placement,
+            island::island_pointer_grab,
+            island::island_hoop_command,
             chat_commands::chat_turn_start,
             chat_commands::chat_turn_cancel,
             chat_commands::chat_tool_declarations,
@@ -203,6 +214,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     );
     let initial_state = app_state::AppState::from_settings(&settings);
     cursor_halo::init(app.handle());
+    island_hoop::init(app.handle());
     chat_bridge::init(app.handle(), &home, &settings, &account)?;
     writer_bridge::init(app.handle(), &home, &settings, &account)?;
     onboarding_bridge::init(app.handle(), &home, &settings, &account);

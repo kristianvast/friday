@@ -34,6 +34,40 @@
   margin-right: 4px;
 }
 
+.island-face-btn--vertical {
+  width: 30px;
+  height: 30px;
+}
+
+.island-hover-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.island-hover-col--up {
+  justify-content: flex-end;
+}
+
+.island-hover-col-face-top {
+  margin-bottom: 4px;
+}
+
+.island-hover-col-face-bottom {
+  margin-top: 4px;
+}
+
+.island-hover-col-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
 .island-hover-action {
   position: relative;
   display: inline-flex;
@@ -119,6 +153,14 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 4;
+}
+
+.island-tooltip-anchor--left {
+  transform: translate(0, -50%);
+}
+
+.island-tooltip-anchor--right {
+  transform: translate(-100%, -50%);
 }
 
 .island-tooltip {

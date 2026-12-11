@@ -8,17 +8,24 @@ mod system;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use friday_core::log::Log;
+use friday_core::settings::Settings;
 use serde::Deserialize;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::bridge::{self, IslandInboundCommand};
-use crate::island_heads::ScreenRect;
+use crate::island_head_windows::IslandHeadManager;
+use crate::island_heads::{DropEdge, DropPlacement, ScreenRect};
+use crate::island_hoop::{self, HoopCommand};
+use crate::island_placement::{
+    IslandEnv, IslandRuntimeState, IslandWindowFrame, MonitorInfo, default_placement,
+    docked_startup_frame, load_placement, normalize_placement, resolve_display, save_placement,
+};
 
-const LABEL: &str = "island";
+pub(crate) const LABEL: &str = "island";
 const WIDTH: f64 = 720.0;
 const HEIGHT: f64 = 680.0;
 
@@ -31,7 +38,6 @@ struct IslandFocus {
     initial_state_synced: AtomicBool,
 }
 
-/// A clickable part of the island page, in whole CSS pixels from the window's top left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) struct HitRect {
     pub(crate) x: i32,
@@ -105,7 +111,25 @@ pub(crate) fn open(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             );
         }
     });
-    system::place(&window)?;
+
+    let displays = system::list_displays(&window);
+    let placement = app.try_state::<Arc<Settings>>().map_or_else(
+        || {
+            let id = resolve_display(&displays, "")
+                .map_or_else(|| "primary".to_owned(), |d| d.id.clone());
+            default_placement(&id)
+        },
+        |s| load_placement(s.inner(), &displays),
+    );
+    if let Some(runtime) = app.try_state::<IslandRuntimeState>() {
+        runtime.set_displays(displays.clone());
+        runtime.set_placement(placement.clone());
+    } else {
+        app.manage(IslandRuntimeState::new(placement.clone(), displays.clone()));
+    }
+    let startup_frame = resolve_display(&displays, &placement.screen_id)
+        .map(|d| docked_startup_frame(&placement, d, WIDTH, HEIGHT));
+    system::place(&window, startup_frame.as_ref())?;
     window.show()?;
     Ok(window)
 }
@@ -140,7 +164,7 @@ pub(crate) fn open_head(
         }
     };
     let window = builder.build()?;
-    system::place(&window)?;
+    system::place(&window, None)?;
     window.show()?;
     Ok(window)
 }
@@ -182,6 +206,16 @@ pub(crate) fn contains_point(window: &WebviewWindow, x: f64, y: f64) -> bool {
         .is_some_and(|rects| rects.iter().any(|rect| rect.contains(x, y)))
 }
 
+pub(crate) fn current_placement(app: &AppHandle) -> DropPlacement {
+    app.try_state::<IslandRuntimeState>()
+        .map_or_else(|| default_placement("primary"), |s| s.placement())
+}
+
+pub(crate) fn current_display(app: &AppHandle) -> Option<MonitorInfo> {
+    app.try_state::<IslandRuntimeState>()
+        .and_then(|s| s.current_display())
+}
+
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -201,4 +235,113 @@ pub(crate) fn set_interactive(window: WebviewWindow, rects: Vec<HitRect>) -> Res
             .insert(window.label().to_owned(), rects.clone());
     }
     system::set_interactive(&window, rects).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn island_get_env(window: WebviewWindow) -> IslandEnv {
+    let displays = system::list_displays(&window);
+    let placement = if let Some(runtime) = window.try_state::<IslandRuntimeState>() {
+        runtime.set_displays(displays.clone());
+        let p = runtime.placement();
+        let edge_str = match p.edge {
+            DropEdge::Left => "left",
+            DropEdge::Right => "right",
+            DropEdge::Top => "top",
+        };
+        let normalized = normalize_placement(edge_str, p.fraction, &p.screen_id, &displays);
+        runtime.set_placement(normalized.clone());
+        normalized
+    } else if let Some(settings) = window.try_state::<Arc<Settings>>() {
+        load_placement(settings.inner(), &displays)
+    } else {
+        let id =
+            resolve_display(&displays, "").map_or_else(|| "primary".to_owned(), |d| d.id.clone());
+        default_placement(&id)
+    };
+    IslandEnv {
+        placement,
+        displays,
+        reduce_motion: system::reduce_motion(),
+        overlay_mode: system::OVERLAY_MODE,
+    }
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn island_set_frame(
+    window: WebviewWindow,
+    frame: IslandWindowFrame,
+) -> Result<(), String> {
+    let displays = window
+        .try_state::<IslandRuntimeState>()
+        .map(|s| s.displays())
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| system::list_displays(&window));
+    system::apply_frame(&window, frame, displays).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn island_save_placement(
+    window: WebviewWindow,
+    placement: DropPlacement,
+) -> DropPlacement {
+    let displays = window
+        .try_state::<IslandRuntimeState>()
+        .map(|s| s.displays())
+        .unwrap_or_default();
+    let edge_str = match placement.edge {
+        DropEdge::Left => "left",
+        DropEdge::Right => "right",
+        DropEdge::Top => "top",
+    };
+    let normalized = normalize_placement(
+        edge_str,
+        placement.fraction,
+        &placement.screen_id,
+        &displays,
+    );
+    if let Some(runtime) = window.try_state::<IslandRuntimeState>() {
+        runtime.set_placement(normalized.clone());
+    }
+    if let Some(settings) = window.try_state::<Arc<Settings>>() {
+        save_placement(settings.inner(), &normalized);
+    }
+    if let Some(heads) = window.try_state::<Arc<IslandHeadManager>>() {
+        heads.reposition_heads();
+    }
+    normalized
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn island_pointer_grab(window: WebviewWindow, grabbed: bool) -> Result<(), String> {
+    system::set_pointer_grab(&window, grabbed).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn island_hoop_command(window: WebviewWindow, command: HoopCommand) {
+    let displays = window
+        .try_state::<IslandRuntimeState>()
+        .map(|s| s.displays())
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| system::list_displays(&window));
+    island_hoop::handle_command(window.app_handle(), command, &displays);
 }

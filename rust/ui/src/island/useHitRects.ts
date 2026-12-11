@@ -58,10 +58,12 @@ function rectContains(outer: HitRect, inner: HitRect): boolean {
 export function useHitRects(
   rootRef: RefObject<HTMLElement | null>,
   disabled: boolean,
+  suspendReport = false,
 ): () => void {
   const lastRef = useRef<readonly HitRect[] | null>(null);
 
   const report = useCallback(() => {
+    if (suspendReport) return;
     const rects: HitRect[] = [];
     const root = rootRef.current;
     if (!disabled && root) {
@@ -85,7 +87,7 @@ export function useHitRects(
     if (isTauriRuntime()) {
       void invoke("set_interactive", { rects });
     }
-  }, [rootRef, disabled]);
+  }, [rootRef, disabled, suspendReport]);
 
   useEffect(() => {
     const root = rootRef.current;

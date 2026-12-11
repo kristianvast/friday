@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What Friday's own windows may ask the app to do",
-  "windows": ["island", "chat", "ink", "lasso", "writer", "field-face", "cursor-halo", "dashboard", "onboarding", "head-*"],
+  "windows": ["island", "hoop", "chat", "ink", "lasso", "writer", "field-face", "cursor-halo", "dashboard", "onboarding", "head-*"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "deep-link:default", "opener:default"]
 }

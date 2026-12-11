@@ -1,9 +1,12 @@
+use serde::{Deserialize, Serialize};
+
 pub(crate) const HEAD_GAP: f64 = 8.0;
 pub(crate) const HEAD_MARGIN: f64 = 8.0;
 pub(crate) const DEFAULT_HEAD_WIDTH: f64 = 48.0;
 pub(crate) const DEFAULT_HEAD_HEIGHT: f64 = 48.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum DropEdge {
     Left,
     Right,
@@ -19,14 +22,16 @@ impl DropEdge {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct DropPlacement {
     pub(crate) edge: DropEdge,
     pub(crate) fraction: f64,
+    #[serde(rename = "screenID")]
     pub(crate) screen_id: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ScreenRect {
     pub(crate) x: f64,
     pub(crate) y: f64,
@@ -127,7 +132,14 @@ impl HeadStack {
                 screen_id: ctx.screen_id.clone(),
             };
         };
-        let edge = first.placement.edge;
+        let target_edge = if first.placement.edge == ctx.friday_edge
+            || first.placement.screen_id != ctx.screen_id
+        {
+            ctx.friday_edge.opposite_side()
+        } else {
+            first.placement.edge
+        };
+        let edge = target_edge;
         let room = ctx.visible.height.max(1.0);
         let anchor = self
             .heads
@@ -209,5 +221,55 @@ impl HeadStack {
             }
         }
         held_target
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx(friday_edge: DropEdge, screen_id: &str) -> StackContext {
+        StackContext {
+            friday_edge,
+            screen_id: screen_id.to_owned(),
+            visible: ScreenRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1440.0,
+                height: 900.0,
+            },
+            zoo_edge: None,
+            zoo_frame: ScreenRect::default(),
+            mouse: None,
+        }
+    }
+
+    #[test]
+    fn heads_stack_opposite_friday_and_flip_when_friday_moves_to_their_edge() {
+        let mut stack = HeadStack::default();
+        let top_ctx = ctx(DropEdge::Top, "m1");
+        let p1 = stack.install_head("a", &top_ctx);
+        assert_eq!(p1.edge, DropEdge::Right);
+
+        let right_ctx = ctx(DropEdge::Right, "m1");
+        stack.restack(&right_ctx, None);
+        assert_eq!(
+            stack.heads().first().map(|h| h.placement.edge),
+            Some(DropEdge::Left)
+        );
+
+        let left_ctx = ctx(DropEdge::Left, "m2");
+        stack.restack(&left_ctx, None);
+        assert_eq!(
+            stack.heads().first().map(|h| h.placement.edge),
+            Some(DropEdge::Right)
+        );
+        assert_eq!(
+            stack
+                .heads()
+                .first()
+                .map(|h| h.placement.screen_id.as_str()),
+            Some("m2")
+        );
     }
 }

@@ -21,6 +21,7 @@ export interface DropBubbleStackProps {
   readonly streaming?: boolean;
   readonly actionText: string;
   readonly isNudgeOnly: boolean;
+  readonly stackUp?: boolean;
   readonly visible: boolean;
   readonly exiting: boolean;
   readonly columnWidth: number;
@@ -56,6 +57,7 @@ export function DropBubbleStack({
   streaming = false,
   actionText,
   isNudgeOnly,
+  stackUp = false,
   visible,
   exiting,
   columnWidth,
@@ -125,7 +127,9 @@ export function DropBubbleStack({
       className={
         isNudgeOnly
           ? "drop-stack-outer drop-stack-outer--nudge"
-          : "drop-stack-outer drop-stack-outer--compose"
+          : stackUp
+            ? "drop-stack-outer drop-stack-outer--compose drop-stack-outer--up"
+            : "drop-stack-outer drop-stack-outer--compose"
       }
       style={{ width: columnWidth + 36 }}
     >

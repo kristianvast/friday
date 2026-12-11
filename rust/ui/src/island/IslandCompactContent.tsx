@@ -1,6 +1,7 @@
 import { AgentFace } from "../face/AgentFace";
 import { FridayFace } from "../face/FridayFace";
 import type { FaceInputs } from "../face/faceTypes";
+import type { TuckRender } from "../physics/islandTuck";
 import {
   getPromptAgentKey,
   isAgentPrompt,
@@ -21,6 +22,7 @@ export interface IslandCompactContentProps {
   readonly faceInputs: FaceInputs;
   readonly isPointerOver: boolean;
   readonly reduceMotion: boolean;
+  readonly tuckRender?: TuckRender | null;
   readonly onPress: () => void;
 }
 
@@ -30,6 +32,7 @@ export function IslandCompactContent({
   faceInputs,
   isPointerOver,
   reduceMotion,
+  tuckRender = null,
   onPress,
 }: IslandCompactContentProps) {
   const meterColor =
@@ -39,6 +42,19 @@ export function IslandCompactContent({
     state.phase === "speaking" ? state.outLevel : state.micLevel;
   const meterMuted = state.phase === "listening" && state.micClosed;
   const agentNoticePrompt = state.prompts.find(isAgentPrompt) ?? null;
+  const padInline = layout.isVerticalEdge
+    ? state.phase !== "idle"
+      ? 6
+      : 0
+    : layout.earRadius + (state.phase !== "idle" ? 6 : 0);
+  const padBlock = layout.isVerticalEdge ? layout.earRadius : 0;
+
+  const faceStyle = tuckRender
+    ? {
+        transform: `translate3d(${tuckRender.contentOffsetX}px, ${tuckRender.contentOffsetY}px, 0) scale(${tuckRender.eyeScaleX}, ${tuckRender.eyeScaleY})`,
+        opacity: tuckRender.contentOpacity,
+      }
+    : undefined;
 
   return (
     <button
@@ -46,7 +62,8 @@ export function IslandCompactContent({
       className="island-compact-btn"
       aria-label="Friday"
       style={{
-        paddingInline: layout.earRadius + (state.phase !== "idle" ? 6 : 0),
+        paddingInline: padInline,
+        paddingBlock: padBlock,
       }}
       onClick={onPress}
     >
@@ -56,6 +73,7 @@ export function IslandCompactContent({
             ? "island-face-slot island-face-slot--over"
             : "island-face-slot"
         }
+        style={faceStyle}
       >
         {agentNoticePrompt ? (
           <AgentFace

@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { ISLAND_COLORS } from "../theme/tokens";
+import type { Edge } from "../physics/islandBall";
+import { ISLAND_COLORS, ISLAND_PALETTE_DARK } from "../theme/tokens";
 import { buildDockedDropPaths } from "./layout";
 
 export interface DropShapeProps {
@@ -7,6 +8,9 @@ export interface DropShapeProps {
   readonly height: number;
   readonly earRadius: number;
   readonly outerCornerRadius: number;
+  readonly edge?: Edge;
+  readonly isOrb?: boolean;
+  readonly throwCheer?: boolean;
   readonly accentColor: string | null;
   readonly isError: boolean;
   readonly isComposing?: boolean;
@@ -17,6 +21,9 @@ export function DropShape({
   height,
   earRadius,
   outerCornerRadius,
+  edge = "top",
+  isOrb = false,
+  throwCheer = false,
   accentColor,
   isError,
   isComposing = false,
@@ -25,11 +32,44 @@ export function DropShape({
   const clipId = `drop-clip-${uid}`;
   const glowId = `drop-glow-${uid}`;
   const rimId = `drop-rim-${uid}`;
+  const orbStrokeId = `orb-stroke-${uid}`;
+
+  if (isOrb) {
+    const r = Math.min(width, height) * 0.5;
+    const strokeW = throwCheer ? 1.5 : 1.0;
+    return (
+      <svg
+        className="island-drop-svg"
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={orbStrokeId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="rgba(255, 255, 255, 0.34)" />
+            <stop offset="100%" stopColor="rgba(255, 255, 255, 0.12)" />
+          </linearGradient>
+        </defs>
+        <circle cx={width * 0.5} cy={height * 0.5} r={r} fill={ISLAND_COLORS.surface} />
+        <circle
+          cx={width * 0.5}
+          cy={height * 0.5}
+          r={Math.max(1, r - strokeW * 0.5)}
+          fill="none"
+          stroke={throwCheer ? ISLAND_PALETTE_DARK.accentSuccess : `url(#${orbStrokeId})`}
+          strokeWidth={strokeW}
+        />
+      </svg>
+    );
+  }
+
   const { fillPath, contourPath } = buildDockedDropPaths(
     width,
     height,
     earRadius,
     outerCornerRadius,
+    edge,
   );
   const glowRadius = Math.max(width, height) * 0.55;
   const glowOpacity = isError ? 0.16 : 0.1;

@@ -98,5 +98,54 @@ describe("resolveIslandLayout (notchless top edge)", () => {
     expect(contourPath.endsWith("66 0")).toBe(true);
     expect(contourPath.endsWith("Z")).toBe(false);
     expect(fillPath).toBe(`${contourPath} Z`);
+
+    const leftPaths = buildDockedDropPaths(36, 66, 10, 18, "left");
+    expect(leftPaths.contourPath.startsWith("M 0 0 ")).toBe(true);
+    expect(leftPaths.contourPath.endsWith("0 66")).toBe(true);
+
+    const rightPaths = buildDockedDropPaths(36, 66, 10, 18, "right");
+    expect(rightPaths.contourPath.startsWith("M 36 0 ")).toBe(true);
+    expect(rightPaths.contourPath.endsWith("36 66")).toBe(true);
+  });
+
+  test("resolves left/right side-docked dimensions and orb geometry matching Mac", () => {
+    const sideCompact = resolveIslandLayout(DEFAULT_APP_STATE, {
+      isHovered: false,
+      isPointerOver: false,
+      edge: "right",
+      fraction: 0.5,
+      showsBriefError: false,
+      windowWidth: 720,
+    });
+    expect(sideCompact.isVerticalEdge).toBe(true);
+    expect(sideCompact.dropWidth).toBe(36);
+    expect(sideCompact.dropHeight).toBe(66);
+    expect(sideCompact.hoverGrowsUp).toBe(true);
+    expect(sideCompact.stackUp).toBe(true);
+
+    const sideHover = resolveIslandLayout(DEFAULT_APP_STATE, {
+      isHovered: true,
+      isPointerOver: true,
+      edge: "left",
+      fraction: 0.15,
+      showsBriefError: false,
+      windowWidth: 720,
+    });
+    expect(sideHover.dropWidth).toBe(36);
+    expect(sideHover.dropHeight).toBe(126);
+    expect(sideHover.hoverGrowsUp).toBe(false);
+
+    const orb = resolveIslandLayout(DEFAULT_APP_STATE, {
+      isHovered: false,
+      isPointerOver: false,
+      isOrb: true,
+      edge: "top",
+      showsBriefError: false,
+      windowWidth: 720,
+    });
+    expect(orb.dropWidth).toBe(44);
+    expect(orb.dropHeight).toBe(44);
+    expect(orb.panelWidth).toBe(68);
+    expect(orb.panelHeight).toBe(68);
   });
 });

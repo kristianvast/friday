@@ -283,7 +283,10 @@ pub(crate) fn configure_floating(
                 {
                     let margin = |value: f64| {
                         let rounded = value.round() as i32;
-                        if win.label() == crate::cursor_halo::LABEL {
+                        if matches!(
+                            win.label(),
+                            crate::cursor_halo::LABEL | crate::island_hoop::LABEL
+                        ) {
                             rounded
                         } else {
                             rounded.max(4)

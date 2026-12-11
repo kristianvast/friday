@@ -126,6 +126,20 @@ impl Desktop {
     pub fn text_field(self) -> impl TextField {
         field::Field
     }
+
+    pub fn fullscreen_display_names(self) -> Vec<String> {
+        match self {
+            Self::Hyprland => hyprland::hyprland_fullscreen_displays(),
+            Self::Kde => Vec::new(),
+        }
+    }
+
+    pub fn pointer_position(self) -> Option<(f64, f64)> {
+        match self {
+            Self::Hyprland => hyprland::hyprland_cursor_position(),
+            Self::Kde => None,
+        }
+    }
 }
 
 impl TalkKey for Desktop {

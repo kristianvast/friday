@@ -1,6 +1,8 @@
 import { DropComposerBar } from "../drop/DropComposerBar";
 import type { DropComposeController } from "../drop/useDropCompose";
+import { FridayFace } from "../face/FridayFace";
 import type { FaceInputs } from "../face/faceTypes";
+import type { TuckRender } from "../physics/islandTuck";
 import type { AppState, DropAction, DropChatKind } from "../state/appState";
 import { ISLAND_MOTION } from "../theme/tokens";
 import { IslandCompactContent } from "./IslandCompactContent";
@@ -15,6 +17,7 @@ export interface IslandDropContentProps {
   readonly interaction: IslandInteraction;
   readonly faceInputs: FaceInputs;
   readonly reduceMotion: boolean;
+  readonly tuckRender?: TuckRender | null;
   readonly onFacePress: () => void;
   readonly onHoverAction: (action: DropAction) => void;
   readonly onSendChat: (text: string) => void;
@@ -30,6 +33,7 @@ export function IslandDropContent({
   interaction,
   faceInputs,
   reduceMotion,
+  tuckRender = null,
   onFacePress,
   onHoverAction,
   onSendChat,
@@ -37,12 +41,29 @@ export function IslandDropContent({
   onNewChat,
   onOpenChatWindow,
 }: IslandDropContentProps) {
+  if (layout.isOrb) {
+    return (
+      <div className="island-orb-face">
+        <FridayFace
+          inputs={faceInputs}
+          width={34}
+          height={34}
+          avatar={state.face.avatar}
+          color={state.face.color}
+          mood={state.face.mood}
+          reduceMotion={reduceMotion}
+        />
+      </div>
+    );
+  }
+
   if (compose.isComposing) {
     return (
       <div
         className="drop-compose-reveal"
         style={{
-          paddingInline: layout.earRadius,
+          paddingInline: layout.isVerticalEdge ? 0 : layout.earRadius,
+          paddingBlock: layout.isVerticalEdge ? layout.earRadius : 0,
           opacity: compose.composeContentShown ? 1 : 0,
           filter:
             reduceMotion || compose.composeContentShown ? "blur(0px)" : "blur(6px)",
@@ -108,6 +129,7 @@ export function IslandDropContent({
       faceInputs={faceInputs}
       isPointerOver={interaction.isPointerOver}
       reduceMotion={reduceMotion}
+      tuckRender={tuckRender}
       onPress={onFacePress}
     />
   );

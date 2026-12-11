@@ -39,6 +39,12 @@ export interface DemoConfig {
   readonly forceBriefError: boolean;
   readonly fixedTimeSec: number | null;
   readonly simulateAudio: boolean;
+  readonly edge?: "left" | "right" | "top";
+  readonly fraction?: number;
+  readonly forceOrb?: boolean;
+  readonly forceCheer?: boolean;
+  readonly forceSquash?: number;
+  readonly forceHoop?: boolean;
 }
 
 const DEFAULT_DEMO_NUDGE = "Gate changed to B14 for your 3:20 PM flight.";
@@ -181,6 +187,16 @@ export function parseDemoQuery(search: string): DemoConfig {
   const clarityNum = parseFinite(firstValue(params, "clarity"));
   const sampleT = fixedTimeSec ?? 2.2;
   const errorPeekRaw = firstValue(params, "errorPeek", "error-peek");
+  const edgeRaw = firstValue(params, "edge");
+  const edge: "left" | "right" | "top" | undefined =
+    edgeRaw === "left" || edgeRaw === "right" || edgeRaw === "top"
+      ? edgeRaw
+      : undefined;
+  const fraction = parseFinite(firstValue(params, "fraction")) ?? undefined;
+  const forceOrb = flagOn(params, "orb", "dragging");
+  const forceCheer = flagOn(params, "cheer");
+  const forceSquash = parseFinite(firstValue(params, "squash")) ?? undefined;
+  const forceHoop = flagOn(params, "hoop");
 
   const state: AppState = {
     ...DEFAULT_APP_STATE,
@@ -254,5 +270,11 @@ export function parseDemoQuery(search: string): DemoConfig {
     fixedTimeSec,
     simulateAudio:
       fixedTimeSec === null && explicitMic === null && explicitOut === null,
+    edge,
+    fraction,
+    forceOrb,
+    forceCheer,
+    forceSquash,
+    forceHoop,
   };
 }

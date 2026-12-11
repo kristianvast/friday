@@ -1,3 +1,5 @@
+import type { Edge } from "../physics/islandBall";
+
 export interface DropSvgPaths {
   readonly fillPath: string;
   readonly contourPath: string;
@@ -8,9 +10,11 @@ export function buildDockedDropPaths(
   height: number,
   earRadius: number,
   outerCornerRadius: number,
+  edge: Edge = "top",
 ): DropSvgPaths {
-  const span = Math.max(1, width);
-  const depth = Math.max(1, height);
+  const isVertical = edge === "left" || edge === "right";
+  const span = Math.max(1, isVertical ? height : width);
+  const depth = Math.max(1, isVertical ? width : height);
   const ear = Math.max(0, Math.min(earRadius, depth * 0.5, span * 0.28));
   const radius = Math.max(
     0,
@@ -21,29 +25,36 @@ export function buildDockedDropPaths(
   const k = 0.55228475;
   const n = (v: number) => Number(v.toFixed(3));
 
-  const parts: string[] = ["M 0 0"];
+  const pt = (x: number, y: number): string => {
+    switch (edge) {
+      case "top":
+        return `${n(x)} ${n(y)}`;
+      case "left":
+        return `${n(y)} ${n(x)}`;
+      case "right":
+        return `${n(width - y)} ${n(x)}`;
+    }
+  };
+
+  const parts: string[] = [`M ${pt(0, 0)}`];
   if (ear > 0) {
-    parts.push(
-      `C ${n(ear * k)} 0 ${n(leftX)} ${n(ear * (1 - k))} ${n(leftX)} ${n(ear)}`,
-    );
+    parts.push(`C ${pt(ear * k, 0)} ${pt(leftX, ear * (1 - k))} ${pt(leftX, ear)}`);
   }
-  parts.push(`L ${n(leftX)} ${n(depth - radius)}`);
+  parts.push(`L ${pt(leftX, depth - radius)}`);
   if (radius > 0) {
     parts.push(
-      `C ${n(leftX)} ${n(depth - radius * (1 - k))} ${n(leftX + radius * (1 - k))} ${n(depth)} ${n(leftX + radius)} ${n(depth)}`,
+      `C ${pt(leftX, depth - radius * (1 - k))} ${pt(leftX + radius * (1 - k), depth)} ${pt(leftX + radius, depth)}`,
     );
   }
-  parts.push(`L ${n(rightX - radius)} ${n(depth)}`);
+  parts.push(`L ${pt(rightX - radius, depth)}`);
   if (radius > 0) {
     parts.push(
-      `C ${n(rightX - radius * (1 - k))} ${n(depth)} ${n(rightX)} ${n(depth - radius * (1 - k))} ${n(rightX)} ${n(depth - radius)}`,
+      `C ${pt(rightX - radius * (1 - k), depth)} ${pt(rightX, depth - radius * (1 - k))} ${pt(rightX, depth - radius)}`,
     );
   }
-  parts.push(`L ${n(rightX)} ${n(ear)}`);
+  parts.push(`L ${pt(rightX, ear)}`);
   if (ear > 0) {
-    parts.push(
-      `C ${n(rightX)} ${n(ear * (1 - k))} ${n(span - ear * k)} 0 ${n(span)} 0`,
-    );
+    parts.push(`C ${pt(rightX, ear * (1 - k))} ${pt(span - ear * k, 0)} ${pt(span, 0)}`);
   }
 
   const contourPath = parts.join(" ");

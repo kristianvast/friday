@@ -230,6 +230,53 @@ pub(super) fn hyprland_windows() -> Result<Vec<WindowInfo>, PlatformError> {
     Ok(out)
 }
 
+pub(super) fn hyprland_cursor_position() -> Option<(f64, f64)> {
+    cursor_position().ok()
+}
+
+pub(super) fn hyprland_fullscreen_displays() -> Vec<String> {
+    let Ok(active_out) = run(
+        timed("hyprctl").args(["-j", "activewindow"]),
+        "Hyprland fullscreen check",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(active) = serde_json::from_slice::<serde_json::Value>(&active_out.stdout) else {
+        return Vec::new();
+    };
+    let is_fullscreen = match active.get("fullscreen") {
+        Some(serde_json::Value::Bool(b)) => *b,
+        Some(serde_json::Value::Number(n)) => n.as_u64().is_some_and(|v| v >= 2),
+        _ => false,
+    };
+    if !is_fullscreen {
+        return Vec::new();
+    }
+    let Some(mon_id) = active.get("monitor").and_then(serde_json::Value::as_i64) else {
+        return Vec::new();
+    };
+    let Ok(monitors_out) = run(
+        timed("hyprctl").args(["-j", "monitors"]),
+        "Hyprland monitors",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(monitors) = serde_json::from_slice::<Vec<serde_json::Value>>(&monitors_out.stdout)
+    else {
+        return Vec::new();
+    };
+    monitors
+        .into_iter()
+        .find(|m| m.get("id").and_then(serde_json::Value::as_i64) == Some(mon_id))
+        .and_then(|m| {
+            m.get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .into_iter()
+        .collect()
+}
+
 pub(super) fn focus_window_by_title(title: &str) {
     let escaped = title.replace(',', " ");
     let arg = format!("title:{escaped}");

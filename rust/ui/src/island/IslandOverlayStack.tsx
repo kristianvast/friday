@@ -30,26 +30,34 @@ export function IslandOverlayStack({
   onDismissNudge,
   onLayoutChange,
 }: IslandOverlayStackProps) {
+  const alignClass = layout.isVerticalEdge
+    ? layout.edge === "right"
+      ? "drop-stack-align--right"
+      : "drop-stack-align--left"
+    : "";
+
   if (state.projectPickerOpen && compose.isComposing) {
     return (
-      <DropProjectPicker
-        projects={state.projects}
-        selectedPath={state.dropProjectPath}
-        query={compose.composeDraft}
-        columnWidth={layout.bubbleColumnWidth}
-        maxHeight={layout.bubbleMaxHeight}
-        glass={state.glass}
-        appearance={state.appearance}
-        onPick={(path) => {
-          compose.setComposeDraft("");
-          onPickProject(path);
-        }}
-        onCreate={(name) => {
-          compose.setComposeDraft("");
-          onCreateProject(name);
-        }}
-        onLayoutChange={onLayoutChange}
-      />
+      <div className={alignClass}>
+        <DropProjectPicker
+          projects={state.projects}
+          selectedPath={state.dropProjectPath}
+          query={compose.composeDraft}
+          columnWidth={layout.bubbleColumnWidth}
+          maxHeight={layout.bubbleMaxHeight}
+          glass={state.glass}
+          appearance={state.appearance}
+          onPick={(path) => {
+            compose.setComposeDraft("");
+            onPickProject(path);
+          }}
+          onCreate={(name) => {
+            compose.setComposeDraft("");
+            onCreateProject(name);
+          }}
+          onLayoutChange={onLayoutChange}
+        />
+      </div>
     );
   }
 
@@ -65,46 +73,49 @@ export function IslandOverlayStack({
     : bubbleItems;
 
   return (
-    <DropBubbleStack
-      items={stackRows}
-      prompt={isNudgeOnly ? null : compose.activePrompt}
-      promptCount={compose.promptCount}
-      promptIndex={compose.activePromptIndex}
-      promptDraft={compose.promptDraft}
-      isReplying={
-        !isNudgeOnly &&
-        compose.activePrompt === null &&
-        state.chatReplying &&
-        !state.chatStreaming
-      }
-      streaming={!isNudgeOnly && state.chatStreaming}
-      actionText={state.chatAction}
-      isNudgeOnly={isNudgeOnly}
-      visible={isNudgeOnly ? true : compose.bubblesVisible}
-      exiting={isNudgeOnly ? false : compose.bubblesExiting}
-      columnWidth={layout.bubbleColumnWidth}
-      maxHeight={layout.bubbleMaxHeight}
-      glass={state.glass}
-      appearance={state.appearance}
-      reduceMotion={reduceMotion}
-      canLeavePromptUnread={state.canLeavePromptUnread}
-      onTapNudge={() => {
-        if (!compose.isComposing) {
-          compose.openCompose({ focus: true, forPrompt: false });
+    <div className={alignClass}>
+      <DropBubbleStack
+        items={stackRows}
+        prompt={isNudgeOnly ? null : compose.activePrompt}
+        promptCount={compose.promptCount}
+        promptIndex={compose.activePromptIndex}
+        promptDraft={compose.promptDraft}
+        isReplying={
+          !isNudgeOnly &&
+          compose.activePrompt === null &&
+          state.chatReplying &&
+          !state.chatStreaming
         }
-      }}
-      onDismissNudge={onDismissNudge}
-      onSelectPromptIndex={compose.selectPromptIndex}
-      onSelectPromptStep={compose.selectPromptStep}
-      onTogglePromptOption={compose.togglePromptOptionAt}
-      onHighlightPromptOption={compose.highlightPromptOption}
-      onDismissPrompt={compose.dismissPromptById}
-      onDismissAllPrompts={compose.dismissAllPrompts}
-      onLeavePromptUnread={
-        state.canLeavePromptUnread ? compose.leavePromptUnreadById : undefined
-      }
-      onPromptFocus={compose.focusPromptInput}
-      onLayoutChange={onLayoutChange}
-    />
+        streaming={!isNudgeOnly && state.chatStreaming}
+        actionText={state.chatAction}
+        isNudgeOnly={isNudgeOnly}
+        stackUp={layout.stackUp}
+        visible={isNudgeOnly ? true : compose.bubblesVisible}
+        exiting={isNudgeOnly ? false : compose.bubblesExiting}
+        columnWidth={layout.bubbleColumnWidth}
+        maxHeight={layout.bubbleMaxHeight}
+        glass={state.glass}
+        appearance={state.appearance}
+        reduceMotion={reduceMotion}
+        canLeavePromptUnread={state.canLeavePromptUnread}
+        onTapNudge={() => {
+          if (!compose.isComposing) {
+            compose.openCompose({ focus: true, forPrompt: false });
+          }
+        }}
+        onDismissNudge={onDismissNudge}
+        onSelectPromptIndex={compose.selectPromptIndex}
+        onSelectPromptStep={compose.selectPromptStep}
+        onTogglePromptOption={compose.togglePromptOptionAt}
+        onHighlightPromptOption={compose.highlightPromptOption}
+        onDismissPrompt={compose.dismissPromptById}
+        onDismissAllPrompts={compose.dismissAllPrompts}
+        onLeavePromptUnread={
+          state.canLeavePromptUnread ? compose.leavePromptUnreadById : undefined
+        }
+        onPromptFocus={compose.focusPromptInput}
+        onLayoutChange={onLayoutChange}
+      />
+    </div>
   );
 }

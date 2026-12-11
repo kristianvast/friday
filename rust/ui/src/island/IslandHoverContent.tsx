@@ -31,6 +31,91 @@ export function IslandHoverContent({
 }: IslandHoverContentProps) {
   const hasNudge = state.nudge.trim().length > 0;
 
+  const renderActionButton = (action: DropAction) => {
+    const focused = hoveredAction === action;
+    const showBadge = action === "chat" && hasNudge;
+    const title = labelForAction(action);
+    return (
+      <button
+        key={action}
+        type="button"
+        data-no-drag="true"
+        aria-label={title}
+        title={title}
+        className={
+          focused
+            ? "island-hover-action island-hover-action--focused"
+            : "island-hover-action"
+        }
+        style={{
+          opacity: hoverIconsShown ? 1 : 0,
+          transitionDelay:
+            !reduceMotion && hoverIconsShown
+              ? `${ISLAND_MOTION.hoverIconFadeInDelayMs}ms`
+              : "0ms",
+          transitionDuration: reduceMotion
+            ? "140ms"
+            : `${hoverIconsShown ? ISLAND_MOTION.hoverIconFadeInMs : ISLAND_MOTION.hoverIconFadeOutMs}ms`,
+        }}
+        onPointerEnter={() => onActionHover(action)}
+        onPointerLeave={() => {
+          if (hoveredAction === action) onActionHover(null);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onActionPress(action);
+        }}
+      >
+        <DropIcon kind={iconForAction(action)} />
+        {showBadge ? (
+          <span className="island-action-badge" aria-hidden="true" />
+        ) : null}
+      </button>
+    );
+  };
+
+  if (layout.isVerticalEdge) {
+    const faceButton = (
+      <button
+        type="button"
+        className="island-face-btn island-face-btn--vertical"
+        aria-label="Friday"
+        onClick={onFacePress}
+      >
+        <FridayFace
+          inputs={faceInputs}
+          width={30}
+          height={30}
+          avatar={state.face.avatar}
+          color={state.face.color}
+          mood={state.face.mood}
+          reduceMotion={reduceMotion}
+        />
+      </button>
+    );
+
+    return (
+      <div
+        className={
+          layout.hoverGrowsUp
+            ? "island-hover-col island-hover-col--up"
+            : "island-hover-col"
+        }
+        style={{ paddingBlock: layout.earRadius + 6 }}
+      >
+        {!layout.hoverGrowsUp ? (
+          <div className="island-hover-col-face-top">{faceButton}</div>
+        ) : null}
+        <div className="island-hover-col-actions">
+          {DROP_ACTIONS.map(renderActionButton)}
+        </div>
+        {layout.hoverGrowsUp ? (
+          <div className="island-hover-col-face-bottom">{faceButton}</div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="island-hover-layout">
       <div
@@ -54,44 +139,7 @@ export function IslandHoverContent({
           />
         </button>
 
-        {DROP_ACTIONS.map((action) => {
-          const focused = hoveredAction === action;
-          const showBadge = action === "chat" && hasNudge;
-          const title = labelForAction(action);
-          return (
-            <button
-              key={action}
-              type="button"
-              aria-label={title}
-              title={title}
-              className={
-                focused
-                  ? "island-hover-action island-hover-action--focused"
-                  : "island-hover-action"
-              }
-              style={{
-                opacity: hoverIconsShown ? 1 : 0,
-                transitionDelay:
-                  !reduceMotion && hoverIconsShown
-                    ? `${ISLAND_MOTION.hoverIconFadeInDelayMs}ms`
-                    : "0ms",
-                transitionDuration: reduceMotion
-                  ? "140ms"
-                  : `${hoverIconsShown ? ISLAND_MOTION.hoverIconFadeInMs : ISLAND_MOTION.hoverIconFadeOutMs}ms`,
-              }}
-              onPointerEnter={() => onActionHover(action)}
-              onPointerLeave={() => {
-                if (hoveredAction === action) onActionHover(null);
-              }}
-              onClick={() => onActionPress(action)}
-            >
-              <DropIcon kind={iconForAction(action)} />
-              {showBadge ? (
-                <span className="island-action-badge" aria-hidden="true" />
-              ) : null}
-            </button>
-          );
-        })}
+        {DROP_ACTIONS.map(renderActionButton)}
       </div>
 
       {layout.showsExtraHoverInfo ? (

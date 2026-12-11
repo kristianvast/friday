@@ -305,7 +305,20 @@
 }
 
 .drop-stack-outer--compose {
-  margin-top: 18px;
+  margin-top: 10px;
+}
+
+.drop-stack-outer--up {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+.drop-stack-align--left {
+  align-self: flex-start;
+}
+
+.drop-stack-align--right {
+  align-self: flex-end;
 }
 
 .drop-stack-outer--nudge {

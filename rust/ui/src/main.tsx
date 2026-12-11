@@ -13,6 +13,7 @@ import "./styles/dashboard-controls.css";
 import { ChatWindow } from "./chat/ChatWindow";
 import { DashboardApp } from "./dashboard/DashboardApp";
 import { CursorHalo } from "./face/CursorHalo";
+import { HoopOverlay } from "./hoop/HoopOverlay";
 import { InkOverlay } from "./ink/InkOverlay";
 import { Island } from "./island/Island";
 import { LassoOverlay } from "./lasso/LassoOverlay";
@@ -30,6 +31,8 @@ if (root) {
   const content =
     view === "chat" ? (
       <ChatWindow />
+    ) : view === "hoop" ? (
+      <HoopOverlay />
     ) : view === "ink" ? (
       <InkOverlay />
     ) : view === "lasso" ? (
