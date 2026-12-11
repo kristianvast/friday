@@ -22,7 +22,8 @@ pub fn pointer_and_primary_button() -> Option<(f64, f64, bool)> {
     unsafe { GetCursorPos(&raw mut point) }.ok()?;
     // SAFETY: [FFI contract] GetAsyncKeyState takes a virtual key code and has no preconditions.
     let state = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) };
-    let pressed = (state as u16 & 0x8000) != 0;
+    // The high bit (key down) is the i16 sign bit.
+    let pressed = state < 0;
     Some((f64::from(point.x), f64::from(point.y), pressed))
 }
 
