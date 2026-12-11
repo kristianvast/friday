@@ -335,5 +335,10 @@ final class IslandPhysicsTests: XCTestCase {
         let external = makeScreen(id: "external", frame: CGRect(x: 1728, y: 48, width: 1600, height: 1000), hasNotch: false)
         let centerExternal = DropPlacement(edge: .top, fraction: 0.4855, screenID: external.screenID)
         XCTAssertEqual(BallPhysics.normalizePlacement(centerExternal, on: external).edge, .top)
+
+        let notchOnExternal = BallPhysics.normalizePlacement(DropPlacement(edge: .notch, screenID: external.screenID), on: external)
+        XCTAssertEqual(notchOnExternal.edge, .top)
+        XCTAssertEqual(notchOnExternal.fraction, 0.5)
+        XCTAssertEqual(BallPhysics.normalizePlacement(notchOnExternal, on: notched).edge, .notch)
     }
 }

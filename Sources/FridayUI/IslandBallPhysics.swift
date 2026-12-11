@@ -266,6 +266,9 @@ struct BallPhysics {
     }
 
     static func normalizePlacement(_ placement: DropPlacement, on screen: ScreenMetrics) -> DropPlacement {
+        if placement.edge == .notch && !screen.hasNotch {
+            return DropPlacement(edge: .top, fraction: 0.5, screenID: screen.screenID)
+        }
         guard placement.edge == .top, screen.hasNotch else { return placement }
         let centerX = screen.visibleFrame.minX + placement.fraction * screen.visibleFrame.width
         if overlapsHardwareNotch(x: centerX, screen: screen) {

@@ -100,7 +100,7 @@ struct IslandRootView: View {
     }
 
     private var compactNotchWidget: NotchWidgetState? {
-        guard layout.isHardwareNotch || layout.isFakeNotch,
+        guard layout.isHardwareNotch,
               state.phase != .error,
               !model.isComposing,
               !model.isAgentHome,
@@ -301,7 +301,7 @@ struct IslandRootView: View {
     }
 
     private var dropEdgeForShape: DropEdge {
-        if layout.isHardwareNotch || layout.isFakeNotch { return .notch }
+        if layout.isHardwareNotch { return .notch }
         return model.placement.edge
     }
 
@@ -339,7 +339,7 @@ struct IslandRootView: View {
         if model.isOrb {
             return .center
         }
-        if layout.isHardwareNotch || layout.isFakeNotch || model.placement.edge == .top {
+        if layout.isHardwareNotch || model.placement.edge == .top {
             return .top
         }
         if model.placement.edge == .bottom {

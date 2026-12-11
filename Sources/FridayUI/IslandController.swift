@@ -207,7 +207,6 @@ struct IslandSurfaceLayout: Equatable {
     let panelSize: CGSize
     let dropOriginInPanel: CGPoint
     let isHardwareNotch: Bool
-    let isFakeNotch: Bool
     let isVerticalEdge: Bool
     let stackUp: Bool
     let bubbleColumnWidth: CGFloat
@@ -223,7 +222,6 @@ struct IslandSurfaceLayout: Equatable {
         let edge = model.placement.edge
         let isNotchEdge = edge == .notch
         let isHardwareNotch = isNotchEdge && screen.hasNotch
-        let isFakeNotch = isNotchEdge && !screen.hasNotch
         let isVerticalEdge = (edge == .left || edge == .right) && !model.isOrb
         let hasNudge = !state.nudge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasErrorText = state.phase == .error && !state.errorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -280,7 +278,6 @@ struct IslandSurfaceLayout: Equatable {
                 panelSize: CGSize(width: panelD, height: panelD),
                 dropOriginInPanel: CGPoint(x: inset, y: inset),
                 isHardwareNotch: false,
-                isFakeNotch: false,
                 isVerticalEdge: false,
                 stackUp: stackUp,
                 bubbleColumnWidth: bubbleColW,
@@ -476,7 +473,6 @@ struct IslandSurfaceLayout: Equatable {
             panelSize: CGSize(width: ceil(panelW), height: ceil(panelH)),
             dropOriginInPanel: CGPoint(x: originX, y: originY),
             isHardwareNotch: isHardwareNotch,
-            isFakeNotch: isFakeNotch,
             isVerticalEdge: isVerticalEdge,
             stackUp: stackUp,
             bubbleColumnWidth: bubbleColW,
@@ -3215,9 +3211,8 @@ public final class IslandController {
         let w = layout.panelSize.width
         let h = layout.panelSize.height
 
-        if layout.isHardwareNotch || layout.isFakeNotch {
-            let centerX = layout.isHardwareNotch ? screen.notchCenterX : screen.screenFrame.midX
-            let x = centerX - w * 0.5
+        if layout.isHardwareNotch {
+            let x = screen.notchCenterX - w * 0.5
             let y = screen.screenFrame.maxY - h
             return CGRect(x: round(x), y: round(y), width: w, height: h)
         }
