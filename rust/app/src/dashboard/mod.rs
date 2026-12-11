@@ -71,6 +71,8 @@ pub(crate) struct UpdaterRuntimeState {
     pub(crate) status_message: String,
     pub(crate) error_message: Option<String>,
     pub(crate) available: Option<VerifiedRelease>,
+    pub(crate) busy: bool,
+    pub(crate) last_notified_key: Option<String>,
 }
 
 pub(crate) struct DashboardState {

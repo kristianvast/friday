@@ -102,7 +102,7 @@ pub(crate) fn dashboard_store_uninstall(
 }
 
 #[tauri::command]
-pub(crate) fn dashboard_store_open_app(
+pub(crate) async fn dashboard_store_open_app(
     app: AppHandle,
     dash: State<'_, Arc<DashboardState>>,
     listing: Listing,
@@ -111,9 +111,11 @@ pub(crate) fn dashboard_store_open_app(
         .app
         .as_deref()
         .ok_or_else(|| "Extension has no desktop app bundle".to_owned())?;
+    if listing.id == FRIDAY_CHAT_ID {
+        let _applied = dash.plugins.apply_staged_friday_chat().await;
+    }
     #[cfg(target_os = "macos")]
     {
-        let _ = dash;
         let path = format!("/Applications/{app_name}");
         app.opener()
             .open_path(path, None::<&str>)

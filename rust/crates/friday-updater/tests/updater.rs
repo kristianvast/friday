@@ -6,12 +6,14 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use friday_updater::linux_archive::{render_desktop_entry, unpack_tarball_safely};
 use friday_updater::{
-    Arch, ArtifactEntry, CurrentBuild, ReleaseManifest, ReleasePublicKey, SemanticVersion,
-    TargetOs, TargetPlatform, UpdatePhase, UpdateRelation, UpdaterError, VerifiedManifest,
-    compare_release, validate_base_url,
+    Arch, ArtifactEntry, CurrentBuild, OUTDATED_FOR_CLOUD, ReleaseManifest, ReleasePublicKey,
+    SemanticVersion, TargetOs, TargetPlatform, UpdatePhase, UpdateRelation, Updater, UpdaterConfig,
+    UpdaterError, VerifiedManifest, clear_staged_release, compare_release, load_staged_release,
+    validate_base_url, write_staged_release,
 };
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
+use sha2::Digest as _;
 use tar::{Builder, Header};
 use url::Url;
 
@@ -250,6 +252,109 @@ fn embedded_key_is_the_committed_release_key() -> Result<(), Box<dyn Error>> {
     assert_eq!(
         ReleasePublicKey::embedded()?.to_spki_pem(),
         ReleasePublicKey::from_spki_pem(&committed)?.to_spki_pem()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn staged_release_roundtrips_and_rejects_tampered_or_stale_artifacts() -> TestResult {
+    let (pair, pub_key) = make_pair()?;
+    let payload = b"fake-tarball-bytes-for-staging";
+    let sha = hex::encode(sha2::Sha256::digest(payload));
+    let payload_sig = pair.sign(payload);
+
+    let dir = tempfile::tempdir()?;
+    let pending = dir.path().join("pending");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let base_url = format!("http://{addr}");
+
+    let mut artifacts = BTreeMap::new();
+    artifacts.insert(
+        "x86_64".to_owned(),
+        ArtifactEntry {
+            filename: "friday-0.2.0-linux-x86_64.tar.gz".to_owned(),
+            url: format!("{base_url}/releases/linux/friday-0.2.0-linux-x86_64.tar.gz"),
+            sha256: sha,
+            size: u64::try_from(payload.len())?,
+        },
+    );
+    let manifest = ReleaseManifest {
+        version: "0.2.0".to_owned(),
+        build: 2,
+        commit: "abc1234".to_owned(),
+        short_commit: "abc1234".to_owned(),
+        published_at: String::new(),
+        notes: vec![],
+        os: TargetOs::Linux,
+        artifacts,
+    };
+    let manifest_bytes = serde_json::to_vec(&manifest)?;
+    let manifest_sig = pair.sign(&manifest_bytes).as_ref().to_vec();
+    let payload_vec = payload.to_vec();
+    let payload_sig_vec = payload_sig.as_ref().to_vec();
+
+    let server = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        for _ in 0..4 {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let mut req_buf = [0_u8; 1024];
+            let n = stream.read(&mut req_buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(req_buf.get(..n).unwrap_or(&[]));
+            let path = req.split_whitespace().nth(1).unwrap_or("");
+            let body: &[u8] = if path.ends_with("latest.json") {
+                &manifest_bytes
+            } else if path.ends_with("latest.json.sig") {
+                &manifest_sig
+            } else if path.ends_with(".tar.gz.sig") {
+                &payload_sig_vec
+            } else {
+                &payload_vec
+            };
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            if stream.write_all(header.as_bytes()).await.is_ok() {
+                let _written = stream.write_all(body).await;
+            }
+        }
+    });
+
+    let config = UpdaterConfig::new(
+        Some(&base_url),
+        TargetPlatform::new(TargetOs::Linux, Arch::X86_64),
+        pub_key,
+    )?;
+    let updater = Updater::new(config)?;
+    let current = CurrentBuild::new("0.1.0", 1, "old")?;
+    let release = updater.require_upgrade(&current).await?;
+    let dl = updater.download_verified(release, &pending, |_| {}).await?;
+    write_staged_release(&pending, &dl)?;
+    server.abort();
+
+    let loaded = load_staged_release(&pending, &current).ok_or("expected staged release")?;
+    assert_eq!(loaded.release().version.as_str(), "0.2.0");
+    assert_eq!(loaded.release().build, 2);
+
+    // Already up-to-date build cleans up stale staging.
+    let same = CurrentBuild::new("0.2.0", 2, "new")?;
+    assert!(load_staged_release(&pending, &same).is_none());
+    assert!(!pending.exists());
+
+    // Tampered artifact file is refused and cleaned up.
+    write_staged_release(&pending, &dl)?;
+    std::fs::write(
+        pending.join("friday-0.2.0-linux-x86_64.tar.gz"),
+        b"tampered-bytes-of-same-length!",
+    )?;
+    assert!(load_staged_release(&pending, &current).is_none());
+    clear_staged_release(&pending);
+    assert_eq!(
+        OUTDATED_FOR_CLOUD,
+        "Friday needs an update to keep using Friday Cloud. Updating now."
     );
     Ok(())
 }

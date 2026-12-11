@@ -295,3 +295,61 @@ async fn websocket_tls_handshake_is_refused_after_unattested_key_change() -> Tes
     assert_eq!(hits_before, hits_after);
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unreleased_digest_records_refused_and_notifies_once_per_launch() -> TestResult {
+    let ca = TestCa::new()?;
+    let (cert, key, leaf) = ca.issue_localhost()?;
+    let (signer, jwks_json) = new_rsa_signer()?;
+    let (jwks_url, _stop_jwks) = spawn_jwks_server(jwks_json).await?;
+
+    let box_private = RsaPrivateKey::new(&mut OsRng, 2048)?;
+    let box_pub_der = RsaPublicKey::from(&box_private)
+        .to_public_key_der()?
+        .as_bytes()
+        .to_vec();
+    let box_pub_pem = format!(
+        "-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----\n",
+        STANDARD.encode(&box_pub_der)
+    );
+    let allowed = format!("sha256:{}", "1".repeat(64));
+    let unreleased = format!("sha256:{}", "2".repeat(64));
+
+    let server = spawn_tls_server(ServerConfig {
+        cert,
+        key,
+        leaf_hash: leaf,
+        signer,
+        digest: unreleased,
+        box_pub_pem,
+        box_pub_der,
+    })
+    .await?;
+    let base = Url::parse(&format!("https://127.0.0.1:{}", server.addr.port()))?;
+    let service = SealedService::new(base.clone(), BTreeSet::from([allowed.clone()]));
+    let cloud = SealedCloud::with_test_roots(vec![service], Some(jwks_url), ca.roots)?;
+
+    let notified = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let notified_cb = std::sync::Arc::clone(&notified);
+    cloud.on_untrusted(move |host| {
+        notified_cb
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(host.to_owned());
+    });
+
+    assert!(!cloud.refused("127.0.0.1"));
+    let first = cloud.attest(&base).await;
+    assert!(matches!(first, Err(SealedError::UnreleasedDigest)));
+    assert!(cloud.refused("127.0.0.1"));
+
+    // A second TLS request hits the pinned verifier, stays refused, and does not re-fire the event.
+    let second = cloud.client().get(base.join("health")?).send().await;
+    assert!(second.is_err());
+    assert!(cloud.refused("127.0.0.1"));
+    assert_eq!(
+        *notified.lock().unwrap_or_else(PoisonError::into_inner),
+        vec!["127.0.0.1".to_owned()]
+    );
+    Ok(())
+}

@@ -25,6 +25,8 @@ mod platform;
 mod selftest;
 mod signin;
 mod tray;
+mod updater_install;
+mod updater_service;
 mod voice_bridge;
 mod writer_bridge;
 mod writer_overlay;
@@ -224,12 +226,16 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         &home,
         Arc::clone(&settings),
     ));
+    let mut idle_monitor = None;
     if let Ok(host) = platform::Host::connect() {
         let screen = Arc::new(friday_core::screen::ScreenService::new(
             host.screen_arc(),
             Arc::new(friday_core::screen::LassoState::default()),
         ));
         subagents.set_screenshot(Some(screen));
+        idle_monitor = Some(Arc::new(friday_core::proactive::IdleMonitor::new(
+            host.activity_arc(),
+        )));
     }
     let head_mgr = island_head_windows::IslandHeadManager::new(app.handle().clone(), &subagents);
     subagents.start();
@@ -251,6 +257,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     bridge::install_listeners(app.handle());
     tray::install(app.handle(), &account.state());
+    updater_service::start(app.handle(), &account, Arc::clone(&subagents), idle_monitor);
 
     let mut account_rx = account.subscribe_state();
     let tray_app = app.handle().clone();

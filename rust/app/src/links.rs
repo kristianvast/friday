@@ -71,6 +71,9 @@ fn dispatch_link(app: &AppHandle, link: FridayLink) {
 
 pub(crate) fn restart_app(app: &AppHandle) {
     Log::write("app: restarting");
+    if crate::updater_service::try_apply_staged_on_restart(app) {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         Log::write("app: restart failed: could not resolve current executable");
         return;

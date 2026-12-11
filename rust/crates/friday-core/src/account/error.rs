@@ -49,6 +49,9 @@ pub enum AccountError {
     #[error("Sign-in refresh was cancelled")]
     Cancelled,
 
+    #[error("Friday needs an update to keep using Friday Cloud. Updating now.")]
+    OutdatedForCloud,
+
     #[error("{service} request failed: {detail}")]
     Transport { service: String, detail: String },
 

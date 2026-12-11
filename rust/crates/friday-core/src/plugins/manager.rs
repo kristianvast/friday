@@ -10,6 +10,10 @@ use crate::settings::Settings;
 
 use super::app_install::{AppInstallContext, install_app_artifact};
 use super::app_paths::{AppInstallRoots, installed_app_version_with, open_installed_app_with};
+use super::app_process::is_friday_chat_running;
+use super::app_stage::{
+    apply_staged_friday_chat_with, stage_friday_chat_update, staged_chat_version,
+};
 use super::clock::{Clock, SystemClock};
 use super::download::{build_plugin_http_client, download_verified, fetch_index};
 use super::error::PluginError;
@@ -105,6 +109,48 @@ impl PluginManager {
 
     pub fn open_app(&self, listing: &Listing) -> Result<(), PluginError> {
         open_installed_app_with(listing, self.target, &self.app_roots)
+    }
+
+    pub fn has_staged_friday_chat(&self) -> bool {
+        staged_chat_version(&self.home).is_some()
+    }
+
+    pub fn is_friday_chat_running(&self) -> bool {
+        is_friday_chat_running(self.target, &self.app_roots)
+    }
+
+    pub async fn stage_friday_chat_update(&self) -> Result<bool, PluginError> {
+        let listing = self
+            .store()
+            .into_iter()
+            .find(|item| item.id == FRIDAY_CHAT_ID && item.app.is_some());
+        let Some(listing) = listing else {
+            return Ok(false);
+        };
+        let ctx = AppInstallContext {
+            http: &self.http,
+            target: self.target,
+            roots: &self.app_roots,
+            release_key: self.release_key.as_ref(),
+            authenticode: &self.authenticode,
+        };
+        stage_friday_chat_update(&self.home, &ctx, &listing).await
+    }
+
+    pub async fn apply_staged_friday_chat(&self) -> Result<bool, PluginError> {
+        self.apply_staged_friday_chat_if(self.is_friday_chat_running())
+            .await
+    }
+
+    pub async fn apply_staged_friday_chat_if(&self, is_running: bool) -> Result<bool, PluginError> {
+        let ctx = AppInstallContext {
+            http: &self.http,
+            target: self.target,
+            roots: &self.app_roots,
+            release_key: self.release_key.as_ref(),
+            authenticode: &self.authenticode,
+        };
+        apply_staged_friday_chat_with(&self.home, &ctx, is_running).await
     }
 
     pub fn start(&self) {

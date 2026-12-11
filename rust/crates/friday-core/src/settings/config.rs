@@ -143,6 +143,14 @@ impl Settings {
         self.set_value("skippedUpdateBuild", Some(Value::from(value)))
     }
 
+    pub fn auto_update(&self) -> bool {
+        self.raw_bool("autoUpdate").unwrap_or(true)
+    }
+
+    pub fn set_auto_update(&self, value: bool) -> Result<(), CoreError> {
+        self.set_value("autoUpdate", Some(Value::Bool(value)))
+    }
+
     pub fn wake_word(&self) -> bool {
         self.raw_bool("wakeWord").unwrap_or(true)
     }

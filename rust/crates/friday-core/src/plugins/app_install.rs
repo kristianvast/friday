@@ -23,29 +23,41 @@ pub(super) struct AppInstallContext<'a> {
     pub authenticode: &'a Arc<dyn AuthenticodeVerifier>,
 }
 
+pub(super) async fn download_and_verify_linux_tarball(
+    ctx: &AppInstallContext<'_>,
+    listing: &Listing,
+) -> Result<Vec<u8>, PluginError> {
+    validate_safe_segment(&listing.id)?;
+    validate_safe_segment(&listing.version)?;
+    let download = listing.resolve_download(ctx.target)?;
+    let bytes = download_app_verified(ctx.http, &download.url, &download.sha256).await?;
+    let sig_url = download
+        .sig_url
+        .clone()
+        .unwrap_or_else(|| format!("{}.sig", download.url));
+    let sig_bytes = fetch_bytes(ctx.http, &sig_url).await?;
+    let key = ctx.release_key.ok_or_else(|| {
+        PluginError::SignatureInvalid("embedded release public key is missing".to_owned())
+    })?;
+    key.verify_artifact(&bytes, &sig_bytes)
+        .map_err(|err| PluginError::SignatureInvalid(err.to_string()))?;
+    Ok(bytes)
+}
+
 pub(super) async fn install_app_artifact(
     ctx: &AppInstallContext<'_>,
     listing: &Listing,
 ) -> Result<(), PluginError> {
     validate_safe_segment(&listing.id)?;
     validate_safe_segment(&listing.version)?;
-    let download = listing.resolve_download(ctx.target)?;
-    let bytes = download_app_verified(ctx.http, &download.url, &download.sha256).await?;
     match ctx.target {
         TargetPlatform::LinuxX86_64 | TargetPlatform::LinuxArm64 => {
-            let sig_url = download
-                .sig_url
-                .clone()
-                .unwrap_or_else(|| format!("{}.sig", download.url));
-            let sig_bytes = fetch_bytes(ctx.http, &sig_url).await?;
-            let key = ctx.release_key.ok_or_else(|| {
-                PluginError::SignatureInvalid("embedded release public key is missing".to_owned())
-            })?;
-            key.verify_artifact(&bytes, &sig_bytes)
-                .map_err(|err| PluginError::SignatureInvalid(err.to_string()))?;
+            let bytes = download_and_verify_linux_tarball(ctx, listing).await?;
             install_linux_tarball(listing, &bytes, ctx.target, ctx.roots)
         }
         TargetPlatform::WindowsX86_64 | TargetPlatform::WindowsArm64 => {
+            let download = listing.resolve_download(ctx.target)?;
+            let bytes = download_app_verified(ctx.http, &download.url, &download.sha256).await?;
             install_windows_setup(listing, &bytes, ctx).await
         }
         TargetPlatform::MacosArm64 | TargetPlatform::MacosX86_64 => {
@@ -55,6 +67,54 @@ pub(super) async fn install_app_artifact(
             })
         }
     }
+}
+
+pub(super) fn expected_linux_executable(listing: &Listing) -> &str {
+    if listing.id == "friday-agents" {
+        "friday-chat"
+    } else {
+        listing.id.as_str()
+    }
+}
+
+pub(super) fn unpack_verified_linux_app(
+    listing: &Listing,
+    bytes: &[u8],
+    stage_parent: &Path,
+) -> Result<(tempfile::TempDir, std::path::PathBuf), PluginError> {
+    fs::create_dir_all(stage_parent).map_err(|source| PluginError::Io {
+        path: stage_parent.to_path_buf(),
+        source,
+    })?;
+    let stage = tempfile::Builder::new()
+        .prefix(".friday-app-stage-")
+        .tempdir_in(stage_parent)
+        .map_err(|source| PluginError::Io {
+            path: stage_parent.to_path_buf(),
+            source,
+        })?;
+    let tarball_path = stage.path().join("package.tar.gz");
+    fs::write(&tarball_path, bytes).map_err(|source| PluginError::Io {
+        path: tarball_path.clone(),
+        source,
+    })?;
+    let extract_dir = stage.path().join("extract");
+    fs::create_dir_all(&extract_dir).map_err(|source| PluginError::Io {
+        path: extract_dir.clone(),
+        source,
+    })?;
+    let unpacked_root =
+        unpack_app_tarball_safely(&tarball_path, &extract_dir, DEFAULT_MAX_APP_UNPACKED_BYTES)
+            .map_err(|err| PluginError::ArchiveInvalid(err.to_string()))?;
+
+    let expected_exe = expected_linux_executable(listing);
+    if !unpacked_root.join(expected_exe).is_file() {
+        return Err(PluginError::ArchiveInvalid(format!(
+            "archive missing executable '{expected_exe}'"
+        )));
+    }
+    write_version_file(&unpacked_root, &listing.version)?;
+    Ok((stage, unpacked_root))
 }
 
 fn install_linux_tarball(
@@ -72,49 +132,13 @@ fn install_linux_tarball(
         id: listing.id.clone(),
         message: "install path has no parent".to_owned(),
     })?;
-    fs::create_dir_all(parent).map_err(|source| PluginError::Io {
-        path: parent.to_path_buf(),
-        source,
-    })?;
-
-    let stage = tempfile::Builder::new()
-        .prefix(".friday-app-stage-")
-        .tempdir_in(parent)
-        .map_err(|source| PluginError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    let tarball_path = stage.path().join("package.tar.gz");
-    fs::write(&tarball_path, bytes).map_err(|source| PluginError::Io {
-        path: tarball_path.clone(),
-        source,
-    })?;
-    let extract_dir = stage.path().join("extract");
-    fs::create_dir_all(&extract_dir).map_err(|source| PluginError::Io {
-        path: extract_dir.clone(),
-        source,
-    })?;
-    let unpacked_root =
-        unpack_app_tarball_safely(&tarball_path, &extract_dir, DEFAULT_MAX_APP_UNPACKED_BYTES)
-            .map_err(|err| PluginError::ArchiveInvalid(err.to_string()))?;
-
-    let expected_exe = if listing.id == "friday-agents" {
-        "friday-chat"
-    } else {
-        listing.id.as_str()
-    };
-    if !unpacked_root.join(expected_exe).is_file() {
-        return Err(PluginError::ArchiveInvalid(format!(
-            "archive missing executable '{expected_exe}'"
-        )));
-    }
-    write_version_file(&unpacked_root, &listing.version)?;
+    let (_stage, unpacked_root) = unpack_verified_linux_app(listing, bytes, parent)?;
     atomic_swap_directory(&unpacked_root, &dest)?;
-    install_linux_desktop_entry(listing, &dest, expected_exe, roots);
+    install_linux_desktop_entry(listing, &dest, expected_linux_executable(listing), roots);
     Ok(())
 }
 
-fn install_linux_desktop_entry(
+pub(super) fn install_linux_desktop_entry(
     listing: &Listing,
     dest: &Path,
     expected_exe: &str,
@@ -171,11 +195,19 @@ async fn install_windows_setup(
         path: setup_path.clone(),
         source,
     })?;
+    run_windows_setup_file(listing, &setup_path, ctx).await
+}
+
+pub(super) async fn run_windows_setup_file(
+    listing: &Listing,
+    setup_path: &Path,
+    ctx: &AppInstallContext<'_>,
+) -> Result<(), PluginError> {
     ctx.authenticode
-        .verify_signer(&setup_path, EXPECTED_WINDOWS_SIGNER)
+        .verify_signer(setup_path, EXPECTED_WINDOWS_SIGNER)
         .map_err(|err| PluginError::SignatureInvalid(err.to_string()))?;
 
-    let status = tokio::process::Command::new(&setup_path)
+    let status = tokio::process::Command::new(setup_path)
         .arg("/S")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -183,7 +215,7 @@ async fn install_windows_setup(
         .status()
         .await
         .map_err(|source| PluginError::Io {
-            path: setup_path.clone(),
+            path: setup_path.to_path_buf(),
             source,
         })?;
     if !status.success() {
@@ -204,7 +236,7 @@ async fn install_windows_setup(
     Ok(())
 }
 
-fn atomic_swap_directory(staged: &Path, dest: &Path) -> Result<(), PluginError> {
+pub(super) fn atomic_swap_directory(staged: &Path, dest: &Path) -> Result<(), PluginError> {
     let Some(parent) = dest.parent() else {
         return Err(PluginError::AppInstallFailed {
             id: dest.display().to_string(),
@@ -241,7 +273,7 @@ fn atomic_swap_directory(staged: &Path, dest: &Path) -> Result<(), PluginError> 
     Ok(())
 }
 
-fn write_version_file(dir: &Path, version: &str) -> Result<(), PluginError> {
+pub(super) fn write_version_file(dir: &Path, version: &str) -> Result<(), PluginError> {
     let path = dir.join("VERSION");
     fs::write(&path, format!("{version}\n")).map_err(|source| PluginError::Io { path, source })
 }

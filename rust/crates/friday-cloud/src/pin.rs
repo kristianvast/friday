@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
@@ -12,11 +12,26 @@ use crate::service::{SealedService, normalize_host_str};
 use crate::tls::pin_error;
 
 pub(crate) type ReattestFn = Arc<dyn Fn(&SealedService) -> Option<String> + Send + Sync>;
+pub(crate) type UntrustedListener = Arc<dyn Fn(&str) + Send + Sync>;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct PinState {
     pub(crate) verified: HashMap<String, String>,
+    pub(crate) refused: BTreeSet<String>,
+    pub(crate) untrusted_notified: bool,
+    pub(crate) untrusted_listeners: Vec<UntrustedListener>,
     pending: HashMap<String, Arc<PendingAttest>>,
+}
+
+impl fmt::Debug for PinState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PinState")
+            .field("verified", &self.verified)
+            .field("refused", &self.refused)
+            .field("untrusted_notified", &self.untrusted_notified)
+            .field("listener_count", &self.untrusted_listeners.len())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Default)]

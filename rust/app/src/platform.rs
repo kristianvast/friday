@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use friday_platform::{DesktopEnv, Input, PlatformError, Screen, TalkKey, TextField};
+use friday_platform::{
+    ActivitySource, DesktopEnv, Input, PlatformError, Screen, TalkKey, TextField,
+};
 
 pub(crate) fn claim_taskbar_identity() {
     #[cfg(windows)]
@@ -24,6 +26,7 @@ pub(crate) struct Host {
     desktop: Arc<dyn DesktopEnv>,
     field: Arc<dyn TextField>,
     talk_key: Arc<dyn TalkKey>,
+    activity: Arc<dyn ActivitySource>,
 }
 
 impl std::fmt::Debug for Host {
@@ -50,6 +53,7 @@ impl Host {
                 desktop: Arc::from(desktop.desktop_env()),
                 field: Arc::new(desktop.text_field()),
                 talk_key: Arc::new(desktop.talk_key()),
+                activity: Arc::from(desktop.activity_source()),
             })
         }
         #[cfg(windows)]
@@ -60,6 +64,7 @@ impl Host {
                 desktop: Arc::new(friday_platform_windows::WindowsDesktop),
                 field: Arc::new(friday_platform_windows::WindowsField),
                 talk_key: Arc::new(friday_platform_windows::WindowsTalkKey),
+                activity: Arc::new(friday_platform_windows::WindowsActivity),
             })
         }
         #[cfg(not(any(target_os = "linux", windows)))]
@@ -97,5 +102,9 @@ impl Host {
 
     pub(crate) fn talk_key_arc(&self) -> Arc<dyn TalkKey> {
         Arc::clone(&self.talk_key)
+    }
+
+    pub(crate) fn activity_arc(&self) -> Arc<dyn ActivitySource> {
+        Arc::clone(&self.activity)
     }
 }

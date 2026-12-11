@@ -155,9 +155,18 @@ impl SealedTransport {
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(body.to_vec());
         }
-        builder.send().await.map_err(|err| AccountError::Transport {
-            service: req.service_name.to_owned(),
-            detail: err.to_string(),
+        builder.send().await.map_err(|err| {
+            if req
+                .url
+                .host_str()
+                .is_some_and(|host| self.cloud.refused(host))
+            {
+                return AccountError::OutdatedForCloud;
+            }
+            AccountError::Transport {
+                service: req.service_name.to_owned(),
+                detail: err.to_string(),
+            }
         })
     }
 }

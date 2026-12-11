@@ -3,6 +3,8 @@ pub mod app_install;
 #[cfg(test)]
 mod app_install_tests;
 pub mod app_paths;
+mod app_process;
+pub mod app_stage;
 pub mod clock;
 pub mod core_services;
 pub mod download;

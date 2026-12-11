@@ -13,6 +13,7 @@ mod selftest_fixture;
 mod selftest_mock;
 mod selftest_refusals;
 mod selftest_windows;
+pub mod staged;
 pub mod version;
 pub mod windows_auth;
 pub mod windows_install;
@@ -36,6 +37,9 @@ pub use linux_install::{
 };
 pub use manifest::{ArtifactEntry, ReleaseManifest, VerifiedManifest, VerifiedRelease};
 pub use platform::{Arch, TargetOs, TargetPlatform, validate_base_url};
+pub use staged::{
+    clear_staged_metadata, clear_staged_release, load_staged_release, write_staged_release,
+};
 pub use version::{CurrentBuild, SemanticVersion, UpdateRelation, compare_release};
 pub use windows_auth::{
     AuthenticodeVerifier, EXPECTED_WINDOWS_SIGNER, SystemAuthenticodeVerifier,
@@ -47,6 +51,8 @@ pub use windows_install::{
 };
 
 pub const DEFAULT_RELEASE_BASE_URL: &str = "https://friday.vastveit.dev";
+pub const OUTDATED_FOR_CLOUD: &str =
+    "Friday needs an update to keep using Friday Cloud. Updating now.";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]

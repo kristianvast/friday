@@ -136,6 +136,11 @@ fn show_state(app: &AppHandle, shown: &AgentState, state: &AgentState) {
     }
 }
 
+pub(crate) fn is_active(app: &AppHandle) -> bool {
+    app.try_state::<VoiceBridge>()
+        .is_some_and(|voice| voice.agent.subscribe_state().borrow().phase != AgentPhase::Idle)
+}
+
 pub(crate) fn gesture(app: &AppHandle, event: GestureEvent) {
     if let Some(voice) = app.try_state::<VoiceBridge>() {
         voice.agent.handle_gesture(event);

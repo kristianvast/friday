@@ -41,6 +41,13 @@ pub struct VerifiedDownload {
 }
 
 impl VerifiedDownload {
+    pub(crate) const fn from_parts(release: VerifiedRelease, staged_path: PathBuf) -> Self {
+        Self {
+            release,
+            staged_path,
+        }
+    }
+
     pub fn release(&self) -> &VerifiedRelease {
         &self.release
     }

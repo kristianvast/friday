@@ -61,6 +61,10 @@ fn settings_cli_overrides_layer_without_persisting() -> TestResult {
     assert_eq!(reloaded.custom_gateway_url(), "");
     assert!(reloaded.wake_word());
     assert_eq!(reloaded.skipped_update_build(), 0);
+    assert!(reloaded.auto_update());
+    reloaded.set_auto_update(false)?;
+    let reloaded_again = Settings::load(&home, BTreeMap::new())?;
+    assert!(!reloaded_again.auto_update());
     Ok(())
 }
 
