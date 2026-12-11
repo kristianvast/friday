@@ -85,6 +85,7 @@ final class Account: ObservableObject {
         guard !signingIn else { return }
         signingIn = true
         signInError = nil
+        Log.write("account: Google sign-in started")
         Task {
             defer { signingIn = false }
             do {
@@ -99,16 +100,27 @@ final class Account: ObservableObject {
     }
 
     func signInWithEmail() {
+        signInError = nil
+        func fail(_ message: String) {
+            signInError = message
+            Log.write("account: email sign-in failed: \(message)")
+        }
         guard let gateway = Config.gatewayURL,
               var url = URLComponents(url: gateway.appendingPathComponent("signin"), resolvingAgainstBaseURL: false)
-        else { return }
+        else { return fail("Friday gateway is not configured.") }
         var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return }
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return fail("Could not start the sign-in. Try again.") }
         let state = bytes.map { String(format: "%02x", $0) }.joined()
         url.queryItems = [URLQueryItem(name: "state", value: state)]
-        guard let destination = url.url else { return }
+        guard let destination = url.url else { return fail("Could not start the sign-in. Try again.") }
         pendingState = (state, Date().addingTimeInterval(30 * 60))
-        if !NSWorkspace.shared.open(destination) { pendingState = nil }
+        if NSWorkspace.shared.open(destination) {
+            Log.write("account: email sign-in opened in the browser")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(destination.absoluteString, forType: .string)
+        fail("Couldn't open your browser. The sign-in link is copied: paste it into your browser.")
     }
 
     func signOut() {
@@ -206,6 +218,7 @@ final class Account: ObservableObject {
 
     private func adopt(token: String, email: String?) throws {
         try store(Credentials(refreshToken: token, email: email))
+        signInError = nil
         resetRefresh()
         refreshToken = token
         self.email = email

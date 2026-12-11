@@ -84,6 +84,7 @@ final class Onboarding {
         coordinator.state.canTalk = { Provider.shared.canTalk }
         coordinator.state.canDrive = { !Plugins.shared.narrated.isEmpty }
         coordinator.state.onModelPath = { [weak self] path in
+            Log.write("onboarding: chose \(path)")
             switch path {
             case .signIn:
                 let services: [GoogleAccounts.Service: Bool] = [.calendar: coordinator.state.connectCalendar, .mail: coordinator.state.connectMail]
@@ -96,11 +97,14 @@ final class Onboarding {
             self?.modelWait = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
                 Task { @MainActor in
                     guard coordinator.state.waitingForModel != nil else { return timer.invalidate() }
-                    if coordinator.state.waitingForModel == .signIn, !Account.shared.signingIn, let error = Account.shared.signInError {
-                        timer.invalidate()
+                    let path = coordinator.state.waitingForModel
+                    if path == .signIn || path == .signInEmail, !Account.shared.signingIn, let error = Account.shared.signInError {
                         coordinator.state.signInError = error
-                        coordinator.state.waitingForModel = nil
-                        return
+                        if path == .signIn {
+                            timer.invalidate()
+                            coordinator.state.waitingForModel = nil
+                            return
+                        }
                     }
                     guard isSignedIn() || Provider.shared.canTalk else { return }
                     timer.invalidate()

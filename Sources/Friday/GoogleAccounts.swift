@@ -71,7 +71,9 @@ final class GoogleAccounts {
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         let state = Self.randomString(24)
-        guard let (port, codeTask) = Self.waitForCode(state: state) else { throw FridayError("Could not listen for Google's reply on this Mac.") }
+        guard let (port, codeTask) = await Task.detached(operation: { Self.waitForCode(state: state) }).value else {
+            throw FridayError("Could not listen for Google's reply on this Mac.")
+        }
         let redirect = "http://127.0.0.1:\(port)"
         let scopes = ["openid", "email"] + Service.allCases.filter(services.contains).flatMap(\.scopes)
         var link = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
@@ -81,7 +83,11 @@ final class GoogleAccounts {
                            URLQueryItem(name: "access_type", value: "offline"), URLQueryItem(name: "prompt", value: "consent"),
                            URLQueryItem(name: "include_granted_scopes", value: "true"), URLQueryItem(name: "state", value: state)]
         if let account { link.queryItems?.append(URLQueryItem(name: "login_hint", value: account)) }
-        NSWorkspace.shared.open(link.url!)
+        guard NSWorkspace.shared.open(link.url!) else {
+            codeTask.cancel()
+            throw FridayError("Couldn't open your browser for Google sign-in.")
+        }
+        Log.write("google: opened Google sign-in in the browser")
         guard let code = await codeTask.value else { throw FridayError("Google sign-in didn't finish within 3 minutes.") }
         let reply = try await token(["grant_type": "authorization_code", "code": code, "code_verifier": verifier,
                                      "client_id": Config.googleClientID, "client_secret": Config.googleClientSecret, "redirect_uri": redirect])
@@ -198,7 +204,10 @@ final class GoogleAccounts {
     private nonisolated static func waitForCode(state: String) -> (UInt16, Task<String?, Never>)? {
         guard let listener = try? NWListener(using: .tcp, on: .any) else { return nil }
         let ready = DispatchSemaphore(value: 0)
-        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.signal() }
+            if case .failed(let error) = state { Log.write("google: reply listener failed: \(error)") }
+        }
         let box = CodeBox()
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
