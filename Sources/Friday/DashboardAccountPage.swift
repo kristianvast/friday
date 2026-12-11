@@ -235,6 +235,7 @@ struct AccountPage: View {
     @State private var gatewayStatus: String?
     @State private var testing = false
     @State private var testStatus: (ok: Bool, text: String)?
+    @State private var billingError: String?
 
     private var gatewayDirty: Bool {
         gatewayInput.trimmingCharacters(in: .whitespacesAndNewlines) != Config.customGatewayURL ||
@@ -301,6 +302,41 @@ struct AccountPage: View {
     }
 
     @ViewBuilder
+    private func planControls(_ plan: Account.Plan) -> some View {
+        HStack(spacing: FridayStyle.Space.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plan.key == "free"
+                     ? "Plus $\(plan.prices["plus"] ?? 20)/mo · Ultra $\(plan.prices["ultra"] ?? 100)/mo\(plan.trial ? ", first month free" : "")"
+                     : "You’re on \(plan.title).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let billingError {
+                    Text(billingError)
+                        .font(.caption)
+                        .foregroundStyle(FridayStyle.statusError)
+                }
+            }
+            Spacer()
+            if plan.key == "free" {
+                Button("Ultra") { billing("ultra") }
+                    .buttonStyle(.bordered)
+                Button(plan.trial ? "Try Plus Free" : "Get Plus") { billing("plus") }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Manage Plan") { billing(plan.key) }
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func billing(_ key: String) {
+        billingError = nil
+        Task {
+            do { try await account.openBilling(key) } catch { billingError = error.localizedDescription }
+        }
+    }
+
+    @ViewBuilder
     private var cloudControls: some View {
         if account.isSignedIn {
             HStack(spacing: FridayStyle.Space.md) {
@@ -323,6 +359,12 @@ struct AccountPage: View {
                 }
                 Button("Sign Out") { account.signOut() }
                     .buttonStyle(.bordered)
+            }
+            .task(id: account.email) {
+                do { try await account.loadPlan() } catch { Log.write("account: plan load failed: \(error.localizedDescription)") }
+            }
+            if let plan = account.plan, plan.purchasable {
+                planControls(plan)
             }
         } else {
             HStack(spacing: FridayStyle.Space.md) {

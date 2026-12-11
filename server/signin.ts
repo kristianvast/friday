@@ -45,7 +45,7 @@ h1 { font-size: 2.15rem; font-weight: 900; line-height: 1.1; text-align: center;
 .ghost { justify-self: center; display: flex; gap: .4rem; align-items: center; min-height: 2.2rem; font-size: .875rem; font-weight: 700; }
 .ghost::before { content: ">"; color: rgb(255 255 255 / .5); }
 .ghost:disabled { opacity: .5; cursor: default; }
-form:not([hidden]), #signed:not([hidden]), #invites:not([hidden]) { display: grid; gap: 1rem; }
+form:not([hidden]), #signed:not([hidden]), #invites:not([hidden]), #plan:not([hidden]) { display: grid; gap: 1rem; }
 #sent { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; font-size: .75rem; font-weight: 700; }
 #sent li { display: flex; justify-content: space-between; gap: 1rem; text-transform: none; }
 #sent li span:last-child { color: var(--dim); text-transform: uppercase; }
@@ -79,6 +79,15 @@ input:focus-visible { outline: none; border-bottom-color: var(--ink); box-shadow
 <p id="access" class="note"></p>
 <button type="button" id="open" class="primary" hidden>Open Friday</button>
 <a class="primary" id="download" href="${download}" hidden>Download for Mac</a>
+<section id="plan" hidden>
+<p class="or">Plan</p>
+<p id="plan-now" class="note"></p>
+<p id="plan-offer" class="note" hidden>Plus gives five times the coding of Free. Ultra gives five times Plus.</p>
+<button type="button" id="plus" class="primary" hidden></button>
+<button type="button" id="ultra" class="ghost" hidden></button>
+<button type="button" id="manage" class="ghost" hidden>Manage billing</button>
+<p id="plan-status" class="note" role="status"></p>
+</section>
 <section id="invites" hidden>
 <p class="or">Invites</p>
 <p id="left" class="note"></p>
@@ -98,9 +107,11 @@ input:focus-visible { outline: none; border-bottom-color: var(--ink); box-shadow
 const config = ${settings};
 const api = ${JSON.stringify(api)};
 const $ = (selector) => document.querySelector(selector);
-const [status, google, guestDownload, form, email, submit, signed, access, open, getApp, out, heading, invites, left, sentList, inviteForm, invitee, inviteSubmit, inviteStatus] =
+const [status, google, guestDownload, form, email, submit, signed, access, open, getApp, out, heading, invites, left, sentList, inviteForm, invitee, inviteSubmit, inviteStatus,
+  plan, planNow, planOffer, plusButton, ultraButton, manage, planStatus] =
   ["#status", "#google", "#download-guest", "#form", "#email", "#email-submit", "#signed", "#access", "#open", "#download", "#signout",
-   "#heading", "#invites", "#left", "#sent", "#invite", "#invitee", "#invite-submit", "#invite-status"].map($);
+   "#heading", "#invites", "#left", "#sent", "#invite", "#invitee", "#invite-submit", "#invite-status",
+   "#plan", "#plan-now", "#plan-offer", "#plus", "#ultra", "#manage", "#plan-status"].map($);
 const query = new URLSearchParams(location.search);
 const state = query.get("state") ?? "";
 const fromApp = /^[a-f0-9]{64}$/.test(state);
@@ -135,9 +146,9 @@ const begin = async () => {
     open.onclick = () => location.assign(callback.href);
     location.assign(callback.href);
   };
-  const call = async (user, path, body) => {
+  const call = async (user, path, body, method = "POST") => {
     const reply = await fetch(api + path, {
-      method: "POST",
+      method,
       headers: { authorization: "Bearer " + await user.getIdToken(), ...(body ? { "content-type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
@@ -186,6 +197,42 @@ const begin = async () => {
       } finally { inviteSubmit.disabled = false; }
     };
   };
+  const usd = (micro) => "$" + (micro / 1e6).toFixed(2);
+  const loadPlan = async (user) => {
+    plan.hidden = false;
+    if (query.get("billing") === "done") {
+      planStatus.dataset.kind = "ok";
+      planStatus.textContent = "Thanks! Your plan updates in a few seconds.";
+    }
+    try {
+      const info = await call(user, "/v1/plan", undefined, "GET");
+      planNow.textContent = { free: "Free", plus: "Plus", ultra: "Ultra" }[info.plan] + " · " + usd(info.used) + " of " + usd(info.budget) +
+        " today · " + usd(info.coding.used) + " of " + usd(info.coding.budget) + " coding this week";
+      if (!info.purchasable) return;
+      const paid = info.plan !== "free";
+      const trial = info.trial ? ", first month free" : "";
+      plusButton.textContent = "Plus $" + info.prices.plus + "/mo" + trial;
+      ultraButton.textContent = "Ultra $" + info.prices.ultra + "/mo" + trial;
+      plusButton.hidden = ultraButton.hidden = planOffer.hidden = paid;
+      manage.hidden = !paid;
+      const go = (key) => async () => {
+        plusButton.disabled = ultraButton.disabled = manage.disabled = true;
+        try {
+          location.assign((await call(user, "/v1/plan", { plan: key })).url);
+        } catch (error) {
+          planStatus.dataset.kind = "bad";
+          planStatus.textContent = error.message || "Couldn’t open billing. Try again.";
+          plusButton.disabled = ultraButton.disabled = manage.disabled = false;
+        }
+      };
+      plusButton.onclick = go("plus");
+      ultraButton.onclick = go("ultra");
+      manage.onclick = go(info.plan);
+    } catch {
+      planStatus.dataset.kind = "bad";
+      planStatus.textContent = "Couldn’t load your plan. Reload to try again.";
+    }
+  };
   const welcome = async (user) => {
     heading.textContent = document.title = "Your Friday account";
     status.textContent = "Signed in as " + (user.email ?? "you") + ".";
@@ -203,6 +250,7 @@ const begin = async () => {
       access.dataset.kind = "bad";
       access.textContent = "Couldn’t check Friday Cloud access. Reload to try again.";
     }
+    await loadPlan(user);
     if (approved) await loadInvites(user);
   };
   const finish = async (user) => {

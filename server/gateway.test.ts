@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { Mail } from "./email";
+import { createHmac } from "node:crypto";
+import { stripeBilling } from "./billing";
 import { cost, gateway } from "./index";
 import { createFcmSender, MemoryDevices } from "./push";
 import type { ApnsSender, DeviceRegistration, PushPayload } from "./push";
-import { FirestoreQuota, MemoryInvites, MemoryQuota, nextWeek, planBudgets } from "./quota";
+import { codingBudgetRatios, FirestoreQuota, MemoryInvites, MemoryQuota, nextWeek, planBudgets } from "./quota";
 import { attestationIssuer, localAttestor } from "./tee";
 import { createLocalJWKSet, jwtVerify } from "jose";
 
@@ -689,15 +691,14 @@ test("push registration and delivery support Android FCM HTTP v1 and prune UNREG
   }
 });
 
-test("plans default to free, refuse self-upgrades with 409 coming_soon while recording interest, and reject unauthenticated callers", async () => {
+test("plans default to free, answer 409 coming_soon without billing while recording interest, and reject unauthenticated callers", async () => {
   const getPlan = (token?: string) => fetch(new URL("/v1/plan", keyed.url), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   expect((await getPlan()).status).toBe(401);
   expect((await post(keyed.url, "/v1/plan", undefined, { plan: "free" })).status).toBe(401);
-  expect((await post(keyed.url, "/v1/admin/plan", undefined, { uid: "plan-user", plan: "pro" })).status).toBe(401);
-  expect((await getPlan(await sign("stranger"))).status).toBe(403);
-  expect((await post(keyed.url, "/v1/plan", await sign("stranger"), { plan: "free" })).status).toBe(403);
+  expect((await post(keyed.url, "/v1/admin/plan", undefined, { uid: "plan-user", plan: "plus" })).status).toBe(401);
+  expect((await getPlan(await sign("stranger"))).status).toBe(200);
   expect((await getPlan(await sign("plan-user", projectId, 3600, true, false))).status).toBe(403);
 
   const token = await sign("plan-user");
@@ -710,7 +711,7 @@ test("plans default to free, refuse self-upgrades with 409 coming_soon while rec
     expect((await post(keyed.url, "/v1/plan", token, bad)).status).toBe(400);
   }
 
-  for (const paid of ["mini", "pro", "max"] as const) {
+  for (const paid of ["plus", "ultra"] as const) {
     const reply = await post(keyed.url, "/v1/plan", token, { plan: paid, uid: "alice", budget: 999_999 });
     expect(reply.status).toBe(409);
     expect(await reply.json()).toEqual({ status: "coming_soon", plan: paid });
@@ -724,12 +725,8 @@ test("plans default to free, refuse self-upgrades with 409 coming_soon while rec
   expect(await freeSet.json()).toEqual({ plan: "free", budget: 1000, used: 0, purchasable: false });
   expect((await quota.account("plan-user")).plan).toBe("free");
 
-  const table = planBudgets(3_000_000);
-  expect(table.free).toBe(3_000_000);
-  expect(table.mini).toBeGreaterThan(table.free);
-  expect(table.pro).toBe(table.mini * 2.5);
-  expect(table.max).toBe(table.pro * 5);
-  expect(planBudgets(3_000_000, { pro: 20_000_000 }).pro).toBe(20_000_000);
+  expect(planBudgets(3_000_000)).toEqual({ free: 3_000_000, plus: 3_000_000, ultra: 15_000_000 });
+  expect(planBudgets(10_000_000, codingBudgetRatios)).toEqual({ free: 10_000_000, plus: 50_000_000, ultra: 250_000_000 });
 });
 
 test("admin grant sets paid plans and per-plan daily budgets are enforced without allowing quota bypass", async () => {
@@ -740,18 +737,19 @@ test("admin grant sets paid plans and per-plan daily budgets are enforced withou
     headers: { Authorization: `Bearer ${token}` },
   });
   const coding = { coding: { budget: 6000, used: 0, resets: nextWeek() } };
+  const ultraCoding = { coding: { budget: 150_000, used: 0, resets: nextWeek() } };
 
-  expect((await post(keyed.url, "/v1/admin/plan", proToken, { uid: "pro-budget-user", plan: "pro" })).status).toBe(403);
+  expect((await post(keyed.url, "/v1/admin/plan", proToken, { uid: "pro-budget-user", plan: "ultra" })).status).toBe(403);
   expect((await quota.account("pro-budget-user")).plan).toBe("free");
 
-  for (const bad of [{}, { uid: "", plan: "pro" }, { uid: "has space", plan: "pro" }, { uid: "pro-budget-user", plan: "ultra" }]) {
+  for (const bad of [{}, { uid: "", plan: "ultra" }, { uid: "has space", plan: "ultra" }, { uid: "pro-budget-user", plan: "pro" }]) {
     expect((await post(keyed.url, "/v1/admin/plan", ownerToken, bad)).status).toBe(400);
   }
 
-  const granted = await post(keyed.url, "/v1/admin/plan", ownerToken, { uid: "pro-budget-user", plan: "pro" });
+  const granted = await post(keyed.url, "/v1/admin/plan", ownerToken, { uid: "pro-budget-user", plan: "ultra" });
   expect(granted.status).toBe(200);
-  expect(await granted.json()).toEqual({ uid: "pro-budget-user", plan: "pro", budget: 5000 });
-  expect(await (await getPlan(proToken)).json()).toEqual({ plan: "pro", budget: 5000, used: 0, purchasable: false, ...coding });
+  expect(await granted.json()).toEqual({ uid: "pro-budget-user", plan: "ultra", budget: 5000 });
+  expect(await (await getPlan(proToken)).json()).toEqual({ plan: "ultra", budget: 5000, used: 0, purchasable: false, ...ultraCoding });
 
   const prompt = { model: "gemini-3.8-flash", body: { contents: ["test prompt"] } };
   expect((await post(keyed.url, generate, freeToken, prompt)).status).toBe(200);
@@ -762,7 +760,7 @@ test("admin grant sets paid plans and per-plan daily budgets are enforced withou
   expect((await post(keyed.url, generate, freeToken, prompt)).status).toBe(429);
   expect((await post(keyed.url, generate, proToken, prompt)).status).toBe(200);
   expect(await quota.spent("pro-budget-user")).toBe(2250);
-  expect(await (await getPlan(proToken)).json()).toEqual({ plan: "pro", budget: 5000, used: 2250, purchasable: false, ...coding });
+  expect(await (await getPlan(proToken)).json()).toEqual({ plan: "ultra", budget: 5000, used: 2250, purchasable: false, ...ultraCoding });
 
   expect((await post(keyed.url, "/v1/plan", freeToken, { plan: "free" })).status).toBe(200);
   expect((await post(keyed.url, generate, freeToken, prompt)).status).toBe(429);
@@ -771,7 +769,7 @@ test("admin grant sets paid plans and per-plan daily budgets are enforced withou
   expect(await (await getPlan(proToken)).json()).toEqual({ plan: "free", budget: 1000, used: 2250, purchasable: false, ...coding });
   expect((await post(keyed.url, generate, proToken, prompt)).status).toBe(429);
 
-  expect((await post(keyed.url, "/v1/admin/plan", ownerToken, { uid: "live-pro-user", plan: "pro" })).status).toBe(200);
+  expect((await post(keyed.url, "/v1/admin/plan", ownerToken, { uid: "live-pro-user", plan: "ultra" })).status).toBe(200);
   const livePro = await sign("live-pro-user");
   const url = new URL(live, keyed.url);
   url.protocol = "ws:";
@@ -923,9 +921,9 @@ test("FirestoreQuota caches spent and account reads, updates spent on charge, in
   expect(reads).toBe(2);
 
   // setPlan() invalidates cached account so the next read sees the new plan.
-  await cached.setPlan("u1", "pro");
+  await cached.setPlan("u1", "ultra");
   expect(commits).toBe(2);
-  expect((await cached.account("u1")).plan).toBe("pro");
+  expect((await cached.account("u1")).plan).toBe("ultra");
   expect(reads).toBe(3);
 
   // Expiry refreshes from Firestore.
@@ -933,4 +931,64 @@ test("FirestoreQuota caches spent and account reads, updates spent on charge, in
   clock += 60_001;
   expect(await cached.spent("u1")).toBe(900);
   expect(reads).toBe(4);
+});
+
+test("Stripe billing: checkout with a free month, signed webhooks set the plan and let a waitlisted buyer in, subscribers get the portal", async () => {
+  const webhookSecret = "whsec_test";
+  const forms: Record<string, URLSearchParams> = {};
+  let subscription = { id: "sub_1", customer: "cus_1", status: "trialing", metadata: { uid: "buyer" },
+    items: { data: [{ price: { lookup_key: "friday_plus_monthly" } }] } };
+  const stripe = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const url = new URL(request.url);
+    if (request.headers.get("authorization") !== "Bearer sk_test") return Response.json({}, { status: 401 });
+    if (url.pathname === "/v1/prices") return Response.json({ data: [{ id: "price_other", lookup_key: "other" }, { id: `price_${url.searchParams.get("lookup_keys[]")}`, lookup_key: url.searchParams.get("lookup_keys[]") }] });
+    if (url.pathname === "/v1/subscriptions/sub_1") return Response.json(subscription);
+    forms[url.pathname] = new URLSearchParams(await request.text());
+    return Response.json({ url: `https://stripe.test${url.pathname}` });
+  } });
+  const billingQuota = new MemoryQuota();
+  const billed = Bun.serve({ hostname: "127.0.0.1", port: 0, ...gateway({ ...config, quota: billingQuota, invites: new MemoryInvites(),
+    owners: new Set(), allowance: 0, apiKey: "test-value",
+    billing: stripeBilling({ secretKey: "sk_test", webhookSecret, tax: false, api: stripe.url.origin }) }) });
+  const hook = (type: string, object: unknown, secret = webhookSecret) => {
+    const body = JSON.stringify({ type, data: { object } });
+    const time = Math.floor(Date.now() / 1000);
+    const v1 = createHmac("sha256", secret).update(`${time}.${body}`).digest("hex");
+    return fetch(new URL("/v1/billing/webhook", billed.url), { method: "POST", headers: { "stripe-signature": `t=${time},v1=${v1}` }, body });
+  };
+  const prompt = { model: "gemini-3.8-flash", body: { contents: ["test prompt"] } };
+  try {
+    const token = await sign("buyer");
+    const plan = () => fetch(new URL("/v1/plan", billed.url), { headers: { Authorization: `Bearer ${token}` } }).then((reply) => reply.json());
+    expect((await post(billed.url, generate, token, prompt)).status).toBe(403);
+    expect(await plan()).toMatchObject({ plan: "free", purchasable: true, trial: true, prices: { plus: 20, ultra: 100 } });
+
+    expect(await (await post(billed.url, "/v1/plan", token, { plan: "plus" })).json()).toEqual({ url: "https://stripe.test/v1/checkout/sessions" });
+    const first = forms["/v1/checkout/sessions"]!;
+    expect(first.get("line_items[0][price]")).toBe("price_friday_plus_monthly");
+    expect(first.get("subscription_data[trial_period_days]")).toBe("30");
+    expect(first.get("subscription_data[metadata][uid]")).toBe("buyer");
+    expect(first.get("customer_email")).toBe("buyer@example.com");
+
+    const completed = { mode: "subscription", customer: "cus_1", metadata: { uid: "buyer", email: "buyer@example.com" } };
+    expect((await hook("checkout.session.completed", completed, "whsec_wrong")).status).toBe(400);
+    expect(await billingQuota.account("buyer")).toEqual({ plan: "free" });
+    expect((await hook("checkout.session.completed", completed)).status).toBe(200);
+    expect((await hook("customer.subscription.created", { id: "sub_1", status: "incomplete" })).status).toBe(200);
+    expect(await billingQuota.account("buyer")).toEqual({ plan: "plus", customer: "cus_1" });
+    expect((await post(billed.url, generate, token, prompt)).status).toBe(200);
+
+    expect(await (await post(billed.url, "/v1/plan", token, { plan: "ultra" })).json()).toEqual({ url: "https://stripe.test/v1/billing_portal/sessions" });
+    expect(forms["/v1/billing_portal/sessions"]!.get("customer")).toBe("cus_1");
+
+    subscription = { ...subscription, status: "canceled" };
+    expect((await hook("customer.subscription.deleted", { id: "sub_1" })).status).toBe(200);
+    expect(await plan()).toMatchObject({ plan: "free", trial: false });
+    await post(billed.url, "/v1/plan", token, { plan: "plus" });
+    expect(forms["/v1/checkout/sessions"]!.get("customer")).toBe("cus_1");
+    expect(forms["/v1/checkout/sessions"]!.has("subscription_data[trial_period_days]")).toBe(false);
+  } finally {
+    billed.stop(true);
+    stripe.stop(true);
+  }
 });

@@ -2,7 +2,7 @@ FROM oven/bun:1.4.4
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production --ignore-scripts
-COPY context.ts context-index.ts context-consent.ts context-store.ts tee.ts index.ts imessage.ts agentsRelay.ts preview.ts push.ts quota.ts signin.ts email.ts cloud.ts provider.ts Doto-latin.woff2 Doto-OFL.txt ./
+COPY context.ts context-index.ts context-consent.ts context-store.ts tee.ts index.ts imessage.ts agentsRelay.ts preview.ts push.ts quota.ts billing.ts signin.ts email.ts cloud.ts provider.ts Doto-latin.woff2 Doto-OFL.txt ./
 ENV NODE_ENV=production
 LABEL "tee.launch_policy.allow_env_override"="CONTEXT_HOST,FIREBASE_PROJECT_ID,FIRESTORE_PROJECT_ID,FIREBASE_API_KEY,FIREBASE_AUTH_DOMAIN,OWNER_EMAILS,ACME_EMAIL,ACME_DIRECTORY"
 LABEL "tee.launch_policy.log_redirect"="always"

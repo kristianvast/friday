@@ -1,15 +1,12 @@
 export type Meter = "invite" | "email" | "emailCaller" | "preview" | "relay";
-export type PlanKey = "free" | "mini" | "pro" | "max";
+export type PlanKey = "free" | "plus" | "ultra";
 export type Pot = "daily" | "coding";
 export type PaidPlanKey = Exclude<PlanKey, "free">;
 
-export const planKeys: readonly PlanKey[] = ["free", "mini", "pro", "max"];
-export const planBudgetRatios: Readonly<Record<PlanKey, number>> = {
-  free: 1,
-  mini: 2,
-  pro: 5,
-  max: 25,
-};
+export const planKeys: readonly PlanKey[] = ["free", "plus", "ultra"];
+export const planBudgetRatios: Readonly<Record<PlanKey, number>> = { free: 1, plus: 1, ultra: 5 };
+export const codingBudgetRatios: Readonly<Record<PlanKey, number>> = { free: 1, plus: 5, ultra: 25 };
+const legacyPlans: Readonly<Record<string, PlanKey>> = { mini: "plus", pro: "plus", max: "ultra" };
 
 export function isPlanKey(value: unknown): value is PlanKey {
   return typeof value === "string" && (planKeys as readonly string[]).includes(value);
@@ -21,14 +18,9 @@ export function isPaidPlanKey(value: unknown): value is PaidPlanKey {
 
 export function planBudgets(
   freeBudget: number,
-  overrides?: Partial<Record<PlanKey, number>>,
+  ratios: Readonly<Record<PlanKey, number>> = planBudgetRatios,
 ): Readonly<Record<PlanKey, number>> {
-  return {
-    free: overrides?.free ?? freeBudget * planBudgetRatios.free,
-    mini: overrides?.mini ?? freeBudget * planBudgetRatios.mini,
-    pro: overrides?.pro ?? freeBudget * planBudgetRatios.pro,
-    max: overrides?.max ?? freeBudget * planBudgetRatios.max,
-  };
+  return { free: freeBudget * ratios.free, plus: freeBudget * ratios.plus, ultra: freeBudget * ratios.ultra };
 }
 
 export type Discovery = {
@@ -41,6 +33,7 @@ export type AccountState = {
   readonly plan: PlanKey;
   readonly planInterest?: PaidPlanKey;
   readonly discovery?: Discovery;
+  readonly customer?: string;
 };
 
 export interface Quota {
@@ -49,6 +42,7 @@ export interface Quota {
   charge(uid: string, microdollars: number, pot?: Pot): Promise<void>;
   account(uid: string): Promise<AccountState>;
   setPlan(uid: string, plan: PlanKey, by?: string): Promise<void>;
+  setCustomer(uid: string, customer: string): Promise<void>;
   recordPlanInterest(uid: string, plan: PaidPlanKey): Promise<void>;
   recordDiscovery(uid: string, discovery: { readonly channel: string; readonly detail?: string }): Promise<boolean>;
 }
@@ -65,6 +59,7 @@ type AccountRecord = {
   plan: PlanKey;
   planInterest?: PaidPlanKey;
   discovery?: Discovery;
+  customer?: string;
 };
 
 export class MemoryQuota implements Quota {
@@ -112,12 +107,19 @@ export class MemoryQuota implements Quota {
       plan: entry?.plan ?? "free",
       ...(entry?.planInterest ? { planInterest: entry.planInterest } : {}),
       ...(entry?.discovery ? { discovery: entry.discovery } : {}),
+      ...(entry?.customer ? { customer: entry.customer } : {}),
     };
   }
 
   async setPlan(uid: string, plan: PlanKey, _by?: string) {
     const entry = this.accounts.get(uid) ?? { plan: "free" };
     entry.plan = plan;
+    this.accounts.set(uid, entry);
+  }
+
+  async setCustomer(uid: string, customer: string) {
+    const entry = this.accounts.get(uid) ?? { plan: "free" };
+    entry.customer = customer;
     this.accounts.set(uid, entry);
   }
 
@@ -170,6 +172,7 @@ export type InviteStatus = { readonly approved: boolean; readonly joined: boolea
 export interface Invites {
   add(invite: Invite): Promise<void>;
   lookup(email: string): Promise<InviteStatus | null>;
+  approve(email: string, by: string): Promise<void>;
   joined(email: string): Promise<void>;
   sent(inviter: string): Promise<string[]>;
   grant(inviter: string, invitee: string, limit: number | null): Promise<boolean>;
@@ -188,6 +191,10 @@ export class MemoryInvites implements Invites {
   async lookup(email: string) {
     if (!this.approvals.has(email) && !this.entries.has(email)) return null;
     return { approved: this.approvals.has(email), joined: this.joins.has(email) };
+  }
+
+  async approve(email: string, _by: string) {
+    this.approvals.add(email);
   }
 
   async joined(email: string) {
@@ -245,6 +252,19 @@ export class FirestoreInvites implements Invites {
     const doc = await readDoc(this.name("fridayInvites", email), "Invite read failed");
     if (doc?.fields?.email?.stringValue !== email) return null;
     return { approved: doc.fields.approved?.booleanValue === true, joined: !!doc.fields.joinedAt };
+  }
+
+  async approve(email: string, by: string) {
+    const write = await commitWrites(this.database, [{
+      update: { name: this.name("fridayInvites", email), fields: {
+        email: { stringValue: email },
+        approved: { booleanValue: true },
+        approvedAt: { timestampValue: new Date().toISOString() },
+        invitedBy: { stringValue: by },
+      } },
+      updateMask: { fieldPaths: ["email", "approved", "approvedAt", "invitedBy"] },
+    }]);
+    if (!write.ok) throw new QuotaUnavailable("Invite approve failed");
   }
 
   async joined(email: string) {
@@ -406,8 +426,9 @@ export class FirestoreQuota implements Quota {
     const doc = await readDoc(this.accountDoc(uid), "Account read failed", this.fetcher, this.headers);
     const state: AccountState = (() => {
       if (!doc) return { plan: "free" };
-      const rawPlan = doc.fields?.plan?.stringValue;
-      const plan: PlanKey = isPlanKey(rawPlan) ? rawPlan : "free";
+      const rawPlan = doc.fields?.plan?.stringValue ?? "";
+      const plan: PlanKey = isPlanKey(rawPlan) ? rawPlan : legacyPlans[rawPlan] ?? "free";
+      const customer = doc.fields?.stripeCustomer?.stringValue;
       const rawInterest = doc.fields?.planInterest?.stringValue;
       const planInterest = isPaidPlanKey(rawInterest) ? rawInterest : undefined;
       const channel = doc.fields?.discoveryChannel?.stringValue;
@@ -418,6 +439,7 @@ export class FirestoreQuota implements Quota {
         plan,
         ...(planInterest ? { planInterest } : {}),
         ...(discovery ? { discovery } : {}),
+        ...(customer ? { customer } : {}),
       };
     })();
     this.remember(this.accountCache, uid, state);
@@ -435,6 +457,15 @@ export class FirestoreQuota implements Quota {
       updateMask: { fieldPaths: Object.keys(fields) },
     }], this.fetcher, this.headers);
     if (!write.ok) throw new QuotaUnavailable("Plan write failed");
+    this.accountCache.delete(uid);
+  }
+
+  async setCustomer(uid: string, customer: string) {
+    const write = await commitWrites(this.database, [{
+      update: { name: this.accountDoc(uid), fields: { stripeCustomer: { stringValue: customer } } },
+      updateMask: { fieldPaths: ["stripeCustomer"] },
+    }], this.fetcher, this.headers);
+    if (!write.ok) throw new QuotaUnavailable("Customer write failed");
     this.accountCache.delete(uid);
   }
 

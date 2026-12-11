@@ -13,6 +13,19 @@ final class Account: ObservableObject {
     @Published private(set) var sentInvites: [SentInvite] = []
     @Published private(set) var signingIn = false
     @Published private(set) var signInError: String?
+    @Published private(set) var plan: Plan?
+
+    struct Plan: Equatable {
+        let key: String
+        let used: Int
+        let budget: Int
+        let codingUsed: Int
+        let codingBudget: Int
+        let purchasable: Bool
+        let trial: Bool
+        let prices: [String: Int]
+        var title: String { key.capitalized }
+    }
 
     struct SentInvite: Identifiable, Equatable {
         let email: String
@@ -24,8 +37,10 @@ final class Account: ObservableObject {
     var usageText: String {
         guard Config.gatewayURL != nil else { return "Friday gateway is not configured." }
         if !isSignedIn { return "Sign in to use Friday Cloud." }
-        return waitlisted ? "You’re on the Friday Cloud list. We’ll email you when you’re in." :
-            "Friday Cloud · Daily usage resets at midnight UTC."
+        if waitlisted { return "You’re on the Friday Cloud list. We’ll email you when you’re in, or start a plan to skip it." }
+        guard let plan else { return "Friday Cloud · Daily usage resets at midnight UTC." }
+        let usd = { (micro: Int) in String(format: "$%.2f", Double(micro) / 1_000_000) }
+        return "\(plan.title) · \(usd(plan.used)) of \(usd(plan.budget)) today · \(usd(plan.codingUsed)) of \(usd(plan.codingBudget)) coding this week"
     }
 
     private struct Credentials: Codable {
@@ -109,12 +124,28 @@ final class Account: ObservableObject {
         invitesLoaded = false
         invitesLeft = nil
         sentInvites = []
+        plan = nil
         CloudContext.shared.accountChanged()
         CloudCoding.accountChanged()
     }
 
     func loadInvites() async throws {
         applyInvites(try await request("invites", timeout: 20))
+    }
+
+    func loadPlan() async throws {
+        guard let reply = decodeJSON(try await request("plan", method: "GET", timeout: 20)) else { return }
+        let coding = reply["coding"] as? JSON ?? [:]
+        plan = Plan(key: reply["plan"] as? String ?? "free", used: reply["used"] as? Int ?? 0, budget: reply["budget"] as? Int ?? 0,
+                    codingUsed: coding["used"] as? Int ?? 0, codingBudget: coding["budget"] as? Int ?? 0,
+                    purchasable: reply["purchasable"] as? Bool ?? false, trial: reply["trial"] as? Bool ?? false,
+                    prices: reply["prices"] as? [String: Int] ?? [:])
+    }
+
+    func openBilling(_ key: String) async throws {
+        let reply = decodeJSON(try await request("plan", body: encodeJSON(["plan": key]), timeout: 30))
+        guard let url = (reply?["url"] as? String).flatMap(URL.init(string:)) else { throw FridayError("Billing didn’t return a page") }
+        NSWorkspace.shared.open(url)
     }
 
     func sendInvite(_ address: String) async throws {

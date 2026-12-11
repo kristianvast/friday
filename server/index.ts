@@ -1,7 +1,9 @@
 import type { Server, ServerWebSocket } from "bun";
 import { agentsRelay, type AgentsRelay } from "./agentsRelay";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { FirestoreInvites, FirestoreQuota, isPlanKey, MemoryInvites, MemoryQuota, nextWeek, planBudgetRatios, planBudgets } from "./quota";
+import { codingBudgetRatios, FirestoreInvites, FirestoreQuota, isPlanKey, MemoryInvites, MemoryQuota, nextWeek, planBudgets } from "./quota";
+import { planPrices, stripeBilling } from "./billing";
+import type { Billing } from "./billing";
 import type { Invites, Meter, PlanKey, Pot, Quota } from "./quota";
 import { inviteMail, sendMail, signInLink, signInMail } from "./email";
 import type { Mail } from "./email";
@@ -117,12 +119,12 @@ const cors = {
 const site = "https://friday.vastveit.dev";
 const fromSite = {
   "access-control-allow-origin": site,
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
   "access-control-max-age": "86400",
   vary: "origin",
 };
-const sitePaths = new Set(["/v1/email-link", "/v1/access", "/v1/invites", "/v1/invites/send"]);
+const sitePaths = new Set(["/v1/email-link", "/v1/access", "/v1/invites", "/v1/invites/send", "/v1/plan"]);
 const signedInMethods = new Map<string, readonly string[]>([
   ["/v1/live", ["GET"]],
   ["/v1/agents/relay", ["GET"]],
@@ -184,6 +186,8 @@ type Gateway = {
   readonly budget: number;
   readonly budgets?: Readonly<Record<PlanKey, number>>;
   readonly codingBudget?: number;
+  readonly codingBudgets?: Readonly<Record<PlanKey, number>>;
+  readonly billing?: Billing;
   readonly apiKey?: string;
   readonly upstream?: typeof fetch;
   readonly web?: Fetcher;
@@ -206,7 +210,9 @@ export function gateway(config: Gateway) {
   const agents = agentsRelay();
   const verify = firebaseVerifier(config.firebase.projectId, config.jwksURL);
   const budgets = config.budgets ?? planBudgets(config.budget);
-  const codingBudget = config.codingBudget ?? 50_000_000;
+  const codingBudgets = config.codingBudgets ?? planBudgets(config.codingBudget ?? 10_000_000, codingBudgetRatios);
+  const billing = config.billing;
+  const accountPage = `${site}/account`;
   const upstream = config.upstream ?? fetch;
   const previews = linkPreviews(config.web ?? fetch);
   const devices = config.devices ?? new MemoryDevices();
@@ -215,15 +221,16 @@ export function gateway(config: Gateway) {
     android: config.fcmSender ?? (config.fcmProject ? createFcmSender(config.fcmProject) : undefined),
   };
   const attest = config.sealed && attestation(config.sealed.base, config.sealed.attest, config.sealed.tls);
-  const handlePlan = async (request: Request, uid: string) => {
+  const handlePlan = async (request: Request, uid: string, email: string) => {
     if (request.method === "GET") {
       try {
         const [account, used, coding] = await Promise.all([
           config.quota.account(uid), config.quota.spent(uid), config.quota.spent(uid, "coding"),
         ]);
         return json({
-          plan: account.plan, budget: budgets[account.plan], used, purchasable: false,
-          coding: { budget: codingBudget, used: coding, resets: nextWeek() },
+          plan: account.plan, budget: budgets[account.plan], used, purchasable: !!billing,
+          ...(billing ? { prices: planPrices, trial: !account.customer } : {}),
+          coding: { budget: codingBudgets[account.plan], used: coding, resets: nextWeek() },
         });
       } catch {
         return fail("Quota store unavailable", 503);
@@ -231,26 +238,55 @@ export function gateway(config: Gateway) {
     }
     const input = await readJSON(request);
     if (!isObject(input) || !isPlanKey(input.plan)) {
-      return fail("Expected {plan: free|mini|pro|max}", 400);
+      return fail("Expected {plan: free|plus|ultra}", 400);
     }
     try {
+      const account = await config.quota.account(uid);
+      if (billing && account.customer && account.plan !== "free") {
+        return json({ url: await billing.portal(account.customer, accountPage) });
+      }
       if (input.plan === "free") {
         await config.quota.setPlan(uid, "free", "self");
         const used = await config.quota.spent(uid);
-        return json({ plan: "free", budget: budgets.free, used, purchasable: false });
+        return json({ plan: "free", budget: budgets.free, used, purchasable: !!billing });
       }
-      await config.quota.recordPlanInterest(uid, input.plan);
-      return json({ status: "coming_soon", plan: input.plan }, 409);
-    } catch {
-      return fail("Quota store unavailable", 503);
+      if (!billing) {
+        await config.quota.recordPlanInterest(uid, input.plan);
+        return json({ status: "coming_soon", plan: input.plan }, 409);
+      }
+      return json({ url: await billing.checkout({ uid, email, plan: input.plan, customer: account.customer, returnURL: accountPage }) });
+    } catch (error) {
+      console.error(`plan: ${error instanceof Error ? error.message : String(error)}`);
+      return fail("Billing is unavailable right now", 503);
     }
+  };
+  const handleBillingWebhook = async (request: Request) => {
+    if (!billing) return fail("Not found", 404);
+    const event = billing.verify(await request.text(), request.headers.get("stripe-signature"));
+    if (!event) return fail("Invalid Stripe signature", 400);
+    try {
+      if (event.kind === "checkout") {
+        await config.quota.setCustomer(event.uid, event.customer);
+        await config.invites.approve(event.email, "stripe");
+      } else if (event.kind === "subscription") {
+        const sub = await billing.subscription(event.id);
+        if (sub) {
+          await config.quota.setCustomer(sub.uid, sub.customer);
+          await config.quota.setPlan(sub.uid, sub.plan, "stripe");
+        }
+      }
+    } catch (error) {
+      console.error(`billing: ${error instanceof Error ? error.message : String(error)}`);
+      return fail("Billing update failed", 503);
+    }
+    return json({ received: true });
   };
   const handleAdminPlan = async (request: Request, adminEmail: string) => {
     if (!config.owners.has(adminEmail)) return fail("Admin access required", 403);
     const input = await readJSON(request);
     const uid = isObject(input) && typeof input.uid === "string" ? input.uid.trim() : "";
     if (!isObject(input) || !uidShape.test(uid) || !isPlanKey(input.plan)) {
-      return fail("Expected {uid, plan: free|mini|pro|max}", 400);
+      return fail("Expected {uid, plan: free|plus|ultra}", 400);
     }
     try {
       await config.quota.setPlan(uid, input.plan, adminEmail);
@@ -585,6 +621,7 @@ export function gateway(config: Gateway) {
       if (request.method === "POST") return open(await invite(request));
     }
     if (imessage?.relayPaths.has(path)) return imessage.relay(request, path);
+    if (request.method === "POST" && path === "/v1/billing/webhook") return handleBillingWebhook(request);
     const turnID = turnPath.exec(path)?.[1];
     const methods = turnID ? ["GET"] : signedInMethods.get(path);
     if (!methods?.includes(request.method)) return fail("Not found", 404);
@@ -619,6 +656,7 @@ export function gateway(config: Gateway) {
       }
       return json({ email, access: "waitlist" });
     }
+    if (path === "/v1/plan") return handlePlan(request, caller.uid, email);
     if (!access) return fail(waitlisted, 403);
     if (path === "/v1/imessage/link") return imessage ? imessage.link(request, caller.uid, email) : fail("Texting Friday is not available", 503);
     if (path === "/v1/agents/relay") {
@@ -637,7 +675,6 @@ export function gateway(config: Gateway) {
     }
     if (path === "/v1/preview") return preview(url, caller.uid);
     if (path === "/v1/push/register" || path === "/v1/push/send") return handlePush(request, path, caller.uid);
-    if (path === "/v1/plan") return handlePlan(request, caller.uid);
     if (path === "/v1/admin/plan") return handleAdminPlan(request, email);
     if (path === "/v1/account/discovery") return handleDiscovery(request, caller.uid);
     if (path === "/v1/cloud") return cloudSessions ? handleCloud(request, caller.uid, cloudSessions) : fail("Cloud hand-off is not available yet", 503);
@@ -672,14 +709,9 @@ export function gateway(config: Gateway) {
     let spent: number;
     let budget: number;
     try {
-      if (coding) {
-        spent = await config.quota.spent(uid, "coding");
-        budget = codingBudget;
-      } else {
-        const [used, account] = await Promise.all([config.quota.spent(uid), config.quota.account(uid)]);
-        spent = used;
-        budget = budgets[account.plan];
-      }
+      const [used, account] = await Promise.all([config.quota.spent(uid, coding ? "coding" : "daily"), config.quota.account(uid)]);
+      spent = used;
+      budget = (coding ? codingBudgets : budgets)[account.plan];
     } catch {
       return fail("Quota store unavailable", 503);
     }
@@ -792,6 +824,12 @@ if (import.meta.main) {
       RESEND_API_KEY: "friday-resend-api-key", APNS_KEY_P8: "friday-apns-key" };
     for (const [name, id] of Object.entries(secrets)) env[name] ??= await secret(projectId, id);
     try {
+      env.STRIPE_SECRET_KEY ??= await secret(projectId, "friday-stripe-secret-key");
+      env.STRIPE_WEBHOOK_SECRET ??= await secret(projectId, "friday-stripe-webhook-secret");
+    } catch {
+      console.log("Billing is off: no Stripe secrets");
+    }
+    try {
       env.IMESSAGE_RELAY_SECRET ??= await secret(projectId, "friday-imessage-relay-secret");
       env.IMESSAGE_ADDRESS ??= await secret(projectId, "friday-imessage-address");
     } catch {
@@ -806,13 +844,7 @@ if (import.meta.main) {
     if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid ${name}`);
     return value;
   };
-  const freeUSD = budgetUSD("PLAN_BUDGET_FREE_USD", dailyUSD);
-  const budgets: Readonly<Record<PlanKey, number>> = {
-    free: Math.round(freeUSD * 1_000_000),
-    mini: Math.round(budgetUSD("PLAN_BUDGET_MINI_USD", freeUSD * planBudgetRatios.mini) * 1_000_000),
-    pro: Math.round(budgetUSD("PLAN_BUDGET_PRO_USD", freeUSD * planBudgetRatios.pro) * 1_000_000),
-    max: Math.round(budgetUSD("PLAN_BUDGET_MAX_USD", freeUSD * planBudgetRatios.max) * 1_000_000),
-  };
+
   const tls = { hash: "" };
   const useFirestore = cloud || Boolean(env.FIRESTORE_PROJECT_ID);
   const handlers = gateway({
@@ -828,9 +860,11 @@ if (import.meta.main) {
       : undefined,
     allowance: limit("INVITES_PER_USER", 3),
     owners: new Set((env.OWNER_EMAILS ?? "").split(/[,;]/).map((email) => email.trim().toLowerCase()).filter(Boolean)),
-    budget: budgets.free,
-    budgets,
-    codingBudget: Math.round(budgetUSD("CODING_BUDGET_USD", 50) * 1_000_000),
+    budget: Math.round(dailyUSD * 1_000_000),
+    codingBudget: Math.round(budgetUSD("CODING_BUDGET_USD", 10) * 1_000_000),
+    billing: env.STRIPE_SECRET_KEY?.trim() && env.STRIPE_WEBHOOK_SECRET?.trim()
+      ? stripeBilling({ secretKey: env.STRIPE_SECRET_KEY.trim(), webhookSecret: env.STRIPE_WEBHOOK_SECRET.trim(), tax: true })
+      : undefined,
     limits: {
       invite: limit("INVITES_PER_DAY", 5),
       email: limit("EMAILS_PER_ADDRESS_PER_DAY", 5),
