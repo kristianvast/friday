@@ -265,6 +265,7 @@ final class Proactive {
             next.headsUpChat = id
             save(next)
         }
+        await Chat.shared.land(text, in: id)
         guard let account = MacAccount.current else { return }
         do {
             try await ContextClient(account: account).sendPush(title: "Friday", body: text, eventID: id,

@@ -70,6 +70,9 @@ enum Prompts {
         let part = heard.isEmpty ? "none of your last reply" : "your last reply only up to \"\(heard)\""
         return "[talked over] The user talked over you and heard \(part); the rest was never heard. Answer what they say now, and don't go back to the unheard part unless they ask for it."
     }
+    static func waitingMessage(_ text: String, at time: String) -> String {
+        "[your last message] At \(time) you sent the user this in chat, and they have not answered it yet: \"\(text)\". If what they say now is about it, carry on from it."
+    }
     static let subscriptionCheck = "Reply with the single word OK."
     static let subscriptionInstructions = "You are a helpful assistant."
     static let structuredText = "Respond with valid JSON only, with no markdown code fences or extra text."

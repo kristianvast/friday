@@ -324,6 +324,7 @@ final class Agent {
                 if endHeld { finishHeldSpeech() } else { flushPendingAudio() }
             }
             if toolWork == nil { state.phase = .listening }
+            if !resumed, let waiting = Chat.shared.takeWaiting() { session?.sendContext(waiting) }
             if let prompt = onboarding.greetingPrompt {
                 onboarding.greetingPrompt = nil
                 session?.sendText(prompt)

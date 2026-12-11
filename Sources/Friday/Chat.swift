@@ -94,6 +94,7 @@ final class Chat {
     private var learned: String?
     private var consolidatedChatID: String?
     private var recalledByChat: [String: Set<String>] = [:]
+    private var waiting: (id: String, text: String, at: Date)?
     private var watch: AnyCancellable?
     private var failures: AnyCancellable?
     private static let freshAfter: TimeInterval = 30 * 60
@@ -159,7 +160,33 @@ final class Chat {
         return parts
     }
 
+    func land(_ text: String, in id: String) async {
+        waiting = (id, text, Date())
+        guard !engine.replying, Date().timeIntervalSince(lastUsed) > Chat.freshAfter else { return }
+        await open(id)
+    }
+
+    func takeWaiting() -> String? {
+        guard let waiting else { return nil }
+        self.waiting = nil
+        return Prompts.waitingMessage(waiting.text, at: DateFormatter.localizedString(from: waiting.at, dateStyle: .medium, timeStyle: .short))
+    }
+
+    private func open(_ id: String) async {
+        if engine.chat.id != id { consolidateCurrent() }
+        lastUsed = Date()
+        await engine.open(id)
+    }
+
     func send(_ text: String, images: [Data] = [], files: [ChatFile] = [], fromIsland: Bool = false) {
+        if fromIsland, let waiting, !engine.replying {
+            self.waiting = nil
+            Task {
+                await open(waiting.id)
+                send(text, images: images, files: files)
+            }
+            return
+        }
         UserTurns.heard()
         if fromIsland, !engine.replying, Date().timeIntervalSince(lastUsed) > Chat.freshAfter {
             newChat()
