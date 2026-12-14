@@ -50,7 +50,7 @@ Double tap the talk key in any text box to open the edit bar. Tap once more with
 Circle anything on your screen and ask (**circle &amp; ask**). Friday draws directly on a click-through overlay over your apps with 2D callouts, arrows, and live 3D shapes while she walks you through it, and saves lessons so you can replay them later.
 
 ### <a id="run"></a>🖱️ Work your apps
-Friday opens apps and links, switches tabs, moves the mouse, clicks, drags, scrolls, and types directly on your screen — one step at a time, looking at the screen after each action.
+Friday opens apps and links, switches tabs, moves the mouse, clicks, drags, scrolls, and types directly on your screen, sending several steps at once and watching the screen while she works. Move the mouse or type to pause her, press Esc twice to stop her, and she counts down at the spot before she sends, deletes or buys.
 
 </td>
 </tr>
@@ -141,7 +141,7 @@ flowchart LR
     Clients <--> MCP
 ```
 
-Screen frames go to the live session only when a conversation opens, when speech resumes after quiet, after a tool changes the screen, and when she asks to look. There is no constant video stream. Friday runs built-in mouse and keyboard actions directly in both voice and text chat, checking a fresh screenshot after each step.
+Screen frames go to the live session when a conversation opens, when speech resumes after quiet, after a tool changes the screen, when she asks to look, and while she works on a task (at most one a second, only when the screen changed). There is no constant video stream otherwise. Friday runs built-in mouse and keyboard actions as batches of commands in both voice and text chat, checking a fresh screenshot after each batch.
 
 ---
 

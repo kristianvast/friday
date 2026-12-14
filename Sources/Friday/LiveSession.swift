@@ -156,6 +156,7 @@ final class LiveSession {
             "outputAudioTranscription": JSON(),
             "contextWindowCompression": ["slidingWindow": JSON()],
             "sessionResumption": resumption,
+            "proactivity": ["proactiveAudio": true, "proactiveVideo": true],
         ]
         if holdsTurns() { setup["realtimeInputConfig"] = ["automaticActivityDetection": ["silenceDurationMs": 30000]] }
         return setup

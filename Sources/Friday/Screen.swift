@@ -250,6 +250,13 @@ enum Screen {
         }
     }
 
+    static func fingerprint() async -> [UInt8]? {
+        guard hasPermission else { return nil }
+        return try? await queue.next { try await withDeadline(seconds: 2) { try await thumbnail() } }
+    }
+
+    static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool { changed(a, b) >= 0.002 }
+
     private static func changed(_ a: [UInt8], _ b: [UInt8]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 1 }
         return Double(zip(a, b).count { abs(Int($0) - Int($1)) > 24 }) / Double(a.count)

@@ -7,13 +7,13 @@ enum Tools {
         else { agentTools = live ? agentSessions : agentSessionsChat }
         let handoff = FridayAgents.omoInstalled ? [listProjects, handOff, listThreads, openThread] + (live ? handoffVoice : []) : []
         let mail = GoogleAccounts.shared.accounts(for: .mail).isEmpty ? [] : gmail
-        let list = shared + seeing + keyboard + mouse + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + mail + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
+        let list = shared + seeing + [act] + [guide] + handoff + [reportIssue] + reminders + [calendarEvent, calendarDay] + googleCalendar + mail + github + agentTools + Connections.shared.declarations() + Plugins.shared.declarations(live: live)
         guard live else { return list + chatOnly }
         let deferred = Plugins.shared.narrated.union(["draw"])
         return (list + liveOnly).map { $0.merging(["behavior": deferred.contains(($0["name"] as? String) ?? "") ? "NON_BLOCKING" : "BLOCKING"]) { $1 } }
     }
 
-    static let showsScreen: Set<String> = ["look_at_screen", "show_screen", "calendar_event", "calendar_day", "open_app", "open_url", "switch_tab", "move_mouse", "click", "drag", "scroll", "type_text", "press_keys"]
+    static let showsScreen: Set<String> = ["look_at_screen", "show_screen", "calendar_event", "calendar_day", "open_app", "open_url", "switch_tab", "act"]
 
     static func describe(_ name: String, _ arguments: JSON) -> String {
         let text = { (key: String) in String(((arguments[key] as? String) ?? "").prefix(40)) }
@@ -35,12 +35,7 @@ enum Tools {
         case "github_read": return "Reading \(text("ref"))"
         case "github_comment": return "Commenting on GitHub"
         case "github_connect": return "Connecting GitHub"
-        case "move_mouse": return "Moving the pointer"
-        case "click": return "Clicking"
-        case "drag": return "Dragging"
-        case "scroll": return "Scrolling"
-        case "type_text": return "Typing"
-        case "press_keys": return "Pressing \(text("keys"))"
+        case "act": return "Working on the screen"
         case "list_open": return "Checking what is open"
         case "list_tabs": return "Checking your tabs"
         case "switch_tab": return "Switching tab"
@@ -124,12 +119,7 @@ enum Tools {
         case "open_url": return await input { computer.openURL(text("url")) }
         case "calendar_event": return await GoogleCalendar.shared.book(arguments)
         case "calendar_day": return await CalendarEvent.openDay(arguments)
-        case "move_mouse": return await input { computer.move(x: number("x"), y: number("y")) }
-        case "click": return await input { computer.click(x: number("x"), y: number("y"), right: arguments["right"] as? Bool ?? false, double: arguments["double"] as? Bool ?? false) }
-        case "drag": return await input { computer.drag(fromX: number("from_x"), fromY: number("from_y"), toX: number("to_x"), toY: number("to_y")) }
-        case "scroll": return await input { computer.scroll(x: number("x"), y: number("y"), pages: number("pages"), to: text("to"), horizontal: arguments["horizontal"] as? Bool ?? false) }
-        case "type_text": return await input { computer.typeText(text("text")) }
-        case "press_keys": return await input { computer.pressKeys(text("keys")) }
+        case "act": return await Act.shared.run(text("commands"))
         case "list_open": return await offMain { computer.listOpen() }
         case "list_tabs": return await offMain { computer.listTabs() }
         case "switch_tab": return await input { computer.switchTab(text("id")) }
@@ -183,7 +173,7 @@ enum Tools {
         }
     }
 
-    private static func offMain<T>(_ work: @escaping () -> T) async -> T {
+    static func offMain<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: work()) }
         }

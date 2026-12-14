@@ -26,6 +26,8 @@ final class Agent {
     var mic = MicStats()
     var whileSpeaking = WhileSpeaking()
     var frames: Task<Void, Never>?
+    var taskFrames: Task<Void, Never>?
+    var taskUntil = Date.distantPast
     var toolWork: Task<Void, Never>?
     var background: [Task<Void, Never>] = []
     var heard = ""
@@ -256,6 +258,8 @@ final class Agent {
         Log.write("agent: conversation ended: \(reason)")
         frames?.cancel()
         frames = nil
+        taskFrames?.cancel()
+        taskFrames = nil
         idleTimer?.invalidate()
         idleTimer = nil
         toolWork?.cancel()

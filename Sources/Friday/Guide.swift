@@ -42,8 +42,10 @@ enum Guide {
         "desktop": """
             Ask Friday what is on your screen, to open or switch apps and tabs, or to click and type for you. She works from what she sees on the screen. \
             Friday sees the screen with the pointer by default; ask to see another display by number. \
-            When she clicks, the pointer glides there with a ring and her face riding along, in her eye colour, and pulses on the click; she works one step at a time \
-            and looks at the screen after each step before the next. \
+            When she clicks, the pointer glides there with a ring and her face riding along, in her eye colour, and pulses on the click; she sends several steps at once \
+            and, while she works, keeps watching the screen. Move the mouse or type to pause her; she waits until you have been still for a second. \
+            Press Esc twice to stop her. Before she sends, deletes or buys, a short countdown sits at the spot; press any key or click to cancel. \
+            Pointer speed (Slow, Normal, Fast) is on the Voice page. \
             Friday asks before sending messages, spending money, deleting things, changing account/security settings, \
             or doing something irreversible. \
             Ask her to show you where something is or how something works and she draws on the screen: rings, arrows, labels, notes \

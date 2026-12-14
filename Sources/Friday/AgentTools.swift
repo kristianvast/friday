@@ -23,6 +23,34 @@ extension Agent {
         }
     }
 
+    func watchTask() {
+        taskUntil = Date().addingTimeInterval(20)
+        Act.shared.stopped = { [weak self] in self?.stopTask() }
+        guard taskFrames == nil, session?.wantsAutomaticFrames == true else { return }
+        taskFrames = Task { [weak self] in
+            var previous: [UInt8]?
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled, Date() < self.taskUntil, self.session?.isReady == true else { break }
+                guard !self.key.capturingDrawing, let now = await Screen.fingerprint() else { continue }
+                defer { previous = now }
+                guard let before = previous, Screen.differs(before, now),
+                      let jpeg = try? await Screen.capture(maxWidth: 1280, quality: 0.6), !Task.isCancelled else { continue }
+                self.framesSent += 1
+                self.session?.sendFrame(jpeg)
+            }
+            self?.taskFrames = nil
+        }
+    }
+
+    func stopTask() {
+        taskFrames?.cancel()
+        taskFrames = nil
+        taskUntil = .distantPast
+        state.actionText = ""
+        session?.sendContext("[stopped] " + Act.stopNote)
+    }
+
     static let noScreen = "No screenshot was sent: Friday cannot capture the screen because Screen Recording is not available. Do not guess what is on screen; tell the user you cannot see it."
 
     static func withoutScreen(_ responses: [JSON]) -> [JSON] {
@@ -57,6 +85,7 @@ extension Agent {
                 let name = (call["name"] as? String) ?? ""
                 let arguments = (call["args"] as? JSON) ?? [:]
                 self.toolsRun.append(name)
+                if name == "act" { self.watchTask() }
                 let description = Tools.describe(name, arguments)
                 self.state.phase = .acting
                 self.state.actionText = description

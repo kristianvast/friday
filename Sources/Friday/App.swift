@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         IslandController.shared.install(state: agent.state)
         AgentZooController.shared.install(state: agent.state)
         DispatchQueue.main.async { InkOverlay.shared.prewarm() }
+        CursorHalo.speed = Config.cursorSpeed.rate
         Provider.shared.$endpoint.map { $0?.owner }.removeDuplicates().dropFirst().sink { [weak self] _ in
             if self?.agent.isActive == true { self?.agent.stopEverything() }
         }.store(in: &watches)

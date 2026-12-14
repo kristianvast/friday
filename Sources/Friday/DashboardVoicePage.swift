@@ -7,6 +7,7 @@ struct VoicePage: View {
     @State private var meetingNotes = Config.meetingNotes
     @State private var wakePhrase = Config.wakePhrase
     @State private var speechEngine = Config.speechEngine
+    @State private var cursorSpeed = Config.cursorSpeed
     @FocusState private var phraseFocused: Bool
     @State private var phraseSaved = false
     @State private var tapRules = Config.writerTapRules
@@ -84,6 +85,34 @@ struct VoicePage: View {
                     )) {
                         ForEach(Config.SpeechEngine.allCases) { engine in
                             Text(engine.label).tag(engine)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                }
+            }
+
+            DashboardSection("Pointer") {
+                HStack(alignment: .center, spacing: FridayStyle.Space.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pointer speed")
+                            .font(.body.weight(.medium))
+                        Text("How fast Friday moves the pointer when she works on your screen. Slow is easier to follow; move the mouse yourself to pause her, press Esc twice to stop her.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("Pointer speed", selection: Binding(
+                        get: { cursorSpeed },
+                        set: { speed in
+                            cursorSpeed = speed
+                            Config.cursorSpeed = speed
+                            CursorHalo.speed = speed.rate
+                        }
+                    )) {
+                        ForEach(Config.CursorSpeed.allCases) { speed in
+                            Text(speed.label).tag(speed)
                         }
                     }
                     .labelsHidden()

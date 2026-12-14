@@ -277,6 +277,18 @@ enum Config {
         var label: String { self == .parakeet ? "Parakeet" : "Apple" }
     }
 
+    enum CursorSpeed: String, CaseIterable, Identifiable {
+        case slow, normal, fast
+        var id: String { rawValue }
+        var label: String { rawValue.capitalized }
+        var rate: Double { [.slow: 0.4, .normal: 1, .fast: 3][self] ?? 1 }
+    }
+
+    static var cursorSpeed: CursorSpeed {
+        get { UserDefaults.standard.string(forKey: "cursorSpeed").flatMap(CursorSpeed.init) ?? .normal }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "cursorSpeed") }
+    }
+
     static var speechEngine: SpeechEngine {
         get { UserDefaults.standard.string(forKey: "speechEngine").flatMap(SpeechEngine.init) ?? .parakeet }
         set {
