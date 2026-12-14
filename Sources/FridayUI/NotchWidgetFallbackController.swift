@@ -12,9 +12,11 @@ public final class NotchWidgetFallbackController {
 
     private init() {}
 
-    func sync(state: AppState, fridayEdge: DropEdge, screen: ScreenMetrics) {
+    func sync(state: AppState, fridayEdge: DropEdge) {
+        let notchScreen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 }.map(ScreenMetrics.from(screen:))
         let shouldShow: Bool
-        if let notchWidget = state.notchWidget,
+        if notchScreen != nil,
+           let notchWidget = state.notchWidget,
            notchWidget.enabled,
            fridayEdge != .notch,
            notchWidget.hasAnyActivePresentation {
@@ -24,14 +26,14 @@ public final class NotchWidgetFallbackController {
         }
 
         model.state = state
-        model.screen = screen
         lastFridayEdge = fridayEdge
 
-        guard shouldShow, let notchWidget = state.notchWidget else {
+        guard shouldShow, let screen = notchScreen, let notchWidget = state.notchWidget else {
             hide()
             return
         }
 
+        model.screen = screen
         let targetFrame = computeFrame(notchWidget: notchWidget, screen: screen)
         if let panel {
             panel.sharingType = notchWidget.hideFromScreenCapture ? .none : .readOnly
@@ -72,7 +74,7 @@ public final class NotchWidgetFallbackController {
     fileprivate func setContentHeight(_ height: CGFloat) {
         guard abs(expandedContentHeight - height) > 0.5 else { return }
         expandedContentHeight = height
-        sync(state: model.state, fridayEdge: lastFridayEdge, screen: model.screen)
+        sync(state: model.state, fridayEdge: lastFridayEdge)
     }
 
     public func hide() {
@@ -85,8 +87,8 @@ public final class NotchWidgetFallbackController {
     }
 
     private func computeFrame(notchWidget: NotchWidgetState, screen: ScreenMetrics) -> CGRect {
-        let notchW = (screen.hasNotch ? screen.notchWidth : 170) + CGFloat(notchWidget.notchAdjustedWidth)
-        let notchH = max(screen.notchHeight, 32) + CGFloat(notchWidget.notchAdjustedHeight)
+        let notchW = screen.notchWidth + CGFloat(notchWidget.notchAdjustedWidth)
+        let notchH = screen.notchHeight + CGFloat(notchWidget.notchAdjustedHeight)
         let ear: CGFloat
         let dropW: CGFloat
         let dropH: CGFloat
@@ -115,7 +117,7 @@ public final class NotchWidgetFallbackController {
             dropH = notchH
         }
 
-        let x = round(screen.screenFrame.midX - dropW * 0.5)
+        let x = round(screen.notchCenterX - dropW * 0.5)
         let y = screen.screenFrame.maxY - dropH
         return CGRect(x: x, y: y, width: dropW, height: dropH)
     }
@@ -139,8 +141,8 @@ private struct NotchWidgetFallbackRootView: View {
 
     var body: some View {
         if let notchWidget = model.state.notchWidget, notchWidget.enabled {
-            let notchW = model.screen.hasNotch ? model.screen.notchWidth : 170
-            let notchH = max(model.screen.notchHeight, 32)
+            let notchW = model.screen.notchWidth
+            let notchH = model.screen.notchHeight
             let ear: CGFloat = notchWidget.showsExpanded ? 12 : (notchWidget.showsPeek ? 11 : 10)
             let outR: CGFloat = notchWidget.showsExpanded ? 24 : (notchWidget.showsPeek ? 18 : 14)
             let shape = DockedDropShape(edge: .notch, earRadius: ear, outerCornerRadius: outR)

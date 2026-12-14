@@ -1603,7 +1603,7 @@ public final class IslandController {
         guard let state else { return }
         if self === Self.shared {
             panel?.sharingType = (notchWidget?.enabled == true && notchWidget?.hideFromScreenCapture == true) ? .none : .readOnly
-            NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge, screen: model.screen)
+            NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge)
             NotchWidgetLockScreenController.shared.sync(state: state)
         }
         guard model.placement.edge == .notch else {
@@ -3063,7 +3063,7 @@ public final class IslandController {
         }
         updateVisibility()
         if self === Self.shared {
-            NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge, screen: model.screen)
+            NotchWidgetFallbackController.shared.sync(state: state, fridayEdge: model.placement.edge)
             if model.canvasMode == .notchWidgetExpanded, !model.notchWidgetClosing, model.placement.edge == .notch, state.notchWidget?.progressiveBlur == true {
                 NotchWidgetBackdrop.shared.show(around: dropScreenRect(panelFrame: target, layout: layout), below: panel.level, screen: model.screen.screenFrame)
             } else {
