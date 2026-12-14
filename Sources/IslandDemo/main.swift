@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import FridayChat
 import FridayUI
 
 setbuf(stdout, nil)
@@ -34,13 +35,14 @@ MainActor.assumeIsolated {
     state.sendChat = { text in
         print("DEMO_CHAT_SEND \(text)")
         state.chat.append(ChatLine(fromUser: true, text: text))
+        state.chat.append(ChatLine(fromUser: false, text: ""))
         state.chatReplying = true
         state.chatAction = "Checking open windows…"
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             MainActor.assumeIsolated {
                 state.chatReplying = false
                 state.chatAction = ""
-                state.chat.append(ChatLine(fromUser: false, text: "Got it — I checked your open windows and updated your notes."))
+                state.chat[state.chat.count - 1].message.text = "Got it — I checked your open windows and updated your notes."
             }
         }
     }
@@ -53,13 +55,14 @@ MainActor.assumeIsolated {
             images: images.map { $0.base64EncodedString() },
             files: files
         ))
+        state.chat.append(ChatLine(fromUser: false, text: ""))
         state.chatReplying = true
         state.chatAction = "Checking open windows…"
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             MainActor.assumeIsolated {
                 state.chatReplying = false
                 state.chatAction = ""
-                state.chat.append(ChatLine(fromUser: false, text: "Got it — I checked your open windows and updated your notes."))
+                state.chat[state.chat.count - 1].message.text = "Got it — I checked your open windows and updated your notes."
             }
         }
     }
@@ -601,7 +604,10 @@ MainActor.assumeIsolated {
     if let lines = options.chatLines {
         state.chat = lines.map { ChatLine(fromUser: $0.fromUser, text: $0.text) }
         state.chatReplying = options.replying
-        if options.replying { state.chatAction = options.actionOverride ?? "" }
+        if options.replying {
+            state.chat.append(ChatLine(fromUser: false, text: ""))
+            state.chatAction = options.actionOverride ?? ""
+        }
     } else if (options.compose || options.animateComposeDelay != nil) && !options.emptyChat {
         state.chat = [
             ChatLine(fromUser: true, text: "What’s left on my list before 3 PM?"),
@@ -609,10 +615,16 @@ MainActor.assumeIsolated {
             ChatLine(fromUser: true, text: "Check if Chrome still has the pricing sheet open.")
         ]
         if options.replying {
+            state.chat.append(ChatLine(fromUser: false, text: ""))
             state.chatReplying = true
             state.chatAction = options.actionOverride ?? "Reading Google Chrome"
         } else {
-            state.chat.append(ChatLine(fromUser: false, text: "Yes, it’s open in your second Chrome tab.\n\n### To revert the file\n* **Whole file:** press `Space g h R`\n* **One hunk:** press `Space g h r`\n\n```vim\n:e!\n```\n\n---\n\nPress **u** to undo step by step."))
+            var answer = ChatLine(fromUser: false, text: "Yes, it’s open in your second Chrome tab.\n\n### To revert the file\n* **Whole file:** press `Space g h R`\n* **One hunk:** press `Space g h r`\n\n```vim\n:e!\n```\n\n---\n\nPress **u** to undo step by step.")
+            answer.message.thoughtSeconds = 3
+            answer.message.thought = "Checking which Chrome tab holds the pricing sheet."
+            answer.message.queries = ["vim revert file to last save"]
+            answer.message.sources = [ChatSource(url: "https://vimhelp.org/editing.txt.html", title: "vimhelp.org", site: "vimhelp.org")]
+            state.chat.append(answer)
         }
     }
 

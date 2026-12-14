@@ -44,6 +44,7 @@ Library target (47 Swift files, ~19k lines incl. `FridayOnboarding/`) with the p
 - An empty trailing wing `.frame(width:)` collapses and slides the right eye behind the camera; keep the `Color.clear` wrapper in `hardwareNotchCompactContent`.
 - On the notch the eyes shift left when hover opens; pointer QA must recompute their position after hover.
 - The face blinks at ~1.5 s in `IslandDemo`; capture after 2 s or more.
+- `IslandDemo --shot`/`--screen-shot` draw a subtree holding interactive Liquid Glass (`fridayGlass(interactive: true)`, e.g. the chat's Sources pill) blank; check those states with `screencapture -R` while the demo is on screen. Do not wrap the chat sheet in `GlassEffectContainer`: it lifts the sheet's glass above the messages and blurs them.
 - Esc is handled twice on `DropPanel` (`cancelOperation`, `performKeyEquivalent`); change both.
 - `InkOverlay` must not dismiss on its own process's events or momentum / zero-delta scrolls (`InkOverlayTests`).
 - A new view for sub-agents: reuse `IslandController`, `AppState`, `IslandPromptItem`.

@@ -225,16 +225,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             .store(in: &watches)
+        state.chatEngine = engine
         engine.objectWillChange.receive(on: RunLoop.main).sink {
             let lines: [ChatLine] = engine.chat.messages.compactMap { message in
-                guard !message.text.isEmpty || !message.images.isEmpty || !message.files.isEmpty,
+                guard message.id == engine.replyID || !message.text.isEmpty || !message.images.isEmpty || !message.files.isEmpty,
                       let id = UUID(uuidString: message.id) else { return nil }
-                return ChatLine(id: id, fromUser: message.role == .user, text: message.text, images: message.images, files: message.files)
+                return ChatLine(id: id, message: message)
             }
             if state.chat != lines { state.chat = lines }
-            let writing = engine.chat.messages.last { $0.id == engine.replyID }?.text.isEmpty == false
             state.chatReplying = engine.replying
-            state.chatStreaming = engine.replying && writing && engine.action.isEmpty
             state.chatAction = engine.action
         }.store(in: &watches)
         Onboarding.shared.start(

@@ -65,17 +65,17 @@ public struct DropProject: Identifiable, Equatable, Sendable {
 
 public struct ChatLine: Identifiable, Equatable, Sendable {
     public let id: UUID
-    public var fromUser: Bool
-    public var text: String
-    public var images: [String]
-    public var files: [ChatFile]
+    public var message: ChatMessage
+    public var fromUser: Bool { message.role == .user }
+    public var text: String { message.text }
+
+    public init(id: UUID = UUID(), message: ChatMessage) {
+        self.id = id
+        self.message = message
+    }
 
     public init(id: UUID = UUID(), fromUser: Bool, text: String, images: [String] = [], files: [ChatFile] = []) {
-        self.id = id
-        self.fromUser = fromUser
-        self.text = text
-        self.images = images
-        self.files = files
+        self.init(id: id, message: ChatMessage(role: fromUser ? .user : .friday, text: text, images: images, files: files))
     }
 }
 
@@ -335,6 +335,7 @@ public final class AppState: ObservableObject {
 
     /// The text chat, mirrored from the app so the drop can show it.
     @Published public var chat: [ChatLine] = []
+    public var chatEngine: ChatEngine?
     /// The agent the drop chat sends to; nil means Friday herself answers.
     @Published public var dropChatKind: DropChatKind?
     @Published public var projects: [DropProject] = []
@@ -396,8 +397,6 @@ public final class AppState: ObservableObject {
         }
     }
     @Published public var chatReplying: Bool = false
-    /// Reply text is arriving, so the drop hides its working pill.
-    @Published public var chatStreaming: Bool = false
     @Published public var chatAction: String = ""
     @Published public var notchWidget: NotchWidgetState? = nil
     public var perform: (DropAction) -> Void = { _ in }

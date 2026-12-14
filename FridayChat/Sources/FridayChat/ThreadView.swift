@@ -144,11 +144,16 @@ private struct BottomTracker: ViewModifier {
     }
 }
 
-private struct UserMessageRow: View {
+public struct UserMessageRow: View {
     let message: ChatMessage
-    let onEdit: () -> Void
+    let onEdit: (() -> Void)?
 
-    var body: some View {
+    public init(message: ChatMessage, onEdit: (() -> Void)? = nil) {
+        self.message = message
+        self.onEdit = onEdit
+    }
+
+    public var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if !message.images.isEmpty {
                 ForEach(Array(message.images.enumerated()), id: \.offset) { _, image in
@@ -185,7 +190,7 @@ private struct UserMessageRow: View {
                     .overlay(RoundedRectangle(cornerRadius: ChatTheme.Radius.bubble, style: .continuous).strokeBorder(ChatTheme.hairline, lineWidth: 0.85))
                     .contextMenu {
                         Button("Copy", systemImage: "doc.on.doc") { copyToClipboard(message.text) }
-                        Button("Edit", systemImage: "pencil", action: onEdit)
+                        if let onEdit { Button("Edit", systemImage: "pencil", action: onEdit) }
                     }
             }
         }

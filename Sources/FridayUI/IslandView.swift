@@ -306,19 +306,10 @@ struct IslandRootView: View {
     }
 
     private var bubbleItems: [DropBubbleItem] {
-        var rows = state.chat.map {
-            DropBubbleItem(
-                id: $0.id.uuidString,
-                fromUser: $0.fromUser,
-                text: $0.text,
-                isNudge: false,
-                images: $0.images,
-                files: $0.files
-            )
-        }
+        var rows = state.chat.map { DropBubbleItem(id: $0.id.uuidString, message: $0.message, isNudge: false) }
         let nudge = trimmedNudge
         if !nudge.isEmpty && !rows.contains(where: { !$0.fromUser && $0.text == nudge }) {
-            rows.append(DropBubbleItem(id: "proactive-nudge", fromUser: false, text: nudge, isNudge: true))
+            rows.append(DropBubbleItem(id: "proactive-nudge", message: ChatMessage(role: .friday, text: nudge), isNudge: true))
         }
         return rows
     }
@@ -841,9 +832,9 @@ struct IslandRootView: View {
                     promptCount: state.allPrompts.count,
                     promptIndex: activePromptIndex,
                     model: model,
-                    isReplying: promptForStack == nil && state.chatReplying && !state.chatStreaming,
-                    streaming: state.chatStreaming,
+                    replying: promptForStack == nil && state.chatReplying,
                     actionText: state.chatAction,
+                    engine: state.chatEngine,
                     stackUp: layout.stackUp,
                     visible: model.bubblesVisible,
                     exiting: model.bubblesExiting,

@@ -153,7 +153,7 @@ enum IslandTheme {
         static let md: CGFloat = 12
         static let tooltipV: CGFloat = 3
         static let tooltipH: CGFloat = 8
-        static let bubbleGap: CGFloat = 8
+        static let chatRowGap: CGFloat = 14
         static let bubbleStackOffset: CGFloat = 10
     }
 
@@ -164,7 +164,7 @@ enum IslandTheme {
         static let composer: CGFloat = 22
         static let bubble: CGFloat = 19
         static let bubbleTail: CGFloat = 7
-        static let pendingPill: CGFloat = 13
+        static let chatSheet: CGFloat = 22
     }
 
     enum Size {
@@ -174,7 +174,6 @@ enum IslandTheme {
         static let hoverWingWidth: CGFloat = 76
         static let composerMinHeight: CGFloat = 48
         static let composerButton: CGFloat = 28
-        static let pendingHeight: CGFloat = 26
         static let nudgeDot: CGFloat = 8
         static let agentHomeMinWidth: CGFloat = 340
         static let agentHomePreferredWidth: CGFloat = 416
@@ -187,7 +186,6 @@ enum IslandTheme {
         static let tooltip = Font.system(size: 11, weight: .regular)
         static let composerInput = Font.system(size: 14, weight: .regular)
         static let bubbleText = Font.system(size: 13, weight: .regular)
-        static let pendingText = Font.system(size: 12, weight: .medium)
         static let panelTitle = Font.system(size: 13, weight: .semibold, design: .rounded)
         static let rowTitle = Font.system(size: 12.5, weight: .semibold, design: .rounded)
         static let rowDetail = Font.system(size: 11, weight: .regular, design: .default)

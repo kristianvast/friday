@@ -4,11 +4,10 @@ import SwiftUI
 
 struct DropBubbleItem: Identifiable, Equatable {
     let id: String
-    let fromUser: Bool
-    let text: String
+    let message: ChatMessage
     let isNudge: Bool
-    var images: [String] = []
-    var files: [ChatFile] = []
+    var fromUser: Bool { message.role == .user }
+    var text: String { message.text }
 }
 
 struct DropComposerBar: View {

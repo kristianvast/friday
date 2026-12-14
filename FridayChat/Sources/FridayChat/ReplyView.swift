@@ -1,10 +1,10 @@
 import SwiftUI
 
-struct ReplyView: View {
+public struct ReplyView: View {
     let message: ChatMessage
     let working: String?
     let streaming: Bool
-    @ObservedObject var engine: ChatEngine
+    let engine: ChatEngine?
 
     @State private var thoughtExpanded: Bool
     @State private var showingSources: Bool
@@ -15,8 +15,8 @@ struct ReplyView: View {
     @State private var justFinished = false
     @ObservedObject private var reader = SpeechReader.shared
 
-    init(message: ChatMessage, working: String?, streaming: Bool, engine: ChatEngine,
-         defaultThoughtExpanded: Bool = false, defaultSourcesOpen: Bool = false) {
+    public init(message: ChatMessage, working: String?, streaming: Bool, engine: ChatEngine?,
+                defaultThoughtExpanded: Bool = false, defaultSourcesOpen: Bool = false) {
         self.message = message
         self.working = working
         self.streaming = streaming
@@ -62,7 +62,7 @@ struct ReplyView: View {
         return FaceInputs(phase: .idle, awake: true, startAwake: true)
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
                 FridayEyeBadge(
@@ -139,7 +139,7 @@ struct ReplyView: View {
                 }
             }
 
-            if !streaming && (!message.text.isEmpty || !message.images.isEmpty) {
+            if let engine, !streaming && (!message.text.isEmpty || !message.images.isEmpty) {
                 MessageActionsBar(
                     message: message,
                     copied: copied,
@@ -186,9 +186,16 @@ struct ReplyView: View {
                 }
             }
         }
+        #if os(macOS)
+        .popover(isPresented: $showingSources, arrowEdge: .bottom) {
+            SourcesSheet(sources: cleanGrounding.sources, highlighted: highlightedSources, queries: message.queries)
+                .frame(width: 360, height: 420)
+        }
+        #else
         .sheet(isPresented: $showingSources) {
             SourcesSheet(sources: cleanGrounding.sources, highlighted: highlightedSources, queries: message.queries)
         }
+        #endif
         #if os(iOS)
         .fullScreenCover(isPresented: Binding(get: { selectedImage != nil }, set: { if !$0 { selectedImage = nil } })) {
             if let base64 = selectedImage {
