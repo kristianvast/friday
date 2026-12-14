@@ -55,26 +55,45 @@ struct OmoMemory {
         }
     }
 
+    func notes(_ store: String) -> [(file: String, title: String, text: String)] {
+        let root = repo(store).resolvingSymlinksInPath()
+        let dir = root.appendingPathComponent("notes", isDirectory: true)
+        guard let walker = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return [] }
+        var found: [(file: String, title: String, text: String)] = []
+        while let url = walker.nextObject() as? URL {
+            guard url.pathExtension == "md" else { continue }
+            let file = String(url.resolvingSymlinksInPath().path.dropFirst(root.path.count + 1))
+            guard file.range(of: #"^notes/facts/\d{4}-\d{2}\.md$"#, options: .regularExpression) == nil,
+                  let raw = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let (meta, body) = Self.frontmatter(raw)
+            let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let description = meta.first { $0.hasPrefix("description:") }.map { String($0.dropFirst(12)).trimmingCharacters(in: .whitespaces) } ?? ""
+            let title = description.hasPrefix("\"") ? (try? JSONDecoder().decode(String.self, from: Data(description.utf8))) ?? description : description
+            found.append((file, title.isEmpty ? url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ") : title, text))
+        }
+        return found.sorted { $0.file < $1.file }
+    }
+
     @discardableResult
-    func apply(_ store: String, removing: [Entry], notes: [(title: String, text: String)]) -> Bool {
-        guard !removing.isEmpty || !notes.isEmpty else { return true }
+    func apply(_ store: String, removing: [Entry], edits: [(file: String, title: String?, text: String?)]) -> Bool {
+        guard !removing.isEmpty || !edits.isEmpty else { return true }
         guard !isBusy(store) else { return false }
         let lockFile = agents.appendingPathComponent(store).appendingPathComponent("runtime/locks/git-activity.flock")
         guard FileManager.default.fileExists(atPath: lockFile.deletingLastPathComponent().path) else {
-            return write(store, removing: removing, notes: notes)
+            return write(store, removing: removing, edits: edits)
         }
         let fd = open(lockFile.path, O_RDWR | O_CREAT, 0o644)
         guard fd >= 0 else { return false }
         defer { close(fd) }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return false }
         defer { flock(fd, LOCK_UN) }
-        return write(store, removing: removing, notes: notes)
+        return write(store, removing: removing, edits: edits)
     }
 
-    private func write(_ store: String, removing: [Entry], notes: [(title: String, text: String)]) -> Bool {
+    private func write(_ store: String, removing: [Entry], edits: [(file: String, title: String?, text: String?)]) -> Bool {
         let root = repo(store)
         var changed: [String] = []
-        var added: [String] = []
         for (file, group) in Dictionary(grouping: removing, by: \.file) {
             let url = root.appendingPathComponent(file)
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
@@ -83,31 +102,30 @@ struct OmoMemory {
             let body = kept.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n"
             if (try? body.write(to: url, atomically: true, encoding: .utf8)) != nil { changed.append(file) }
         }
-        let notesDir = root.appendingPathComponent("notes", isDirectory: true)
-        for note in notes {
-            try? FileManager.default.createDirectory(at: notesDir, withIntermediateDirectories: true)
-            let base = Self.slug(note.title)
-            var name = base
-            var suffix = 2
-            while FileManager.default.fileExists(atPath: notesDir.appendingPathComponent("\(name).md").path) {
-                name = "\(base)-\(suffix)"
-                suffix += 1
+        for edit in edits {
+            let url = root.appendingPathComponent(edit.file)
+            guard edit.file.hasPrefix("notes/"), !edit.file.contains(".."), let raw = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            guard let text = edit.text else {
+                if (try? FileManager.default.removeItem(at: url)) != nil { changed.append(edit.file) }
+                continue
             }
-            let description = String(decoding: (try? JSONEncoder().encode(note.title)) ?? Data("\"note\"".utf8), as: UTF8.self)
-            let body = "---\ndescription: \(description)\n---\n\(note.text)\n"
-            if (try? body.write(to: notesDir.appendingPathComponent("\(name).md"), atomically: true, encoding: .utf8)) != nil {
-                added.append("notes/\(name).md")
+            var meta = Self.frontmatter(raw).meta
+            if let title = edit.title {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .withoutEscapingSlashes
+                let description = String(decoding: (try? encoder.encode(title)) ?? Data("\"note\"".utf8), as: UTF8.self)
+                meta = ["description: \(description)"] + meta.filter { !$0.hasPrefix("description:") }
             }
+            let body = (["---"] + meta + ["---", text]).joined(separator: "\n") + "\n"
+            if (try? body.write(to: url, atomically: true, encoding: .utf8)) != nil { changed.append(edit.file) }
         }
-        let touched = changed + added
-        guard !touched.isEmpty else { return true }
-        let committed = Self.git(root, ["add", "--"] + touched) != nil
+        guard !changed.isEmpty else { return true }
+        let committed = Self.git(root, ["add", "--"] + changed) != nil
             && Self.git(root, ["-c", "user.name=Friday dream", "-c", "user.email=friday@local", "commit", "-q",
                                "-m", "chore(friday-dream): move memory between Friday and this project"]) != nil
         if !committed {
-            _ = Self.git(root, ["reset", "-q", "--"] + touched)
-            if !changed.isEmpty { _ = Self.git(root, ["checkout", "-q", "--"] + changed) }
-            for file in added { try? FileManager.default.removeItem(at: root.appendingPathComponent(file)) }
+            _ = Self.git(root, ["reset", "-q", "--"] + changed)
+            _ = Self.git(root, ["checkout", "-q", "--"] + changed)
             Log.write("memory: omo store \(store) refused the dream's commit; left unchanged")
         }
         return committed
@@ -125,10 +143,11 @@ struct OmoMemory {
         Self.git(repo(store), ["rev-parse", "HEAD"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    func noteTitles(_ store: String, limit: Int) -> [String] {
-        let dir = repo(store).appendingPathComponent("notes")
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".md") }.sorted()
-        return names.prefix(limit).map { String($0.dropLast(3)).replacingOccurrences(of: "-", with: " ") }
+    private static func frontmatter(_ raw: String) -> (meta: [String], body: String) {
+        let lines = raw.components(separatedBy: "\n")
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+              let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else { return ([], raw) }
+        return (Array(lines[1..<end]), lines[(end + 1)...].joined(separator: "\n"))
     }
 
     private static func isEntry(_ line: String) -> Bool {
@@ -140,13 +159,7 @@ struct OmoMemory {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func slug(_ text: String) -> String {
-        let words = text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.prefix(7)
-        let joined = String(words.joined(separator: "-").prefix(60))
-        return joined.isEmpty ? "note" : joined
-    }
-
-    private static func git(_ root: URL, _ arguments: [String]) -> String? {
+    static func git(_ root: URL, _ arguments: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = arguments

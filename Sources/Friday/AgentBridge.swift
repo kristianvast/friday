@@ -475,7 +475,7 @@ final class AgentBridge: ObservableObject {
             let query = payload["query"] as? String ?? ""
             let project = (payload["project"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             socket?.send(fd: connection, payload: ["type": "memory_recall_result", "id": payload["id"] as? String ?? "",
-                                                   "text": Memory.shared.agentRecall(query: query, project: project)])
+                                                   "text": Memory.shared.agentRecall(query: query, project: project, first: payload["first"] as? Bool ?? false)])
         case "prompt_ack":
             if (payload["ok"] as? Bool) == false {
                 Log.write("agent bridge: prompt failed: \(payload["error"] as? String ?? "unknown")")

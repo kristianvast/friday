@@ -144,6 +144,7 @@ fn prompts_json(mac: Platform) -> Value {
         "memoryConsolidate": prompts::memory_consolidate(mac),
         "memoryDream": prompts::memory_dream(),
         "memoryLift": prompts::memory_lift(),
+        "memoryProject": prompts::memory_project(),
         "saveItem": prompts::SAVE_ITEM,
         "writer": prompts::writer("__EDIT_RULES__", "__TAP_RULES__"),
         "daySummary": prompts::DAY_SUMMARY,

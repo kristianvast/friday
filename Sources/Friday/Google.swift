@@ -64,18 +64,19 @@ enum Vertex {
     }
 
     static func structured(model: String, instruction: String, prompt: String, images: [Data] = [], files: [(data: Data, mime: String)] = [],
-                           tools: [JSON] = [], timeout: Double = 120) async throws -> JSON {
+                           tools: [JSON] = [], rounds: Int = 2, runTool: ((String, JSON) async -> JSON)? = nil,
+                           timeout: Double = 120) async throws -> JSON {
         let inline = images.map { ($0, "image/jpeg") } + files.map { ($0.data, $0.mime) }
         let parts: [JSON] = [["text": prompt]] + inline.map { ["inlineData": ["mimeType": $0.1, "data": $0.0.base64EncodedString()]] }
         var contents: [JSON] = [["role": "user", "parts": parts]]
         let names = Set(tools.compactMap { $0["name"] as? String })
-        for round in 0...2 {
+        for round in 0...rounds {
             var body: JSON = [
                 "systemInstruction": ["parts": [["text": instruction]]],
                 "contents": contents,
                 "generationConfig": ["responseMimeType": "application/json"],
             ]
-            if round < 2, !tools.isEmpty { body["tools"] = [["functionDeclarations": tools]] }
+            if round < rounds, !tools.isEmpty { body["tools"] = [["functionDeclarations": tools]] }
             let message = content(of: try await generate(model: model, body: body, timeout: timeout)) ?? [:]
             let calls = (message["parts"] as? [JSON] ?? []).compactMap { $0["functionCall"] as? JSON }
             guard !calls.isEmpty else {
@@ -88,11 +89,20 @@ enum Vertex {
             var responses: [JSON] = []
             for call in calls {
                 let name = call["name"] as? String ?? ""
-                let result = names.contains(name) ? await Tools.run(name, call["args"] as? JSON ?? [:]) : ["error": "Unknown tool \(name)"]
+                let args = call["args"] as? JSON ?? [:]
+                let result: JSON
+                if !names.contains(name) {
+                    result = ["error": "Unknown tool \(name)"]
+                } else if let runTool {
+                    result = await runTool(name, args)
+                } else {
+                    result = await Tools.run(name, args)
+                }
                 var response: JSON = ["name": name, "response": result]
                 if let id = call["id"] { response["id"] = id }
                 responses.append(["functionResponse": response])
             }
+            if round + 1 == rounds { responses.append(["text": "No more tool calls: return the JSON answer now."]) }
             contents += [message, ["role": "user", "parts": responses]]
         }
         throw FridayError("Model \(model) kept calling tools.")

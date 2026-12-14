@@ -215,6 +215,10 @@ pub const fn memory_lift() -> &'static str {
     templates::MEMORY_LIFT
 }
 
+pub const fn memory_project() -> &'static str {
+    templates::MEMORY_PROJECT
+}
+
 pub fn writer(edit_rules: &str, tap_rules: &str) -> String {
     templates::writer(edit_rules, tap_rules)
 }

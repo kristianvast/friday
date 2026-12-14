@@ -359,7 +359,7 @@ final class CloudContext: ObservableObject {
                 let kind = (entry["kind"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let title = (entry["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let value = { (key: String) in (entry[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-                let origin = Memory.Origin(source: value("source"), collection: value("collection"), file: value("file"))
+                let origin = Memory.Origin(source: value("source"), collection: value("collection"), file: value("file"), project: value("project"))
                 if let file = origin.file { await download(file) }
                 if Memory.shared.add(kind: kind.isEmpty ? (origin == Memory.Origin() ? "fact" : "saved") : kind, text: text,
                                      title: title.isEmpty ? nil : title, origin: origin == Memory.Origin() ? nil : origin) {
@@ -478,6 +478,7 @@ final class CloudContext: ObservableObject {
             if let source = note.origin?.source { record["source"] = source }
             if let collection = note.origin?.collection { record["collection"] = collection }
             if let file = note.origin?.file { record["file"] = file }
+            if let project = note.origin?.project { record["project"] = project }
             items.append(("note:\(opaque)", record, nil))
         }
         for row in ActivityStore.shared.rows("SELECT level,period_key,summary_text FROM chronicle WHERE level='day' AND is_dirty=0") {
