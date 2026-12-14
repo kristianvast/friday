@@ -150,12 +150,7 @@ pub struct CloudCodingController {
 
 impl fmt::Debug for CloudCodingController {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let running = self
-            .server
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .map(CloudCodingServer::port);
+        let running = self.running_port();
         f.debug_struct("CloudCodingController")
             .field("user_home", &self.user_home)
             .field("port", &self.port)
@@ -186,12 +181,8 @@ impl CloudCodingController {
 
     pub async fn sync_for_signed_in(&self, signed_in: bool) {
         if signed_in {
-            let already_running = self
-                .server
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .is_some();
-            if !already_running {
+            let mut port = self.running_port();
+            if port.is_none() {
                 match CloudCodingServer::start(
                     Arc::clone(&self.account),
                     &self.user_home,
@@ -200,12 +191,19 @@ impl CloudCodingController {
                 .await
                 {
                     Ok(srv) => {
+                        port = Some(srv.port());
                         let mut guard = self.server.lock().unwrap_or_else(PoisonError::into_inner);
                         *guard = Some(srv);
                     }
                     Err(err) => Log::write(&format!("cloud coding: {err}")),
                 }
             }
+            let Some(port) = port else {
+                if let Err(err) = unregister_from_omo(&self.home, &self.user_home).await {
+                    Log::write(&format!("cloud coding: {err}"));
+                }
+                return;
+            };
             let omo = omo_auth::omo_folder(&self.user_home);
             if !omo.is_dir()
                 && desk_locate::installed_location().is_some()
@@ -216,7 +214,7 @@ impl CloudCodingController {
                     omo.display()
                 ));
             }
-            if let Err(err) = register_in_omo(&self.home, &self.user_home, self.port).await {
+            if let Err(err) = register_in_omo(&self.home, &self.user_home, port).await {
                 Log::write(&format!("cloud coding: {err}"));
             }
         } else {
@@ -225,6 +223,14 @@ impl CloudCodingController {
                 Log::write(&format!("cloud coding: {err}"));
             }
         }
+    }
+
+    fn running_port(&self) -> Option<u16> {
+        self.server
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(CloudCodingServer::port)
     }
 
     pub fn stop(&self) {

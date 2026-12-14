@@ -7,6 +7,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
 use crate::account::{Account, AccountError, CloudRequest};
+use crate::log::Log;
 
 use super::wire::{
     ParsedRequest, constant_time_eq, ends_sse_event, parse_route, query_param, read_request,
@@ -21,9 +22,18 @@ pub(super) async fn spawn_server(
     secret: String,
     port: u16,
 ) -> Result<(u16, oneshot::Sender<()>), CloudCodingError> {
-    let listener = TcpListener::bind(("127.0.0.1", port))
-        .await
-        .map_err(|source| CloudCodingError::Bind { port, source })?;
+    let listener = match TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(listener) => listener,
+        Err(err) if port != 0 => {
+            Log::write(&format!(
+                "cloud coding: port {port} unavailable ({err}), using a free port"
+            ));
+            TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|source| CloudCodingError::Bind { port: 0, source })?
+        }
+        Err(source) => return Err(CloudCodingError::Bind { port, source }),
+    };
     let bound_port = listener
         .local_addr()
         .map_err(|source| CloudCodingError::Bind { port, source })?

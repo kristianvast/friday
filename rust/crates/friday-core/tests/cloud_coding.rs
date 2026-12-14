@@ -245,19 +245,23 @@ async fn models_json_and_controller_lifecycle_preserve_other_providers() -> Test
         &models_path,
         json!({ "providers": { "ollama": { "apiKey": "ollama" } } }).to_string(),
     )?;
+    let taken = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+    let taken_port = taken.local_addr()?.port();
     let controller = CloudCodingController::with_paths(
         build_account(&home, &gateway, &token_srv)?,
         home,
         user_home,
-        0,
+        taken_port,
     );
     controller.sync_for_signed_in(true).await;
     let after_in: Value = serde_json::from_slice(&fs::read(&models_path)?)?;
-    assert!(
-        after_in
-            .pointer(&format!("/providers/{PROVIDER}"))
-            .is_some_and(Value::is_object)
-    );
+    let base_url = after_in
+        .pointer(&format!("/providers/{PROVIDER}/baseUrl"))
+        .and_then(Value::as_str)
+        .ok_or("friday-cloud baseUrl")?;
+    let bound_port = Url::parse(base_url)?.port().ok_or("port")?;
+    assert_ne!(bound_port, taken_port);
+    tokio::net::TcpStream::connect(("127.0.0.1", bound_port)).await?;
     controller.sync_for_signed_in(false).await;
     let after_out: Value = serde_json::from_slice(&fs::read(&models_path)?)?;
     assert!(
