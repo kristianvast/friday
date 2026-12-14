@@ -89,6 +89,7 @@ public final class ChatEngine: ObservableObject {
         "description": "Hand this turn to a stronger reasoning model. Call it first, before any other tool and without writing anything, when the request needs careful reasoning, planning, code, math or a long answer.",
     ]
     static let searching = "Searching the web"
+    static let reading = "Reading the page"
     static let creatingImage = "Creating image"
     static let askingQuestion = "Waiting for your answer"
     static let formats = """
@@ -439,7 +440,7 @@ public final class ChatEngine: ObservableObject {
             "systemInstruction": ["parts": [["text": instruction]]],
             "contents": contents,
             "generationConfig": ["thinkingConfig": thinking],
-            "tools": [["googleSearch": [String: Any]()], ["functionDeclarations": declarations]],
+            "tools": [["googleSearch": [String: Any]()], ["urlContext": [String: Any]()], ["functionDeclarations": declarations]],
             "toolConfig": ["includeServerSideToolInvocations": true],
         ]
     }
@@ -476,7 +477,9 @@ public final class ChatEngine: ObservableObject {
     }
 
     private func receive(_ part: [String: Any]) {
-        if part["toolCall"] != nil { note(Self.searching) }
+        if let call = part["toolCall"] as? [String: Any] {
+            note(call["toolType"] as? String == "URL_CONTEXT" ? Self.reading : Self.searching)
+        }
         guard let piece = part["text"] as? String, !piece.isEmpty else { return }
         if part["thought"] as? Bool == true {
             thinkingSince = thinkingSince ?? Date()
@@ -490,17 +493,16 @@ public final class ChatEngine: ObservableObject {
         write(piece)
     }
 
-    private func ground(_ meta: [String: Any]) {
-        let reply = chat.messages.last(where: { $0.id == replyID })
-        let found = Grounding(meta, offset: reply?.sources.count ?? 0)
-        if !found.queries.isEmpty, reply?.actions.contains(Self.searching) != true {
+    private func ground(_ meta: [String: Any], over base: ChatMessage) {
+        let found = Grounding(meta, offset: base.sources.count)
+        if !found.queries.isEmpty, chat.messages.last(where: { $0.id == replyID })?.actions.contains(Self.searching) != true {
             note(Self.searching)
         }
         updateReply { message in
-            message.queries += found.queries.filter { !message.queries.contains($0) }
+            message.queries = base.queries + found.queries.filter { !base.queries.contains($0) }
             let clean = deduplicatedSourcesAndCitations(
-                sources: message.sources + found.sources,
-                citations: message.citations + found.citations
+                sources: base.sources + found.sources,
+                citations: base.citations + found.citations
             )
             message.sources = clean.sources
             message.citations = clean.citations
@@ -601,23 +603,23 @@ public final class ChatEngine: ObservableObject {
             for _ in 0..<8 {
                 let body = try JSONSerialization.data(withJSONObject: request(instruction, contents, declarations, model: current, deep: deep))
                 var parts: [[String: Any]] = []
-                var grounding: [String: Any]?
+                var grounding: [String: Any] = [:]
+                let base = chat.messages.last(where: { $0.id == replyID })
                 for try await event in turns.events(model: current, body: body) {
                     guard let chunk = try JSONSerialization.jsonObject(with: event) as? [String: Any] else { continue }
                     if let error = chunk["error"] as? [String: Any] {
                         throw ChatError(error["message"] as? String ?? "The reply failed")
                     }
                     let candidate = (chunk["candidates"] as? [[String: Any]])?.first
-                    if let meta = candidate?["groundingMetadata"] as? [String: Any], !meta.isEmpty {
-                        grounding = (grounding ?? [:]).merging(meta) { _, new in new }
-                        if !(meta["webSearchQueries"] as? [String] ?? []).isEmpty { note(Self.searching) }
+                    if let meta = candidate?["groundingMetadata"] as? [String: Any], !meta.isEmpty, let base {
+                        grounding.merge(meta) { _, new in new }
+                        ground(grounding, over: base)
                     }
                     let new = (candidate?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
                     parts += new
                     new.forEach(receive)
                 }
                 flush()
-                if let grounding { ground(grounding) }
                 guard !parts.isEmpty else { throw ChatError("Friday returned no answer") }
                 contents.append(["role": "model", "parts": parts])
                 let calls = parts.compactMap { $0["functionCall"] as? [String: Any] }

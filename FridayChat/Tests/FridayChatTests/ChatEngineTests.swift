@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import FridayChat
@@ -100,8 +101,42 @@ func engine(_ turns: ScriptedTurns, model: String? = nil, mode: ChatMode = .thin
     #expect((call.body["toolConfig"] as? [String: Any])?["includeServerSideToolInvocations"] as? Bool == true)
     let tools = call.body["tools"] as? [[String: Any]] ?? []
     #expect(tools.first?["googleSearch"] != nil)
+    #expect(tools.contains { $0["urlContext"] != nil })
     let declared = (tools.last?["functionDeclarations"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
     #expect(declared == ["create_image", "ask_question"])
+}
+
+@MainActor
+@Test func sourcesArriveWhileTheReplyStreams() async throws {
+    let meta: [String: Any] = [
+        "webSearchQueries": ["oslo weather"],
+        "groundingChunks": [
+            ["web": ["uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/a", "title": "yr.no"]],
+            ["web": ["uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/b", "title": "met.no"]],
+        ],
+    ]
+    let turns = ScriptedTurns([[
+        chunk([["toolCall": ["toolType": "URL_CONTEXT"]]]),
+        chunk([["toolCall": ["toolType": "GOOGLE_SEARCH_WEB"]]], grounding: meta),
+        chunk([["text": "Sunny in Oslo."]], grounding: meta),
+    ]])
+    let engine = engine(turns)
+    var sourcesBeforeText = false
+    let watch = engine.$chat.sink { chat in
+        if let reply = chat.messages.last, reply.role != .user, reply.text.isEmpty, !reply.sources.isEmpty {
+            sourcesBeforeText = true
+        }
+    }
+    engine.send("Weather in Oslo?")
+    try await settle(engine)
+    watch.cancel()
+
+    let reply = try #require(engine.chat.messages.last)
+    #expect(sourcesBeforeText)
+    #expect(reply.text == "Sunny in Oslo.")
+    #expect(reply.queries == ["oslo weather"])
+    #expect(reply.sources.map(\.site) == ["yr.no", "met.no"])
+    #expect(reply.actions == ["Reading the page", "Searching the web"])
 }
 
 @MainActor
