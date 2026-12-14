@@ -13,8 +13,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
-    CREATE_NO_WINDOW, DETACHED_PROCESS, OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    TerminateProcess, WaitForSingleObject,
+    CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS, OpenProcess, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
@@ -118,7 +118,7 @@ pub fn schedule_self_cleanup(setup_exe: &Path, install_dir: &Path) -> Result<(),
         format!("/d /c \"ping -n 3 127.0.0.1 >nul & del /f /q \"{setup}\" & rmdir \"{dir}\"\"");
     Command::new("cmd.exe")
         .raw_arg(raw)
-        .creation_flags((CREATE_NO_WINDOW | DETACHED_PROCESS).0)
+        .creation_flags((CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP).0)
         .spawn()
         .map_err(|err| SetupError::Filesystem(format!("could not schedule cleanup: {err}")))?;
     Ok(())
