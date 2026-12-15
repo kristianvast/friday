@@ -28,8 +28,8 @@ Usage: stage-release.sh --out DIR [OPTIONS]
   --linux-binary PATH       Linux friday binary to pack via build-tarball.sh
   --linux-arch ARCH         Linux arch (default: x86_64)
   --version VER             Release version (default: from rust/Cargo.toml)
-  --build NUM               Build number (default: git rev-list --count HEAD)
-  --commit SHA              Commit SHA (default: git rev-parse HEAD)
+  --build NUM               Build number (default: git rev-list --count of --commit, which the app embeds)
+  --commit SHA              Commit the binaries were built from (default: git rev-parse HEAD)
   --base-url URL            Origin base URL for manifest URLs (default: https://friday.vastveit.dev)
   --key PATH                Ed25519 private key PEM (default: env FRIDAY_RELEASE_SIGNING_KEY or Keychain)
 EOF
@@ -119,11 +119,11 @@ fi
 if [ -z "$VERSION" ]; then
   VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$REPO_ROOT/rust/Cargo.toml")"
 fi
-if [ -z "$BUILD_NUM" ]; then
-  BUILD_NUM="$(git -C "$REPO_ROOT" rev-list --count HEAD)"
-fi
 if [ -z "$COMMIT" ]; then
   COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+fi
+if [ -z "$BUILD_NUM" ]; then
+  BUILD_NUM="$(git -C "$REPO_ROOT" rev-list --count "$COMMIT")"
 fi
 SHORT_COMMIT="${COMMIT:0:7}"
 PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

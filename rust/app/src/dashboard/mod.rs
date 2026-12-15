@@ -164,7 +164,16 @@ impl DashboardState {
     }
 
     pub(crate) fn current_build() -> Result<CurrentBuild, friday_updater::UpdaterError> {
-        CurrentBuild::new(env!("CARGO_PKG_VERSION"), 0, "")
+        CurrentBuild::new(
+            env!("CARGO_PKG_VERSION"),
+            env!("FRIDAY_BUILD_NUMBER").parse().unwrap_or(0),
+            "",
+        )
+    }
+
+    /// Only builds from the release workflow take signed releases; a local build would replace itself with one.
+    pub(crate) const fn release_channel() -> bool {
+        matches!(env!("FRIDAY_BUILD_CHANNEL").as_bytes(), b"release")
     }
 }
 

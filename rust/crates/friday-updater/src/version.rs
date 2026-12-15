@@ -122,6 +122,7 @@ pub fn compare_release(
     match candidate_version.cmp(&current.version) {
         Ordering::Greater => UpdateRelation::Newer,
         Ordering::Less => UpdateRelation::Downgrade,
+        Ordering::Equal if current.build == 0 => UpdateRelation::UpToDate,
         Ordering::Equal => match candidate_build.cmp(&current.build) {
             Ordering::Greater => UpdateRelation::Newer,
             Ordering::Equal => UpdateRelation::UpToDate,
