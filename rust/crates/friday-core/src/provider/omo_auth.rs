@@ -130,13 +130,12 @@ pub fn claude_config_from_entry(entry: Option<&Value>, folder: &Path) -> Option<
     None
 }
 
-/// Sets or removes one provider's entry in omo's auth.json, under omo's lock.
+/// Sets or removes one provider's entry in an omo auth.json, under omo's lock.
 pub async fn set_entry(
-    user_home: &Path,
+    file: &Path,
     provider: &str,
     value: Option<Value>,
 ) -> Result<(), ProviderError> {
-    let file = auth_file(user_home);
     let parent = file.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|_| ProviderError::new("Could not save omo's sign-ins."))?;
     let lock = PathBuf::from(format!("{}.lock", file.display()));
@@ -146,7 +145,7 @@ pub async fn set_entry(
             let _removed = fs::remove_dir(&path);
         }
     });
-    let mut auth = match fs::read(&file) {
+    let mut auth = match fs::read(file) {
         Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
             Ok(Value::Object(map)) => map,
             _ => return Err(ProviderError::new("omo's auth.json is not valid JSON.")),
@@ -161,11 +160,7 @@ pub async fn set_entry(
         Some(value) => auth.insert(provider.to_owned(), value),
         None => auth.remove(provider),
     };
-    save(
-        &file,
-        &Value::Object(auth),
-        "Could not save omo's sign-ins.",
-    )
+    save(file, &Value::Object(auth), "Could not save omo's sign-ins.")
 }
 
 pub async fn chatgpt_credentials(

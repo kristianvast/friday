@@ -276,3 +276,43 @@ async fn models_json_and_controller_lifecycle_preserve_other_providers() -> Test
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn casual_copies_get_the_key_and_port_too() -> TestResult {
+    let dir = TempDir::new()?;
+    let home = FridayHome::resolve_with(dir.path().to_str(), None)?;
+    let user_home = dir.path().join("user-home");
+    let models_path = omo_models_file(&user_home);
+    fs::create_dir_all(models_path.parent().ok_or("parent")?)?;
+    let casual = user_home.join(".friday").join("agents").join("casual");
+    fs::create_dir_all(&casual)?;
+    let chatgpt = json!({ "chatgpt-subscription": { "type": "oauth", "access": "a" } });
+    fs::write(casual.join("auth.json"), chatgpt.to_string())?;
+    fs::write(
+        casual.join("models.json"),
+        json!({ "providers": {} }).to_string(),
+    )?;
+
+    assert!(register_in_omo(&home, &user_home, 51234).await?);
+    let auth: Value = serde_json::from_slice(&fs::read(casual.join("auth.json"))?)?;
+    let models: Value = serde_json::from_slice(&fs::read(casual.join("models.json"))?)?;
+    assert_eq!(
+        auth.pointer("/friday-cloud/key").and_then(Value::as_str),
+        Some(ensure_key(&user_home)?.as_str())
+    );
+    assert!(auth.pointer("/chatgpt-subscription").is_some());
+    assert_eq!(
+        models
+            .pointer("/providers/friday-cloud/baseUrl")
+            .and_then(Value::as_str),
+        Some("http://127.0.0.1:51234/v1beta")
+    );
+
+    assert!(unregister_from_omo(&home, &user_home).await?);
+    let auth: Value = serde_json::from_slice(&fs::read(casual.join("auth.json"))?)?;
+    let models: Value = serde_json::from_slice(&fs::read(casual.join("models.json"))?)?;
+    assert!(auth.pointer("/friday-cloud").is_none());
+    assert!(auth.pointer("/chatgpt-subscription").is_some());
+    assert!(models.pointer("/providers/friday-cloud").is_none());
+    Ok(())
+}
