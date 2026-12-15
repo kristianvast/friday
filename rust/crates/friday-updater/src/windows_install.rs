@@ -101,34 +101,40 @@ pub fn build_deferred_setup_command(
     ))
 }
 
+/// `DETACHED_PROCESS` with `CREATE_NO_WINDOW` makes Windows PowerShell exit at once without running
+/// `-Command`; a new process group keeps the hidden helper alive after Friday exits.
 #[cfg(windows)]
-pub fn schedule_deferred_windows_setup(
-    setup: &VerifiedWindowsSetup,
-    options: DeferredWindowsInstallOptions,
-) -> Result<(), UpdaterError> {
+pub(crate) fn spawn_deferred_powershell(script: &str) -> std::io::Result<std::process::Child> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
-    use windows::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
+    use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW};
 
-    let script = build_deferred_setup_command(setup.setup_path(), options)?;
-    let _child = Command::new("powershell")
+    Command::new("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-WindowStyle",
             "Hidden",
             "-Command",
-            &script,
+            script,
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .creation_flags((CREATE_NO_WINDOW | DETACHED_PROCESS).0)
+        .creation_flags((CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP).0)
         .spawn()
-        .map_err(|source| UpdaterError::Io {
-            path: setup.setup_path().to_path_buf(),
-            source,
-        })?;
+}
+
+#[cfg(windows)]
+pub fn schedule_deferred_windows_setup(
+    setup: &VerifiedWindowsSetup,
+    options: DeferredWindowsInstallOptions,
+) -> Result<(), UpdaterError> {
+    let script = build_deferred_setup_command(setup.setup_path(), options)?;
+    let _child = spawn_deferred_powershell(&script).map_err(|source| UpdaterError::Io {
+        path: setup.setup_path().to_path_buf(),
+        source,
+    })?;
     Ok(())
 }
 
