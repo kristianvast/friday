@@ -27,7 +27,7 @@ export const releaseMail = (notes: ReleaseNotes, unsubscribe: string) => mail({
   intro: notes.intro,
   art,
   extras: {
-    hero: `${assets}/neon.jpg`, eyes: `${assets}/eyes.gif`, dot: `${assets}/dot.gif`,
+    eyes: `${assets}/eyes.gif`, dot: `${assets}/dot.gif`,
     grid: { light: `${assets}/grid-light.png`, dark: `${assets}/grid-dark.png` },
   },
   cards: [{

@@ -124,18 +124,6 @@ await $`ffmpeg -loglevel error -y -framerate 1.4 -i ${`${frames}/dot%d.png`} -vf
 manifest.eyes = { w: 112, h: 64 };
 manifest.dot = { w: 4, h: 4 };
 
-{
-  await using view = new Bun.WebView({ width: 1200, height: 700 });
-  await view.navigate(`${base}/contact/`);
-  for (let i = 0; i < 80 && !await view.evaluate(`document.documentElement.hasAttribute("data-ready")`); i++) await Bun.sleep(250);
-  await view.evaluate(`(() => { document.querySelectorAll("main, .header, .footer, .menu, .preloader, .page-scroll").forEach((el) => el.style.visibility = "hidden"); document.querySelector("#app canvas").style.opacity = "1"; return true; })()`);
-  await Bun.sleep(1500);
-  await Bun.write(`${frames}/neon.png`, await view.screenshot());
-}
-const neonFilter = "crop=1680:1240:100:30,curves=all='0/0 0.3/0.78 1/1',eq=saturation=1.6,scale=1120:826";
-await $`ffmpeg -loglevel error -y -i ${frames}/neon.png -vf ${neonFilter} -q:v 3 ${out}/neon.jpg`;
-manifest.neon = { w: 560, h: 413 };
-
 await Bun.write(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 await $`rm -rf ${frames}`;
 server.stop(true);

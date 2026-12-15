@@ -10,7 +10,7 @@ const font = "font-family:Doto,ui-monospace,SFMono-Regular,Menlo,Consolas,monosp
 const repo = "https://github.com/kristianvast/friday";
 
 export type Art = (kind: string, text: string) => string | undefined;
-export type Extras = { hero: string; eyes: string; dot: string; grid: { light: string; dark: string } };
+export type Extras = { eyes: string; dot: string; grid: { light: string; dark: string } };
 type Button = { label: string; href: string };
 type Card = {
   heading?: string; lines: string[]; items?: { title: string; text: string }[];
@@ -82,7 +82,6 @@ ${card.link ? linkBox(card.link) : ""}
 <td>${art("logo", "Friday") ? linked(site, art("logo", "Friday")!) : `<span style="${font};font-size:16px;font-weight:900">${anchor("Friday", site, "ink")}</span>`}</td>
 <td align="right">${art("nav", "Get Friday") ? linked(`${site}/contact/`, art("nav", "Get Friday")!) : `<span style="${font};font-size:13px;font-weight:700">${anchor("Get Friday", `${site}/contact/`, "ink")}</span>`}${extras ? `<img src="${extras.dot}" width="4" height="4" alt="" style="display:inline-block;border:0;vertical-align:middle;margin-left:4px">` : ""}</td>
 </tr></table></td></tr>
-${extras ? `<tr><td style="padding-bottom:30px"><img src="${extras.hero}" width="560" alt="Friday's neon sign wall: Mail, Notes, Finder, Calendar, Safari, Terminal, Music, Xcode" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:6px"></td></tr>` : ""}
 <tr><td style="padding:0 4px 30px">
 ${extras ? `<img src="${extras.eyes}" width="112" height="64" alt="Friday's eyes" style="display:block;border:0;border-radius:10px;margin:0 0 20px">` : ""}
 ${art("title", input.title) ?? `<h1 class="ink glow" style="margin:0;${font};font-size:38px;font-weight:900;line-height:1.1;letter-spacing:-.07em;word-spacing:-.12em;color:#050505">${escape(input.title)}</h1>`}
