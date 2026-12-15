@@ -147,7 +147,7 @@ cp "$BIN" "$APP/Contents/MacOS/Friday"
 for bundle in "$(dirname "$BIN")"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
-cp site-v2/fonts/Doto-latin.woff2 site-v2/fonts/Doto-OFL.txt "$APP/Contents/Resources/"
+cp site-v2/fonts/Doto-latin.woff2 site-v2/fonts/Doto-OFL.txt connectors/omo/friday-connector.ts "$APP/Contents/Resources/"
 [ -f CLA.md ] && cp CLA.md "$APP/Contents/Resources/CLA.md"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"

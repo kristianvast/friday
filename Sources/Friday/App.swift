@@ -126,7 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Connections.shared.start()
         AgentBridge.shared.mirror = { Subagents.shared.mirror($0) }
         AgentBridge.shared.start(state: agent.state)
-        onDefault({ Config.agentBridgeEnabled }) { AgentBridge.shared.listen($0) }
+        onDefault({ Config.agentBridgeEnabled }) {
+            AgentBridge.shared.listen($0)
+            MCPRegistration.syncOmoConnector(enabled: $0)
+        }
         AgentBridge.shared.$sessions
             .receive(on: RunLoop.main)
             .sink { Subagents.shared.syncWorkingSessions($0) }

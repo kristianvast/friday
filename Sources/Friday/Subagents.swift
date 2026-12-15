@@ -433,6 +433,7 @@ final class OmoInstaller: ObservableObject {
         }
         if (result.succeeded || update) && FridayAgents.omoInstalled {
             do { try MCPRegistration.registerAll() } catch { Log.write("mcp registration: \(error.localizedDescription)") }
+            MCPRegistration.syncOmoConnector(enabled: Config.agentBridgeEnabled)
             status = "Installed."
             onProgress?(status)
             return true

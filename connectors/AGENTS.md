@@ -3,7 +3,7 @@
 Agent-side clients that put interactive coding-agent sessions on Friday's Agent Bridge (turn finishes, questions answered from the Mac or iPhone, follow-up prompts). Own runtime (TypeScript on Bun/Node) and its own wire contract, so it has its own file (score ~9, distinct domain). Protocol: `docs/agent-bridge.md`; Friday's side: `Sources/Friday/AgentBridge.swift`.
 
 ## STRUCTURE
-- `omo/friday-connector.ts` (~820 lines): omo / pi-coding-agent extension, default export `fridayConnector(pi)`; works in the omo TUI and the OmO desktop app.
+- `omo/friday-connector.ts` (~820 lines): omo / pi-coding-agent extension, default export `fridayConnector(pi)`; works in the omo TUI and the OmO desktop app. `scripts/bundle.sh` copies it into Friday.app's Resources, and `MCPRegistration.syncOmoConnector` writes it to `~/.omo/agent/extensions/friday-connector.ts` while omo is installed and Agent Sessions is on (at launch, on toggle, after the Extensions page installs omo), so a change here reaches users with the next Friday release.
 - `omo/friday-connector.test.ts`: `bun:test` suite (5 tests).
 - The Claude Code connector is NOT here: it is `Sources/Friday/ClaudeConnector/`, a mod Friday installs into `~/.claude/skills/friday-connector` while the Claude Code skill is on, sending one-shot messages through `Friday --agent-relay <socket>`.
 

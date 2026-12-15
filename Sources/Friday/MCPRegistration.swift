@@ -54,6 +54,16 @@ enum MCPRegistration {
         }
     }
 
+    static func syncOmoConnector(enabled: Bool) {
+        guard let source = Bundle.main.url(forResource: "friday-connector", withExtension: "ts") else { return }
+        do {
+            let data = enabled && FridayAgents.omoInstalled ? try Data(contentsOf: source) : nil
+            try write(data, to: userHome.appendingPathComponent(".omo/agent/extensions/friday-connector.ts"))
+        } catch {
+            Log.write("omo connector: \(error.localizedDescription)")
+        }
+    }
+
     static func registerAll() throws { try update(register: true) }
     static func unregisterAll() throws { try update(register: false) }
 
