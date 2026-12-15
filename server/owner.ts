@@ -45,8 +45,9 @@ export async function withMailFiles<T>(message: Mail, use: (html: string, text: 
   }
 }
 
-export const sendWithCli = (to: string, message: Mail) => withMailFiles(message, async (html, text) => {
-  const sent = await $`resend emails send --json --from ${sender} --to ${to} --reply-to ${replyTo} --subject ${message.subject} --html-file ${html} --text-file ${text}`.nothrow().quiet();
+export const sendWithCli = (to: string, message: Mail, attachments: string[] = []) => withMailFiles(message, async (html, text) => {
+  const inline = attachments.length ? ["--attachment", ...attachments] : [];
+  const sent = await $`resend emails send --json --from ${sender} --to ${to} --reply-to ${replyTo} --subject ${message.subject} --html-file ${html} --text-file ${text} ${inline}`.nothrow().quiet();
   if (sent.exitCode !== 0) throw new Error(sent.stderr.toString().trim() || sent.stdout.toString().trim());
   return (JSON.parse(sent.stdout.toString()) as { id: string }).id;
 });

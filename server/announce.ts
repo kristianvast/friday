@@ -1,12 +1,14 @@
 import { $ } from "bun";
 import { homedir } from "node:os";
-import { releaseMail, sender, type ReleaseNotes } from "./email";
+import { sender, type Mail } from "./email";
 import { listInvites, ownerHeaders, project, replyTo, sendWithCli, withMailFiles } from "./owner";
+import { assets, releaseMail, type ReleaseNotes } from "./release-mail";
 
 const dir = process.env.FRIDAY_RELEASE_LOGS ?? `${homedir()}/Library/Logs/Friday/releases`;
 const previewTo = process.env.ANNOUNCE_PREVIEW_TO ?? replyTo;
 const model = process.env.ANNOUNCE_MODEL ?? "gemini-4-neon";
 const segmentName = "Friday users";
+const assetDir = new URL("../site-v2/media/mail", import.meta.url).pathname;
 type Draft = ReleaseNotes & { build: number; commit: string; since: string };
 
 const writer = `You write Friday's release email to its users. Friday is an open source assistant for Mac, Windows, Linux and iPhone: it talks with you, looks at your screen when asked, writes in any text field, draws to explain things, does tasks in your apps and remembers your context. Its hosted service is Friday Cloud; never name a model, AI lab or cloud vendor.
@@ -78,9 +80,16 @@ async function draft(since?: string) {
   await preview(path);
 }
 
+function inlineImages(message: Mail) {
+  const names = [...new Set(message.html.split(`${assets}/`).slice(1).map((part) => part.match(/^[\w.-]+/)![0]))];
+  const html = message.html.replaceAll(`${assets}/`, "cid:");
+  return { message: { ...message, html }, attachments: names.map((name) => `${assetDir}/${name};cid=${name}`) };
+}
+
 async function preview(path: string) {
   const draft = await readDraft(path);
-  const id = await sendWithCli(previewTo, releaseMail(draft, "#"));
+  const { message, attachments } = inlineImages(releaseMail(draft, "#"));
+  const id = await sendWithCli(previewTo, message, attachments);
   console.log(`Preview of build ${draft.build} sent to ${previewTo} (${id}). Draft: ${path}`);
   console.log(`After editing it: bun server/announce.ts preview ${path}`);
   console.log(`Send to everyone: bun server/announce.ts send ${path}`);
@@ -98,6 +107,10 @@ async function resend(args: string[]): Promise<any> {
 
 async function send(path: string) {
   const draft = await readDraft(path);
+  const live = await fetch(`${assets}/manifest.json`).then((reply) => reply.ok ? reply.text() : "");
+  if (live !== await Bun.file(`${assetDir}/manifest.json`).text()) {
+    throw new Error(`The email's images at ${assets} do not match this checkout yet. Publish with scripts/release.sh first.`);
+  }
   const emails = new Set((await listInvites(await ownerHeaders())).map((row) => row.email.toLowerCase()).filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)));
   const segments = await resend(["segments", "list"]) as { data: { id: string; name: string }[] };
   const segment: string = segments.data.find((item) => item.name === segmentName)?.id ?? (await resend(["segments", "create", "--name", segmentName])).id;

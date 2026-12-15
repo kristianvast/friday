@@ -7,75 +7,95 @@ export type Mail = { readonly subject: string; readonly html: string; readonly t
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const font = "font-family:Doto,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-transform:uppercase";
-const soft = "rgba(255,255,255,.7)";
-const dim = "rgba(255,255,255,.55)";
 const repo = "https://github.com/kristianvast/friday";
 
+export type Art = (kind: string, text: string) => string | undefined;
+export type Extras = { hero: string; eyes: string; dot: string; grid: { light: string; dark: string } };
 type Button = { label: string; href: string };
 type Card = {
   heading?: string; lines: string[]; items?: { title: string; text: string }[];
   buttons: Button[]; after: string[]; link?: string;
 };
 
-function mail(input: {
-  subject: string; preview: string; title: string; intro?: string; hero?: boolean; cards: Card[]; unsubscribe?: string;
+export function mail(input: {
+  subject: string; preview: string; title: string; intro?: string; cards: Card[]; unsubscribe?: string;
+  art?: Art; extras?: Extras;
 }): Mail {
-  const paragraph = (text: string, size: number, color: string, weight: number, margin = "0 0 14px") =>
-    `<p style="margin:${margin};${font};font-size:${size}px;font-weight:${weight};line-height:1.4;letter-spacing:.02em;color:${color}">${escape(text)}</p>`;
-  const anchor = (label: string, href: string, color: string) =>
-    `<a href="${escape(href)}" style="color:${color};text-decoration:none">${escape(label)}</a>`;
-  const button = ({ label, href }: Button) =>
-    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px"><tr><td style="background:#ffffff;border-radius:5px"><a href="${escape(href)}" style="display:inline-block;padding:9px 12px;${font};font-size:14px;font-weight:900;line-height:1;color:#000000;text-decoration:none">${escape(label)}</a></td></tr></table>`;
-  const item = ({ title, text }: { title: string; text: string }, index: number) =>
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr>
-<td valign="top" width="66" style="${font};font-size:40px;font-weight:900;line-height:.8;letter-spacing:-.07em;color:#ffffff">${String(index + 1).padStart(2, "0")}</td>
-<td valign="top">${paragraph(title, 16, "#ffffff", 800, "0 0 6px")}${paragraph(text, 13, dim, 700, "0")}</td>
+  const art = input.art ?? (() => undefined);
+  const paragraph = (text: string, size: number, tone: "ink" | "soft" | "dim", weight: number, margin = "0 0 14px", glow = false) =>
+    `<p class="${tone}${glow ? " glow" : ""}" style="margin:${margin};${font};font-size:${size}px;font-weight:${weight};line-height:1.4;letter-spacing:.02em;color:${{ ink: "#050505", soft: "#4d4d4d", dim: "#737373" }[tone]}">${escape(text)}</p>`;
+  const anchor = (label: string, href: string, tone: "ink" | "dim") =>
+    `<a class="${tone}" href="${escape(href)}" style="color:${tone === "ink" ? "#050505" : "#737373"};text-decoration:none">${escape(label)}</a>`;
+  const linked = (href: string, inner: string) => `<a href="${escape(href)}" style="text-decoration:none">${inner}</a>`;
+  const button = ({ label, href }: Button) => `<div style="margin:0 0 12px">${art("button", label) ? linked(href, art("button", label)!)
+    : `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="btn" style="background:#050505;border-radius:5px"><a class="btnt" href="${escape(href)}" style="display:inline-block;padding:9px 12px;${font};font-size:14px;font-weight:900;line-height:1;color:#ffffff;text-decoration:none">${escape(label)}</a></td></tr></table>`}</div>`;
+  const item = ({ title, text }: { title: string; text: string }, index: number) => {
+    const number = String(index + 1).padStart(2, "0");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr>
+<td valign="top" width="76">${art("number", number) ?? `<span class="ink" style="${font};font-size:40px;font-weight:900;line-height:.8;letter-spacing:-.07em;color:#050505">${number}</span>`}</td>
+<td valign="top" style="padding-top:4px">${paragraph(title, 16, "ink", 800, "0 0 6px", true)}${paragraph(text, 13, "dim", 700, "0")}</td>
 </tr></table>`;
+  };
   const linkBox = (link: string) =>
-    `<p style="margin:10px 0 0;padding:8px 11px;border:1px solid rgba(255,255,255,.5);border-radius:5px;background:#000000;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:700;line-height:1.35;word-break:break-all">${anchor(link, link, "#ffffff")}</p>`;
-  const card = (card: Card) => `<tr><td style="border:1px solid rgba(255,255,255,.5);border-radius:48px;padding:44px 36px 30px">
-${card.heading ? paragraph(card.heading, 22, "#ffffff", 900, "0 0 18px") : ""}
-${card.lines.map((line) => paragraph(line, 15, soft, 700)).join("\n")}
+    `<p class="box" style="margin:10px 0 0;padding:8px 11px;border:1px solid #999999;border-radius:5px;background:#f2f2f2;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:700;line-height:1.35;word-break:break-all">${anchor(link, link, "ink")}</p>`;
+  const card = (card: Card) => `<tr><td class="card" style="background:#ffffff;border:1px solid #999999;border-radius:48px;padding:44px 36px 30px">
+${card.heading ? art("heading", card.heading) ? `<div style="margin:0 0 16px">${art("heading", card.heading)}</div>` : paragraph(card.heading, 22, "ink", 900, "0 0 18px", true) : ""}
+${card.lines.map((line) => paragraph(line, 15, "soft", 700)).join("\n")}
 ${card.items?.length ? `<div style="height:12px"></div>${card.items.map(item).join("\n")}` : ""}
 ${card.buttons.length ? `<div style="height:8px"></div>${card.buttons.map(button).join("\n")}` : ""}
-${card.after.map((line) => paragraph(line, 12, dim, 700, "6px 0 8px")).join("\n")}
+${card.after.map((line) => paragraph(line, 12, "dim", 700, "6px 0 8px")).join("\n")}
 ${card.link ? linkBox(card.link) : ""}
 </td></tr>`;
   const links = [["Source", repo], ["Contributing", `${repo}/blob/main/CONTRIBUTING.md`], ["Issues", `${repo}/issues`]]
-    .map(([label, href]) => `<a href="${href}" style="color:#ffffff;text-decoration:none;white-space:nowrap"><span style="color:${dim}">&gt;</span>&nbsp;${label}</a>`)
+    .map(([label, href]) => art("link", label) ? linked(href, art("link", label)!)
+      : `<a class="ink" href="${href}" style="color:#050505;text-decoration:none;white-space:nowrap"><span class="dim" style="color:#737373">&gt;</span>&nbsp;${label}</a>`)
     .join("&nbsp; &nbsp; &nbsp;");
+  const extras = input.extras;
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="supported-color-schemes" content="dark">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>${escape(input.subject)}</title>
-<style>@font-face{font-family:Doto;src:url(${site}/fonts/Doto-latin.woff2) format("woff2");font-weight:100 900}</style>
+<style>
+@font-face{font-family:Doto;src:url(${site}/fonts/Doto-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+@media (prefers-color-scheme:dark){
+.bg{background-color:#050505!important${extras ? `;background-image:url(${extras.grid.dark})!important` : ""}}
+.card{background:#050505!important;border-color:rgba(255,255,255,.5)!important}
+.ink{color:#ffffff!important}.soft{color:rgba(255,255,255,.7)!important}.dim{color:rgba(255,255,255,.55)!important}
+.glow{text-shadow:0 0 6px rgba(230,230,230,.7)}
+.btn{background:#ffffff!important}.btnt{color:#000000!important}
+.box{background:#000000!important;border-color:rgba(255,255,255,.5)!important}
+.l{display:none!important}.d{display:inline-block!important}
+}
+</style>
 </head>
-<body style="margin:0;padding:0;background:#050505">
+<body class="bg" style="margin:0;padding:0;background:#ffffff">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escape(input.preview)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#050505">
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" style="background-color:#ffffff${extras ? `;background-image:url(${extras.grid.light})` : ""}">
 <tr><td align="center" style="padding:28px 16px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding:0 4px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="${font};font-size:16px;font-weight:900;letter-spacing:.02em">${anchor("Friday", site, "#ffffff")}</td>
-<td align="right" style="${font};font-size:13px;font-weight:700">${anchor("Get Friday", `${site}/contact/`, "#ffffff")}&nbsp;<span style="display:inline-block;width:4px;height:4px;background:#adfaa7;vertical-align:middle"></span></td>
+<td>${art("logo", "Friday") ? linked(site, art("logo", "Friday")!) : `<span style="${font};font-size:16px;font-weight:900">${anchor("Friday", site, "ink")}</span>`}</td>
+<td align="right">${art("nav", "Get Friday") ? linked(`${site}/contact/`, art("nav", "Get Friday")!) : `<span style="${font};font-size:13px;font-weight:700">${anchor("Get Friday", `${site}/contact/`, "ink")}</span>`}${extras ? `<img src="${extras.dot}" width="4" height="4" alt="" style="display:inline-block;border:0;vertical-align:middle;margin-left:4px">` : ""}</td>
 </tr></table></td></tr>
-${input.hero ? `<tr><td style="padding-bottom:30px"><img src="${site}/media/last.jpg" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>` : ""}
+${extras ? `<tr><td style="padding-bottom:30px"><img src="${extras.hero}" width="560" alt="Friday's neon sign wall: Mail, Notes, Finder, Calendar, Safari, Terminal, Music, Xcode" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:6px"></td></tr>` : ""}
 <tr><td style="padding:0 4px 30px">
-<h1 style="margin:0;${font};font-size:38px;font-weight:900;line-height:1.1;letter-spacing:-.07em;word-spacing:-.12em;color:#ffffff">( ${escape(input.title)} )</h1>
-${input.intro ? paragraph(input.intro, 16, "#ffffff", 800, "12px 0 0") : ""}
+${extras ? `<img src="${extras.eyes}" width="112" height="64" alt="Friday's eyes" style="display:block;border:0;border-radius:10px;margin:0 0 20px">` : ""}
+${art("title", input.title) ?? `<h1 class="ink glow" style="margin:0;${font};font-size:38px;font-weight:900;line-height:1.1;letter-spacing:-.07em;word-spacing:-.12em;color:#050505">${escape(input.title)}</h1>`}
+${input.intro ? paragraph(input.intro, 16, "ink", 800, "12px 0 0") : ""}
 </td></tr>
 ${input.cards.map(card).join('\n<tr><td style="height:22px"></td></tr>\n')}
 <tr><td align="center" style="padding:34px 0 0;${font};font-size:13px;font-weight:700;line-height:2">${links}</td></tr>
 <tr><td style="padding:40px 4px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="${font};font-size:11px;font-weight:700">${anchor("Privacy policy", `${site}/privacy/`, dim)}</td>
-<td align="center" style="${font};font-size:11px;font-weight:700;color:${dim}">Friday is open source</td>
-<td align="right" style="${font};font-size:11px;font-weight:700;color:${dim}">&copy;${new Date().getUTCFullYear()}</td>
+<td style="${font};font-size:11px;font-weight:700">${anchor("Privacy policy", `${site}/privacy/`, "dim")}</td>
+<td align="center" class="dim" style="${font};font-size:11px;font-weight:700;color:#737373">Friday is open source</td>
+<td align="right" class="dim" style="${font};font-size:11px;font-weight:700;color:#737373">&copy;${new Date().getUTCFullYear()}</td>
 </tr></table></td></tr>
-${input.unsubscribe ? `<tr><td align="center" style="padding-top:18px;${font};font-size:11px;font-weight:700">${anchor("Unsubscribe", input.unsubscribe, dim)}</td></tr>` : ""}
+${input.unsubscribe ? `<tr><td align="center" style="padding-top:18px;${font};font-size:11px;font-weight:700">${anchor("Unsubscribe", input.unsubscribe, "dim")}</td></tr>` : ""}
 </table>
 </td></tr>
 </table>
@@ -96,7 +116,7 @@ ${input.unsubscribe ? `<tr><td align="center" style="padding-top:18px;${font};fo
 export const signInMail = (email: string, link: string) => mail({
   subject: "Sign in to Friday",
   preview: "Your Friday sign-in link.",
-  title: "Sign in",
+  title: "( Sign in )",
   cards: [{
     lines: [`Tap below to sign in as ${email}.`],
     buttons: [{ label: "Sign in", href: link }],
@@ -108,7 +128,7 @@ export const signInMail = (email: string, link: string) => mail({
 export const inviteMail = (email: string, inviter?: string) => mail({
   subject: inviter ? `${inviter} invited you to Friday` : "You're in: Friday Cloud is ready",
   preview: inviter ? `${inviter} invited you to Friday Cloud.` : "Friday Cloud is on for your account.",
-  title: "You're in",
+  title: "( You're in )",
   cards: [{
     lines: [
       inviter ? `${inviter} invited you to Friday. Friday Cloud is on for ${email}.` : `Friday Cloud is on for ${email}.`,
@@ -118,34 +138,6 @@ export const inviteMail = (email: string, inviter?: string) => mail({
     after: [inviter ? `Reply to this email to reach ${inviter}.` : "Questions? Reply to this email."],
     link: `${site}/contact/`,
   }],
-});
-
-export type ReleaseNotes = {
-  subject: string; preview: string; intro: string; why: string;
-  changes: { title: string; text: string }[]; how: string;
-};
-
-export const releaseMail = (notes: ReleaseNotes, unsubscribe: string) => mail({
-  subject: notes.subject,
-  preview: notes.preview,
-  title: "What's new",
-  intro: notes.intro,
-  hero: true,
-  cards: [{
-    lines: [notes.why],
-    items: notes.changes,
-    buttons: [{ label: "Get Friday", href: `${site}/contact/` }],
-    after: [notes.how, "Friday updates itself when Update automatically is on. If not, open Dashboard, then Updates, and choose Download & Install."],
-  }, {
-    heading: "Build it with us",
-    lines: [
-      "Friday is open source, and we want contributors. Pull the code and change whatever you like.",
-      "One prompt has your coding agent set up your own copy, ask what you want changed or added, build it, and help you send it back as a pull request.",
-    ],
-    buttons: [{ label: "1  Open in Friday Chat", href: `${site}/contribute/?open` }, { label: "2  Copy the prompt", href: `${site}/contribute/` }],
-    after: ["No Friday Chat yet? Install Friday Agents from Friday's Extensions page, or paste the prompt into any coding agent."],
-  }],
-  unsubscribe,
 });
 
 export async function signInLink(project: string, email: string, continueUrl: string) {
