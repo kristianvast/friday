@@ -6,7 +6,10 @@ export const sender = process.env.EMAIL_FROM ?? "Friday <friday@vastveit.dev>";
 export type Mail = { readonly subject: string; readonly html: string; readonly text: string };
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const type = "font-family:Doto,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-transform:uppercase";
+const font = "font-family:Doto,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-transform:uppercase";
+const soft = "rgba(255,255,255,.7)";
+const dim = "rgba(255,255,255,.55)";
+const repo = "https://github.com/kristianvast/friday";
 
 type Button = { label: string; href: string };
 type Card = {
@@ -14,22 +17,33 @@ type Card = {
   buttons: Button[]; after: string[]; link?: string;
 };
 
-function mail(input: { subject: string; preview: string; title: string; cards: Card[]; unsubscribe?: string }): Mail {
-  const paragraph = (text: string, size: number, color: string, weight = 400, margin = "0 0 14px") =>
-    `<p style="margin:${margin};${type};font-size:${size}px;font-weight:${weight};line-height:1.55;letter-spacing:.03em;color:${color};text-align:center">${escape(text)}</p>`;
-  const button = ({ label, href }: Button) => `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:22px auto 26px">
-<tr><td style="background:#ffffff;border-radius:5px"><a href="${escape(href)}" style="display:inline-block;padding:15px 26px;${type};font-size:14px;font-weight:900;letter-spacing:.06em;color:#000000;text-decoration:none">&gt;&nbsp; ${escape(label)} &nbsp;&lt;</a></td></tr>
-</table>`;
-  const card = (card: Card) => `<tr><td style="border:1px solid #808080;border-radius:40px;padding:40px 32px 30px">
-${card.heading ? paragraph(card.heading, 18, "#ffffff", 900) : ""}
-${card.lines.map((line) => paragraph(line, 13, "#b3b3b3")).join("\n")}
-${(card.items ?? []).map((item) => paragraph(item.title, 13, "#ffffff", 900, "22px 0 4px") + paragraph(item.text, 13, "#b3b3b3")).join("\n")}
-${card.buttons.map(button).join("\n")}
-${card.after.map((line) => paragraph(line, 11, "#8c8c8c")).join("\n")}
-${card.link ? `<p style="margin:6px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;line-height:1.5;color:#666666;text-align:center;word-break:break-all"><a href="${escape(card.link)}" style="color:#666666">${escape(card.link)}</a></p>` : ""}
+function mail(input: {
+  subject: string; preview: string; title: string; intro?: string; hero?: boolean; cards: Card[]; unsubscribe?: string;
+}): Mail {
+  const paragraph = (text: string, size: number, color: string, weight: number, margin = "0 0 14px") =>
+    `<p style="margin:${margin};${font};font-size:${size}px;font-weight:${weight};line-height:1.4;letter-spacing:.02em;color:${color}">${escape(text)}</p>`;
+  const anchor = (label: string, href: string, color: string) =>
+    `<a href="${escape(href)}" style="color:${color};text-decoration:none">${escape(label)}</a>`;
+  const button = ({ label, href }: Button) =>
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px"><tr><td style="background:#ffffff;border-radius:5px"><a href="${escape(href)}" style="display:inline-block;padding:9px 12px;${font};font-size:14px;font-weight:900;line-height:1;color:#000000;text-decoration:none">${escape(label)}</a></td></tr></table>`;
+  const item = ({ title, text }: { title: string; text: string }, index: number) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr>
+<td valign="top" width="66" style="${font};font-size:40px;font-weight:900;line-height:.8;letter-spacing:-.07em;color:#ffffff">${String(index + 1).padStart(2, "0")}</td>
+<td valign="top">${paragraph(title, 16, "#ffffff", 800, "0 0 6px")}${paragraph(text, 13, dim, 700, "0")}</td>
+</tr></table>`;
+  const linkBox = (link: string) =>
+    `<p style="margin:10px 0 0;padding:8px 11px;border:1px solid rgba(255,255,255,.5);border-radius:5px;background:#000000;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:700;line-height:1.35;word-break:break-all">${anchor(link, link, "#ffffff")}</p>`;
+  const card = (card: Card) => `<tr><td style="border:1px solid rgba(255,255,255,.5);border-radius:48px;padding:44px 36px 30px">
+${card.heading ? paragraph(card.heading, 22, "#ffffff", 900, "0 0 18px") : ""}
+${card.lines.map((line) => paragraph(line, 15, soft, 700)).join("\n")}
+${card.items?.length ? `<div style="height:12px"></div>${card.items.map(item).join("\n")}` : ""}
+${card.buttons.length ? `<div style="height:8px"></div>${card.buttons.map(button).join("\n")}` : ""}
+${card.after.map((line) => paragraph(line, 12, dim, 700, "6px 0 8px")).join("\n")}
+${card.link ? linkBox(card.link) : ""}
 </td></tr>`;
-  const footer = (text: string, href: string) =>
-    `<a href="${escape(href)}" style="color:#999999;text-decoration:none">${escape(text)}</a>`;
+  const links = [["Source", repo], ["Contributing", `${repo}/blob/main/CONTRIBUTING.md`], ["Issues", `${repo}/issues`]]
+    .map(([label, href]) => `<a href="${href}" style="color:#ffffff;text-decoration:none;white-space:nowrap"><span style="color:${dim}">&gt;</span>&nbsp;${label}</a>`)
+    .join("&nbsp; &nbsp; &nbsp;");
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -43,21 +57,34 @@ ${card.link ? `<p style="margin:6px 0 0;font-family:ui-monospace,Menlo,Consolas,
 <body style="margin:0;padding:0;background:#050505">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escape(input.preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#050505">
-<tr><td align="center" style="padding:48px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
-<tr><td align="center" style="padding-bottom:26px"><img src="${site}/media/mail-icon.png" width="48" height="48" alt="Friday" style="display:block;border:0;border-radius:11px"></td></tr>
-<tr><td align="center" style="padding-bottom:28px;${type};font-size:30px;font-weight:900;line-height:1.1;letter-spacing:.05em;color:#ffffff">${escape(input.title)}</td></tr>
-${input.cards.map(card).join('\n<tr><td style="height:20px"></td></tr>\n')}
-<tr><td align="center" style="padding-top:24px;${type};font-size:11px;letter-spacing:.05em">${footer("friday.vastveit.dev", site)}${input.unsubscribe ? ` &nbsp;·&nbsp; ${footer("Unsubscribe", input.unsubscribe)}` : ""}</td></tr>
+<tr><td align="center" style="padding:28px 16px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="padding:0 4px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="${font};font-size:16px;font-weight:900;letter-spacing:.02em">${anchor("Friday", site, "#ffffff")}</td>
+<td align="right" style="${font};font-size:13px;font-weight:700">${anchor("Get Friday", `${site}/contact/`, "#ffffff")}&nbsp;<span style="display:inline-block;width:4px;height:4px;background:#adfaa7;vertical-align:middle"></span></td>
+</tr></table></td></tr>
+${input.hero ? `<tr><td style="padding-bottom:30px"><img src="${site}/media/last.jpg" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>` : ""}
+<tr><td style="padding:0 4px 30px">
+<h1 style="margin:0;${font};font-size:38px;font-weight:900;line-height:1.1;letter-spacing:-.07em;word-spacing:-.12em;color:#ffffff">( ${escape(input.title)} )</h1>
+${input.intro ? paragraph(input.intro, 16, "#ffffff", 800, "12px 0 0") : ""}
+</td></tr>
+${input.cards.map(card).join('\n<tr><td style="height:22px"></td></tr>\n')}
+<tr><td align="center" style="padding:34px 0 0;${font};font-size:13px;font-weight:700;line-height:2">${links}</td></tr>
+<tr><td style="padding:40px 4px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="${font};font-size:11px;font-weight:700">${anchor("Privacy policy", `${site}/privacy/`, dim)}</td>
+<td align="center" style="${font};font-size:11px;font-weight:700;color:${dim}">Friday is open source</td>
+<td align="right" style="${font};font-size:11px;font-weight:700;color:${dim}">&copy;${new Date().getUTCFullYear()}</td>
+</tr></table></td></tr>
+${input.unsubscribe ? `<tr><td align="center" style="padding-top:18px;${font};font-size:11px;font-weight:700">${anchor("Unsubscribe", input.unsubscribe, dim)}</td></tr>` : ""}
 </table>
 </td></tr>
 </table>
 </body>
 </html>`;
-  const text = [input.title, "", ...input.cards.flatMap((card) => [
+  const text = [input.title, "", ...input.intro ? [input.intro, ""] : [], ...input.cards.flatMap((card) => [
     ...card.heading ? [card.heading, ""] : [],
     ...card.lines,
-    ...(card.items ?? []).map((item) => `- ${item.title}: ${item.text}`),
+    ...(card.items ?? []).map((item, index) => `${index + 1}. ${item.title}: ${item.text}`),
     "",
     ...card.buttons.map((button) => `${button.label}: ${button.href}`),
     "",
@@ -69,7 +96,7 @@ ${input.cards.map(card).join('\n<tr><td style="height:20px"></td></tr>\n')}
 export const signInMail = (email: string, link: string) => mail({
   subject: "Sign in to Friday",
   preview: "Your Friday sign-in link.",
-  title: "Sign in to Friday",
+  title: "Sign in",
   cards: [{
     lines: [`Tap below to sign in as ${email}.`],
     buttons: [{ label: "Sign in", href: link }],
@@ -102,8 +129,10 @@ export const releaseMail = (notes: ReleaseNotes, unsubscribe: string) => mail({
   subject: notes.subject,
   preview: notes.preview,
   title: "What's new",
+  intro: notes.intro,
+  hero: true,
   cards: [{
-    lines: [notes.intro, notes.why],
+    lines: [notes.why],
     items: notes.changes,
     buttons: [{ label: "Get Friday", href: `${site}/contact/` }],
     after: [notes.how, "Friday updates itself when Update automatically is on. If not, open Dashboard, then Updates, and choose Download & Install."],
@@ -113,7 +142,7 @@ export const releaseMail = (notes: ReleaseNotes, unsubscribe: string) => mail({
       "Friday is open source, and we want contributors. Pull the code and change whatever you like.",
       "One prompt has your coding agent set up your own copy, ask what you want changed or added, build it, and help you send it back as a pull request.",
     ],
-    buttons: [{ label: "Open in Friday Chat", href: `${site}/contribute/?open` }, { label: "Copy the prompt", href: `${site}/contribute/` }],
+    buttons: [{ label: "1  Open in Friday Chat", href: `${site}/contribute/?open` }, { label: "2  Copy the prompt", href: `${site}/contribute/` }],
     after: ["No Friday Chat yet? Install Friday Agents from Friday's Extensions page, or paste the prompt into any coding agent."],
   }],
   unsubscribe,
