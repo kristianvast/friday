@@ -35,7 +35,7 @@ fn draft_url_encodes_special_non_ascii_and_attachments_and_defaults_provider() -
     ];
     let default_url = build_draft_url(goal, folder, "", &attachments);
 
-    assert!(default_url.starts_with("https://app.t3.codes/new?"));
+    assert!(default_url.starts_with("friday-chat://new?"));
     assert!(!default_url.contains('+'), "raw '+' must be encoded as %2B");
     assert!(default_url.contains("%2B"));
     assert!(default_url.contains("%26"));

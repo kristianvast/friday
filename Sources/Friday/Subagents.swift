@@ -187,7 +187,7 @@ struct FridayAgents: Sendable {
         guard result.succeeded, let rows = (try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8))) as? [JSON] else {
             let output = (result.stderr.isEmpty ? result.stdout : result.stderr).trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)
             Log.write("desk: project list failed: \(output)")
-            return .failure(FridayError(output.isEmpty ? "t3 project list exited with status \(result.status)." : String(output)))
+            return .failure(FridayError(output.isEmpty ? "Friday Chat project list exited with status \(result.status)." : String(output)))
         }
         return .success(rows.compactMap { row in
             guard let title = row["title"] as? String, let path = row["workspaceRoot"] as? String else { return nil }
@@ -295,7 +295,7 @@ struct FridayAgents: Sendable {
                 let agent = provider == "omo" ? "complex" : provider
                 guard kind.isEmpty || agent == kind else { continue }
                 let encodedID = id.addingPercentEncoding(withAllowedCharacters: linkSegmentAllowed) ?? id
-                links[id] = "https://app.t3.codes/threads/\(encodedEnv)/\(encodedID)"
+                links[id] = "friday-chat://threads/\(encodedEnv)/\(encodedID)"
                 var thread: JSON = [
                     "id": id,
                     "agent": agent,
@@ -624,7 +624,7 @@ final class Subagents {
 
     private func openDraft(goal: String, folder: String, agent: String, attachments: [String]) async -> JSON {
         guard FridayAgents.installed else { return ["error": "Friday Chat is not installed."] }
-        var link = URLComponents(string: "https://app.t3.codes/new")!
+        var link = URLComponents(string: "friday-chat://new")!
         link.queryItems = [
             URLQueryItem(name: "prompt", value: goal),
             URLQueryItem(name: "project", value: folder),

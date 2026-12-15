@@ -47,7 +47,7 @@ pub fn append_attached_files(goal: &str, attached: &[String]) -> String {
 pub fn build_draft_url(goal: &str, folder: &str, agent: &str, attachments: &[String]) -> String {
     let provider = if agent.is_empty() { "omo" } else { agent };
     let mut url = format!(
-        "https://app.t3.codes/new?prompt={}&project={}&provider={}",
+        "friday-chat://new?prompt={}&project={}&provider={}",
         rfc3986_encode(goal),
         rfc3986_encode(folder),
         rfc3986_encode(provider),

@@ -161,7 +161,7 @@ pub(super) fn install_linux_desktop_entry(
         )
     } else {
         format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\" %u\nTerminal=false\nCategories=Development;\nStartupWMClass=com.t3tools.T3Code\n",
+            "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\" %u\nMimeType=x-scheme-handler/friday-chat;\nTerminal=false\nCategories=Development;\nStartupWMClass=com.t3tools.T3Code\n",
             listing.name,
             exe.display()
         )

@@ -107,7 +107,7 @@ impl FridayAgents {
             let snippet = first_non_empty_snippet(&result.stderr, &result.stdout, 300);
             Log::write(&format!("desk: project list failed: {snippet}"));
             return Err(if snippet.is_empty() {
-                format!("t3 project list exited with status {}.", result.status)
+                format!("Friday Chat project list exited with status {}.", result.status)
             } else {
                 snippet
             });
