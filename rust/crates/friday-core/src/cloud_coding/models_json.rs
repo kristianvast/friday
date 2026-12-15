@@ -14,10 +14,43 @@ use super::{CloudCodingError, PROVIDER, ensure_key, omo_models_file, provider_en
 
 const LEDGER_FILE: &str = "cloud-coding-registration.json";
 
+/// Casual's own copy of an omo file. On Windows Friday Chat shares omo's files with Casual as copies
+/// it syncs newest-wins at session start (Mac and Linux use symlinks), so a copy without
+/// `friday-cloud` could win over omo's file and drop the key or the port; Friday writes both.
+fn casual_copy(user_home: &Path, name: &str) -> Option<PathBuf> {
+    let path = user_home
+        .join(".friday")
+        .join("agents")
+        .join("casual")
+        .join(name);
+    fs::symlink_metadata(&path)
+        .is_ok_and(|meta| meta.is_file())
+        .then_some(path)
+}
+
 async fn set_key(user_home: &Path, key: Option<Value>) -> Result<(), CloudCodingError> {
-    omo_auth::set_entry(user_home, PROVIDER, key)
-        .await
-        .map_err(|err| CloudCodingError::Auth(err.to_string()))
+    let files =
+        std::iter::once(omo_auth::auth_file(user_home)).chain(casual_copy(user_home, "auth.json"));
+    for file in files {
+        omo_auth::set_entry(&file, PROVIDER, key.clone())
+            .await
+            .map_err(|err| CloudCodingError::Auth(err.to_string()))?;
+    }
+    Ok(())
+}
+
+fn set_provider(path: &Path, entry: Option<Value>) -> Result<bool, CloudCodingError> {
+    let mut config = read_json_object(path)?;
+    let mut providers = take_object_field(&mut config, "providers", path)?;
+    let had_entry = providers.contains_key(PROVIDER);
+    let restrict = entry.is_some();
+    match entry {
+        Some(entry) => providers.insert(PROVIDER.to_owned(), entry),
+        None => providers.remove(PROVIDER),
+    };
+    config.insert("providers".to_owned(), Value::Object(providers));
+    write_json_atomic(path, &Value::Object(config), restrict)?;
+    Ok(had_entry)
 }
 
 pub(super) async fn register(
@@ -35,17 +68,16 @@ pub(super) async fn register(
 
     let secret = ensure_key(user_home)?;
     set_key(user_home, Some(json!({ "type": "api_key", "key": secret }))).await?;
-    let mut config = read_json_object(&models_path)?;
-    let mut providers = take_object_field(&mut config, "providers", &models_path)?;
 
     // The ledger only marks homes Friday registered in: `friday-cloud` is Friday's own entry, so
     // sign-out removes it rather than restoring an older one (older ledgers kept that copy here).
     let mut ledger = load_ledger(home)?;
     ledger.insert(user_home.to_string_lossy().into_owned(), json!({}));
 
-    providers.insert(PROVIDER.to_owned(), provider_entry(port));
-    config.insert("providers".to_owned(), Value::Object(providers));
-    write_json_atomic(&models_path, &Value::Object(config), true)?;
+    set_provider(&models_path, Some(provider_entry(port)))?;
+    if let Some(copy) = casual_copy(user_home, "models.json") {
+        set_provider(&copy, Some(provider_entry(port)))?;
+    }
     save_ledger(home, &ledger)?;
     Ok(true)
 }
@@ -63,16 +95,12 @@ pub(super) async fn unregister(
         return Ok(false);
     }
 
-    let mut config = read_json_object(&models_path)?;
-    let mut providers = take_object_field(&mut config, "providers", &models_path)?;
-    let had_entry = providers.remove(PROVIDER).is_some();
+    let had_entry = models_path.is_file() && set_provider(&models_path, None)?;
+    if let Some(copy) = casual_copy(user_home, "models.json") {
+        set_provider(&copy, None)?;
+    }
     if record.is_some() || had_entry {
         set_key(user_home, None).await?;
-    }
-
-    if had_entry || models_path.is_file() {
-        config.insert("providers".to_owned(), Value::Object(providers));
-        write_json_atomic(&models_path, &Value::Object(config), false)?;
     }
     save_ledger(home, &ledger)?;
     Ok(had_entry)
