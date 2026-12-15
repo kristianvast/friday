@@ -6,8 +6,6 @@ public struct ReplyView: View {
     let streaming: Bool
     let engine: ChatEngine?
     let compact: Bool
-    let showsFace: Bool
-    let gaze: ((CGRect) -> CGPoint)?
 
     @State private var thoughtExpanded: Bool
     @State private var showingSources: Bool
@@ -17,19 +15,15 @@ public struct ReplyView: View {
     @State private var selectingText = false
     @State private var justFinished = false
     @ObservedObject private var reader = SpeechReader.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(message: ChatMessage, working: String?, streaming: Bool, engine: ChatEngine?,
                 defaultThoughtExpanded: Bool = false, defaultSourcesOpen: Bool = false,
-                compact: Bool = false, showsFace: Bool = true, gaze: ((CGRect) -> CGPoint)? = nil) {
+                compact: Bool = false) {
         self.message = message
         self.working = working
         self.streaming = streaming
         self.engine = engine
         self.compact = compact
-        self.showsFace = showsFace
-        self.gaze = gaze
         _thoughtExpanded = State(initialValue: defaultThoughtExpanded)
         _showingSources = State(initialValue: defaultSourcesOpen)
     }
@@ -57,7 +51,7 @@ public struct ReplyView: View {
     }
 
     private var showsHeader: Bool {
-        !compact || showsFace || hasThought || isSearchingWeb || workingText != nil
+        !compact || hasThought || isSearchingWeb || workingText != nil
     }
 
     private var isActiveFace: Bool {
@@ -92,15 +86,6 @@ public struct ReplyView: View {
                         animated: isActiveFace,
                         glow: streaming || isThinkingNow || isSearchingWeb
                     )
-                } else if showsFace {
-                    FridayFace(
-                        inputs: faceInputs,
-                        isLight: colorScheme == .light,
-                        reduceMotion: reduceMotion,
-                        gaze: gaze,
-                        moodOverride: faceInputs.phase == .searching ? .sassy : nil
-                    )
-                    .frame(width: 26, height: 16)
                 }
 
                 if hasThought {

@@ -49,6 +49,7 @@ struct IslandRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var shakeProgress: CGFloat = 1
+    @State private var chatCheer = false
 
     private var layout: IslandSurfaceLayout {
         IslandSurfaceLayout.resolve(state: state, model: model)
@@ -181,16 +182,25 @@ struct IslandRootView: View {
         }
     }
 
+    private var chatFacePhase: FacePhase? {
+        guard state.phase == .idle, state.chatReplying else { return nil }
+        if state.chatAction.localizedCaseInsensitiveContains("search") { return .searching }
+        if let reply = state.chat.last, !reply.fromUser, !reply.text.isEmpty { return .speaking }
+        return state.chatAction.isEmpty ? .thinking : .acting
+    }
+
     private var faceInputs: FaceInputs {
-        FaceInputs(
-            phase: state.phase.facePhase,
+        let chatPhase = chatFacePhase
+        return FaceInputs(
+            phase: chatPhase ?? state.phase.facePhase,
             micClosed: state.micClosed,
             micLevel: state.micLevel,
             outLevel: state.outLevel,
             dragging: model.isDragging,
             travel: model.travel,
-            awake: model.isPointerOver || model.isHovered || model.isComposing || model.isAgentHome || model.isFlying || model.noticeGlanceStage != .none || (model.isTuckAnimating && !model.tuckHiding) || model.canvasMode == .notchWidgetExpanded || model.canvasMode == .notchWidgetPeek || model.canvasMode == .notchWidgetHUD,
-            cheer: model.throwCheer || notchWidgetEyeCheer
+            awake: chatPhase != nil || chatCheer || model.isPointerOver || model.isHovered || model.isComposing || model.isAgentHome || model.isFlying || model.noticeGlanceStage != .none || (model.isTuckAnimating && !model.tuckHiding) || model.canvasMode == .notchWidgetExpanded || model.canvasMode == .notchWidgetPeek || model.canvasMode == .notchWidgetHUD,
+            cheer: model.throwCheer || notchWidgetEyeCheer || chatCheer,
+            speechBounce: chatPhase == .speaking
         )
     }
 
@@ -429,6 +439,14 @@ struct IslandRootView: View {
         .onChange(of: state.errorText) { _, _ in
             if state.phase == .error && !reduceMotion {
                 triggerErrorShake()
+            }
+        }
+        .onChange(of: state.chatReplying) { wasReplying, isReplying in
+            guard wasReplying, !isReplying, state.chat.last?.fromUser == false else { return }
+            chatCheer = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(1100))
+                chatCheer = false
             }
         }
     }
