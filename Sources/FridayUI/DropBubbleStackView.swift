@@ -77,10 +77,12 @@ struct DropBubbleStackView: View {
                         )
                         .id("prompt-\(prompt.id)")
                     } else {
+                        let latestReplyID = items.last(where: { !$0.fromUser && !$0.isNudge })?.id
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             DropChatRow(
                                 item: item,
                                 live: replying && index == items.count - 1 && !item.fromUser,
+                                latest: item.id == latestReplyID,
                                 actionText: actionText,
                                 engine: engine,
                                 stackUp: stackUp,
@@ -187,6 +189,7 @@ func inlineMarkdownText(_ text: String) -> Text {
 private struct DropChatRow: View {
     let item: DropBubbleItem
     let live: Bool
+    let latest: Bool
     let actionText: String
     let engine: ChatEngine?
     let stackUp: Bool
@@ -236,7 +239,15 @@ private struct DropChatRow: View {
             } else if item.fromUser {
                 UserMessageRow(message: item.message)
             } else {
-                ReplyView(message: item.message, working: live ? actionText : nil, streaming: live, engine: engine)
+                ReplyView(
+                    message: item.message,
+                    working: live ? actionText : nil,
+                    streaming: live,
+                    engine: engine,
+                    compact: true,
+                    showsFace: latest,
+                    gaze: { IslandPointerGaze.vector(for: $0) }
+                )
             }
         }
         .offset(y: yOffset)

@@ -5,6 +5,9 @@ public struct ReplyView: View {
     let working: String?
     let streaming: Bool
     let engine: ChatEngine?
+    let compact: Bool
+    let showsFace: Bool
+    let gaze: ((CGRect) -> CGPoint)?
 
     @State private var thoughtExpanded: Bool
     @State private var showingSources: Bool
@@ -14,13 +17,19 @@ public struct ReplyView: View {
     @State private var selectingText = false
     @State private var justFinished = false
     @ObservedObject private var reader = SpeechReader.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(message: ChatMessage, working: String?, streaming: Bool, engine: ChatEngine?,
-                defaultThoughtExpanded: Bool = false, defaultSourcesOpen: Bool = false) {
+                defaultThoughtExpanded: Bool = false, defaultSourcesOpen: Bool = false,
+                compact: Bool = false, showsFace: Bool = true, gaze: ((CGRect) -> CGPoint)? = nil) {
         self.message = message
         self.working = working
         self.streaming = streaming
         self.engine = engine
+        self.compact = compact
+        self.showsFace = showsFace
+        self.gaze = gaze
         _thoughtExpanded = State(initialValue: defaultThoughtExpanded)
         _showingSources = State(initialValue: defaultSourcesOpen)
     }
@@ -40,6 +49,15 @@ public struct ReplyView: View {
 
     private var cleanGrounding: (sources: [ChatSource], citations: [ChatCitation]) {
         deduplicatedSourcesAndCitations(sources: message.sources, citations: message.citations)
+    }
+
+    private var workingText: String? {
+        guard streaming && message.text.isEmpty && message.images.isEmpty, let working, !working.isEmpty else { return nil }
+        return working
+    }
+
+    private var showsHeader: Bool {
+        !compact || showsFace || hasThought || isSearchingWeb || workingText != nil
     }
 
     private var isActiveFace: Bool {
@@ -64,14 +82,26 @@ public struct ReplyView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if showsHeader {
             HStack(alignment: .center, spacing: 8) {
-                FridayEyeBadge(
-                    inputs: faceInputs,
-                    width: 36,
-                    height: 22,
-                    animated: isActiveFace,
-                    glow: streaming || isThinkingNow || isSearchingWeb
-                )
+                if !compact {
+                    FridayEyeBadge(
+                        inputs: faceInputs,
+                        width: 36,
+                        height: 22,
+                        animated: isActiveFace,
+                        glow: streaming || isThinkingNow || isSearchingWeb
+                    )
+                } else if showsFace {
+                    FridayFace(
+                        inputs: faceInputs,
+                        isLight: colorScheme == .light,
+                        reduceMotion: reduceMotion,
+                        gaze: gaze,
+                        moodOverride: faceInputs.phase == .searching ? .sassy : nil
+                    )
+                    .frame(width: 26, height: 16)
+                }
 
                 if hasThought {
                     ThinkingTrigger(
@@ -81,15 +111,16 @@ public struct ReplyView: View {
                     )
                 } else if isSearchingWeb {
                     ShimmerText(text: "Searching the web", font: ChatTheme.doto(size: 14, weight: 800))
-                } else if streaming && message.text.isEmpty && message.images.isEmpty, let working, !working.isEmpty {
-                    ShimmerText(text: working, font: ChatTheme.doto(size: 14, weight: 800))
-                } else {
+                } else if let workingText {
+                    ShimmerText(text: workingText, font: ChatTheme.doto(size: 14, weight: 800))
+                } else if !compact {
                     Text("FRIDAY")
                         .font(ChatTheme.doto(size: 12.5, weight: 800))
                         .foregroundStyle(streaming ? ChatTheme.mint : ChatTheme.inkSecondary)
                 }
 
                 Spacer(minLength: 0)
+            }
             }
 
             if hasThought && thoughtExpanded && !message.thought.isEmpty {
@@ -142,6 +173,7 @@ public struct ReplyView: View {
             if let engine, !streaming && (!message.text.isEmpty || !message.images.isEmpty) {
                 MessageActionsBar(
                     message: message,
+                    compact: compact,
                     copied: copied,
                     speaking: reader.speakingID == message.id,
                     onCopy: {
@@ -320,6 +352,7 @@ private struct WebSearchStatusRow: View {
 
 private struct MessageActionsBar: View {
     let message: ChatMessage
+    let compact: Bool
     let copied: Bool
     let speaking: Bool
     let onCopy: () -> Void
@@ -329,7 +362,61 @@ private struct MessageActionsBar: View {
     let onSelectText: () -> Void
     let onVersion: (Int) -> Void
 
+    private var iconSize: CGFloat { compact ? 11 : 13.5 }
+    private var buttonSize: CGFloat { compact ? 22 : 32 }
+
     var body: some View {
+        if compact {
+            HStack(spacing: 0) {
+                actionButton(copied ? "checkmark" : "doc.on.doc", label: copied ? "Copied" : "Copy", active: copied, action: onCopy)
+                actionButton(speaking ? "stop.circle.fill" : "speaker.wave.2", label: speaking ? "Stop reading" : "Read aloud", active: speaking, action: onSpeak)
+                feedbackMenu
+                actionButton("arrow.clockwise", label: "Regenerate", active: false, action: onRegenerate)
+                shareButton
+                if message.versions.count > 1 {
+                    versionPager
+                }
+            }
+            .padding(.leading, -5)
+        } else {
+            fullBar
+        }
+    }
+
+    private var feedbackMenu: some View {
+        let symbol = message.feedback == -1 ? "hand.thumbsdown.fill" : (message.feedback == 1 ? "hand.thumbsup.fill" : "hand.thumbsup")
+        return Menu {
+            Button("Good response", systemImage: "hand.thumbsup") { onRate(1) }
+            Button("Bad response", systemImage: "hand.thumbsdown") { onRate(-1) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundStyle(message.feedback != 0 ? ChatTheme.mint : ChatTheme.inkSecondary)
+                .frame(width: buttonSize, height: buttonSize)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        #if os(macOS)
+        .menuIndicator(.hidden)
+        #endif
+        .fixedSize()
+        .accessibilityLabel("Rate response")
+    }
+
+    private var shareButton: some View {
+        ShareLink(item: message.text) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundStyle(ChatTheme.inkSecondary)
+                .frame(width: buttonSize, height: buttonSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share")
+    }
+
+    private var fullBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 1) {
                 actionButton(copied ? "checkmark" : "doc.on.doc", label: copied ? "Copied" : "Copy", active: copied, action: onCopy)
@@ -337,15 +424,7 @@ private struct MessageActionsBar: View {
                 actionButton(message.feedback == 1 ? "hand.thumbsup.fill" : "hand.thumbsup", label: "Good response", active: message.feedback == 1) { onRate(1) }
                 actionButton(message.feedback == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown", label: "Bad response", active: message.feedback == -1) { onRate(-1) }
                 actionButton("arrow.clockwise", label: "Regenerate", active: false, action: onRegenerate)
-                ShareLink(item: message.text) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(ChatTheme.inkSecondary)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Share")
+                shareButton
                 #if os(iOS)
                 actionButton("selection.pin.in.out", label: "Select text", active: false, action: onSelectText)
                 #endif
@@ -355,51 +434,57 @@ private struct MessageActionsBar: View {
             .fridayGlass(in: Capsule())
 
             if message.versions.count > 1 {
-                HStack(spacing: 2) {
-                    Button {
-                        if message.version > 0 { onVersion(message.version - 1) }
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(message.version <= 0)
-                    .foregroundStyle(message.version > 0 ? ChatTheme.inkSecondary : ChatTheme.inkMuted.opacity(0.4))
-                    .accessibilityLabel("Previous version")
-
-                    Text("\(message.version + 1)/\(message.versions.count)")
-                        .font(ChatTheme.doto(size: 11.5, weight: 700))
-                        .foregroundStyle(ChatTheme.inkSecondary)
-
-                    Button {
-                        if message.version < message.versions.count - 1 { onVersion(message.version + 1) }
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(message.version >= message.versions.count - 1)
-                    .foregroundStyle(message.version < message.versions.count - 1 ? ChatTheme.inkSecondary : ChatTheme.inkMuted.opacity(0.4))
-                    .accessibilityLabel("Next version")
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .fridayGlass(in: Capsule())
+                versionPager
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .fridayGlass(in: Capsule())
             }
         }
         .padding(.top, 2)
     }
 
+    private var versionPager: some View {
+        let chevronW: CGFloat = compact ? 18 : 24
+        let chevronH: CGFloat = compact ? 22 : 28
+        return HStack(spacing: 2) {
+            Button {
+                if message.version > 0 { onVersion(message.version - 1) }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(compact ? .system(size: 9, weight: .semibold) : .caption.weight(.semibold))
+                    .frame(width: chevronW, height: chevronH)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(message.version <= 0)
+            .foregroundStyle(message.version > 0 ? ChatTheme.inkSecondary : ChatTheme.inkMuted.opacity(0.4))
+            .accessibilityLabel("Previous version")
+
+            Text("\(message.version + 1)/\(message.versions.count)")
+                .font(ChatTheme.doto(size: compact ? 10 : 11.5, weight: 700))
+                .foregroundStyle(ChatTheme.inkSecondary)
+
+            Button {
+                if message.version < message.versions.count - 1 { onVersion(message.version + 1) }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(compact ? .system(size: 9, weight: .semibold) : .caption.weight(.semibold))
+                    .frame(width: chevronW, height: chevronH)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(message.version >= message.versions.count - 1)
+            .foregroundStyle(message.version < message.versions.count - 1 ? ChatTheme.inkSecondary : ChatTheme.inkMuted.opacity(0.4))
+            .accessibilityLabel("Next version")
+        }
+    }
+
     private func actionButton(_ symbol: String, label: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: iconSize, weight: .medium))
                 .foregroundStyle(active ? ChatTheme.mint : ChatTheme.inkSecondary)
-                .frame(width: 32, height: 32)
+                .frame(width: buttonSize, height: buttonSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

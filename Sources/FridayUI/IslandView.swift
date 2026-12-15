@@ -935,6 +935,8 @@ struct IslandRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .onTapGesture { onFaceClick() }
     }
 
     private var verticalEdgeHoverContent: some View {

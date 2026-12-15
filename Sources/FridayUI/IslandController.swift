@@ -309,7 +309,7 @@ struct IslandSurfaceLayout: Equatable {
             case .duo: return max(520, notchBase + 310)
             }
         }
-        let composeNotchWidget = model.isComposing && isHardwareNotch && state.chat.isEmpty && !state.chatReplying
+        let composeNotchWidget = model.isComposing && isHardwareNotch
             && activeComposePrompt == nil && !state.projectPickerOpen ? unifiedNotchWidget : nil
         let composeCardsH: CGFloat = composeNotchWidget.map {
             model.composeNotchCardsHeight > 0 ? model.composeNotchCardsHeight : ($0.expandedMode == .nowPlaying ? 130 : 160)
