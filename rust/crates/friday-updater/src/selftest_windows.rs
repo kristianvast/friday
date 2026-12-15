@@ -120,20 +120,10 @@ fn verify_windows_deferred_execution(scratch: &Path) -> Result<(), String> {
     )
     .map_err(|e| format!("build script: {e}"))?;
 
-    let status = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            &script,
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| format!("run deferred powershell: {e}"))?;
+    let status = crate::windows_install::spawn_deferred_powershell(&script)
+        .map_err(|e| format!("run deferred powershell: {e}"))?
+        .wait()
+        .map_err(|e| format!("wait deferred powershell: {e}"))?;
     if !status.success() {
         return Err(format!("deferred helper exited with {status}"));
     }
