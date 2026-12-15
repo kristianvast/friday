@@ -160,6 +160,16 @@ public enum FridayJumpStep: String, CaseIterable, Identifiable, Sendable {
     case skipWinBack
     case completed
 
+    public init(_ stage: FridayOnboardingStage) {
+        switch stage {
+        case .preSignIn(let s): self = Self(rawValue: s.rawValue) ?? .whatIsFriday
+        case .notchPermissions: self = .notchPermissions
+        case .tourInvite: self = .tourInvite
+        case .tutorial(let t): self = Self(rawValue: t.rawValue) ?? .micCheck
+        case .completed: self = .completed
+        }
+    }
+
     public var id: String { rawValue }
 
     public var label: String {

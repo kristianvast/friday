@@ -127,14 +127,7 @@ public final class FridayOnboardingState: ObservableObject {
     }
 
     public var currentJumpStep: FridayJumpStep {
-        if showSkipWinBack { return .skipWinBack }
-        switch stage {
-        case .preSignIn(let s): return FridayJumpStep(rawValue: s.rawValue) ?? .whatIsFriday
-        case .notchPermissions: return .notchPermissions
-        case .tourInvite: return .tourInvite
-        case .tutorial(let t): return FridayJumpStep(rawValue: t.rawValue) ?? .micCheck
-        case .completed: return .completed
-        }
+        showSkipWinBack ? .skipWinBack : FridayJumpStep(stage)
     }
 
     public func jump(to step: FridayJumpStep) {

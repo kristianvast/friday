@@ -10,6 +10,7 @@ final class Onboarding {
     private struct Progress: Codable {
         var memorySeeded = false
         var completedAt: Date?
+        var step: String?
     }
 
     private static let gestureForStep: [FridayTutorialStep: String] = [
@@ -21,6 +22,7 @@ final class Onboarding {
     private let presents: Bool
     private var progress: Progress
     private var permissionWatch: AnyCancellable?
+    private var stageWatch: AnyCancellable?
     private var seeding: Task<Void, Never>?
     private var previewPlayer: AVAudioPlayer?
     private var modelWait: Timer?
@@ -35,6 +37,16 @@ final class Onboarding {
     }
 
     var isNeeded: Bool { progress.completedAt == nil }
+    /// Where an unfinished onboarding left off, so a restart (Screen Recording's Quit & Reopen) continues there.
+    var resumeStep: FridayJumpStep? { progress.step.flatMap(FridayJumpStep.init(rawValue:)) }
+
+    func note(_ stage: FridayOnboardingStage) {
+        guard isNeeded, stage != .completed else { return }
+        let step = FridayJumpStep(stage).rawValue
+        guard step != progress.step else { return }
+        progress.step = step
+        save()
+    }
     /// Before sign-in nothing may make macOS ask for a permission; the permission step after it asks for each one.
     var beforePermissions: Bool {
         guard isNeeded, case .preSignIn = FridayOnboardingCoordinator.shared.state.stage else { return false }
@@ -159,6 +171,7 @@ final class Onboarding {
             guard !isSignedIn(), !Provider.shared.canTalk else { return }
             self?.offerModel(signIn: signIn)
         }
+        stageWatch = coordinator.state.$stage.dropFirst().sink { [weak self] stage in self?.note(stage) }
         let args = CommandLine.arguments
         let forced = args.contains("--friday-onboarding")
         if forced && !isNeeded { reset() }
@@ -168,7 +181,10 @@ final class Onboarding {
             let stepArg = args.firstIndex(of: "--friday-step").flatMap { idx in
                 idx + 1 < args.count ? FridayJumpStep(rawValue: args[idx + 1]) : nil
             }
-            coordinator.show(initialStep: stepArg, clean: forced && args.contains("--friday-clean"), jumper: forced)
+            let resume = stepArg ?? (forced ? nil : resumeStep)
+            if let resume { Log.write("onboarding: resuming at \(resume.rawValue)") }
+            coordinator.show(initialStep: resume, clean: forced && args.contains("--friday-clean"), jumper: forced)
+            syncPermissionsFromSystem()
         }
     }
 
@@ -257,6 +273,7 @@ final class Onboarding {
     func markCompleted() {
         stopVoicePreview()
         progress.completedAt = Date()
+        progress.step = nil
         save()
         Permissions.shared.keepPolling = false
         Plugins.shared.release()
@@ -324,6 +341,7 @@ final class Onboarding {
 
     private func reset() {
         progress.completedAt = nil
+        progress.step = nil
         save()
     }
 
@@ -401,8 +419,11 @@ final class Onboarding {
         let reloaded = Onboarding(file: file, presents: false)
         guard !reloaded.isNeeded else { return false }
         reloaded.replay()
-        guard reloaded.isNeeded else { return false }
+        guard reloaded.isNeeded, reloaded.resumeStep == nil else { return false }
+        reloaded.note(.notchPermissions)
+        guard Onboarding(file: file, presents: false).resumeStep == .notchPermissions else { return false }
         reloaded.markCompleted()
+        guard Onboarding(file: file, presents: false).resumeStep == nil else { return false }
         let languageLines = Memory.shared.core.split(separator: "\n").filter { $0.hasPrefix("- Language:") }
         guard languageLines.count == 1, languageLines[0].contains("Always reply in") else {
             print("onboarding: language memory lines \(languageLines)")
