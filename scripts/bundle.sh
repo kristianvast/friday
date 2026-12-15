@@ -208,6 +208,7 @@ $SOURCE_REPO_LINE
     <key>NSAppleEventsUsageDescription</key><string>Friday controls apps on your behalf when you ask it to.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Friday shows your upcoming events and meeting links in the notch.</string>
     <key>NSCalendarsUsageDescription</key><string>Friday shows your upcoming events and meeting links in the notch.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Friday reads your Sony headphones' wear sensor to pause playback when you take them off.</string>
 </dict>
 </plist>
 PLIST
