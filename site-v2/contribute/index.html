@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build Friday | Change it, then send it back</title>
+<meta name="description" content="Friday is open source. One prompt has your coding agent set up your own copy of Friday, build what you ask for, and send it back as a pull request.">
+<link rel="preload" href="../fonts/Doto-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body data-page="contribute" class="contact">
+<a class="skip" href="#content">Skip to content</a>
+<div id="app" aria-hidden="true"><canvas></canvas></div>
+<div class="page-scroll">
+<main id="content" tabindex="-1">
+<div class="col">
+  <h1>Build Friday</h1>
+  <section class="form get" aria-label="Build Friday with your coding agent">
+    <ol>
+      <li>
+        <a id="build-open" href="#build-prompt">Open in Friday Chat</a>
+        <span>Starts a chat without a project, with the prompt below ready to send. Nothing runs until you press Send. No Friday Chat yet? Install Friday Agents from Friday's Extensions page.</span>
+      </li>
+      <li>
+        <b>Or copy the prompt</b>
+        <code id="build-prompt" class="get-cmd get-prompt">I want to help build Friday, the open source assistant at https://github.com/kristianvast/friday.
+
+1. Clone https://github.com/kristianvast/friday and https://github.com/kristianvast/friday-chat side by side in ~/projects. If they are already there, pull the latest main in both.
+2. Read friday/AGENTS.md and friday/CONTRIBUTING.md, then build and install my own copy with scripts/bundle.sh from the friday folder. If a step fails, fix what you can and tell me what you need from me.
+3. Ask me with the question tool what I want changed or added in Friday. Offer a few concrete ideas from the code and the README to pick from.
+4. Build what I pick, following AGENTS.md, rebuild with scripts/bundle.sh, and tell me to press Restart Friday to try it.
+5. When I like it, offer to fork the repo and open a pull request. Contributions are made under friday/CLA.md.</code>
+        <button id="build-copy" class="get-copy" type="button">Copy</button>
+        <span>Works in Claude Code, Codex or any other coding agent too.</span>
+      </li>
+    </ol>
+  </section>
+  <ul class="links">
+    <li><a class="arrow" href="https://github.com/kristianvast/friday">Source</a></li>
+    <li><a class="arrow" href="https://github.com/kristianvast/friday/blob/main/CONTRIBUTING.md">Contributing</a></li>
+    <li><a class="arrow" href="https://github.com/kristianvast/friday/issues">Issues</a></li>
+  </ul>
+</div>
+</main>
+</div>
+<div class="preloader" aria-hidden="true"><p>Loading</p><i></i></div>
+<script type="module" src="../app.js"></script>
+</body>
+</html>

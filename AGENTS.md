@@ -90,7 +90,7 @@ swift build --product Friday                     # authoritative over SourceKit
 swift test                                       # FridayUITests
 FRIDAY_SKIP_AGENTS=1 scripts/bundle.sh --debug --no-install   # local .build/Friday.app without ../friday-chat
 scripts/bundle.sh [--debug]                      # build, sign, install /Applications/Friday.app (agents: no --relaunch)
-scripts/release.sh                               # publish origin/main to users; ends with RELEASE PUBLISHED|FAILED at <step>
+scripts/release.sh [--announce]                  # publish origin/main to users; ends with RELEASE PUBLISHED|FAILED at <step>; --announce drafts the release email (docs/maintainers.md)
 scripts/live-check.sh                            # do users have main? prints MATCH or MISMATCH
 FRIDAY_HOME=$(mktemp -d) .build/debug/Friday --selftest <name>   # see Sources/Friday/AGENTS.md
 cd server && bun install && bun test

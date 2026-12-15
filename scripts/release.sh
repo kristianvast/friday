@@ -114,16 +114,19 @@ publish_main() {
     "$release_dir/scripts/release.sh" --here
 }
 
+ANNOUNCE=""
 case "${1:-}" in
     --here)
         publish_here
         exit 0
         ;;
+    --announce) ANNOUNCE=1 ;;
     "") ;;
     *)
-        echo "Usage: scripts/release.sh [--here]"
+        echo "Usage: scripts/release.sh [--here|--announce]"
         echo "Publishes origin/main to friday.vastveit.dev from the clean copy in ../FRIDAY-release, pushing main first."
         echo "--here publishes the current checkout instead; it must be clean and at origin/main."
+        echo "--announce then drafts the release email to users and sends you a preview; nothing goes out until you run its send command."
         exit 2
         ;;
 esac
@@ -141,5 +144,13 @@ RESULT="PUBLISHED"
 WHAT="build $(git rev-list --count origin/main) at $(git rev-parse --short origin/main)"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $WHAT $RESULT $LOG" >> "$LOG_DIR/ledger.txt"
 osascript -e "display notification \"$WHAT\" with title \"Friday release $RESULT\"" >/dev/null 2>&1 || true
+if [ "$STATUS" -eq 0 ] && [ -n "$ANNOUNCE" ]; then
+    echo "==> announce" | tee -a "$LOG"
+    if bun server/announce.ts draft 2>&1 | tee -a "$LOG"; then
+        WHAT="$WHAT, email preview sent"
+    else
+        WHAT="$WHAT, email draft FAILED"
+    fi
+fi
 echo "RELEASE $RESULT: $WHAT, log $LOG" | tee -a "$LOG"
 exit "$STATUS"

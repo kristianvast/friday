@@ -59,6 +59,14 @@ $(".page-scroll")?.append(footer());
 const getSlot = $(".get-downloads")?.parentElement;
 if (getSlot) showSystem(getSlot, system);
 
+const buildPrompt = $("#build-prompt")?.textContent.trim();
+if (buildPrompt) {
+  const open = $("#build-open");
+  open.href = `friday-chat://new?prompt=${encodeURIComponent(buildPrompt)}`;
+  $("#build-copy").addEventListener("click", ({ target }) => navigator.clipboard.writeText(buildPrompt).then(() => { target.textContent = "Copied"; }));
+  if (new URLSearchParams(location.search).has("open")) location.href = open.href;
+}
+
 function showSystem(slot, os, focus) {
   const [name, url, note] = SYSTEMS[os];
   const main = os === "linux" ? `<code class="get-cmd">${INSTALL}</code><button class="get-copy" type="button">Copy</button>`

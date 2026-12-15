@@ -10,7 +10,7 @@ Bun/TypeScript package (deps: `jose`, `e2b` only; Firestore, Secret Manager, Res
 | Quota, plans, invites | `quota.ts` | `Memory*` locally, `Firestore*` sealed: `fridayQuota` (`<uid hash>-<day>-usage`, `<uid hash>-<Monday YYYY-MM-DD>-coding`, persistent `<uid hash>-account`: plan, planInterest, discovery), `fridayInvites` (`approved`, `invitedBy`, `joinedAt`), `fridayInviters` (`sent`); `grant` = one commit guarded by `updateTime`; `googleHeaders()` (metadata-server token) used by 5 modules |
 | Sealed box | `tee.ts` | `attestation()`, `boxKey()` (RAM RSA-OAEP-3072), `localAttestor`, `launcherToken`, `serveSealed` (ACME http-01 on 80, TLS 443, renew at 2/3), `secret()` |
 | Sign-in / account page | `signin.ts` | Firebase Google + email link, CSP, no-store; `?state=` hands off to the app, else account page (site Worker serves it as `/account`); calls the gateway at absolute `api` origin |
-| Emails | `email.ts` | `signInMail`, `inviteMail`, `signInLink` (Identity Toolkit `returnOobLink`), `sendMail` (Resend); sender `EMAIL_FROM` |
+| Emails | `email.ts` | `signInMail`, `inviteMail`, `releaseMail` (owner-only, sent by `announce.ts`), `signInLink` (Identity Toolkit `returnOobLink`), `sendMail` (Resend); sender `EMAIL_FROM` |
 | Push | `push.ts` | APNs ES256 over `node:http2`, `fridayDevices`; prunes 410 / `BadDeviceToken` / `Unregistered` |
 | Link previews | `preview.ts` | `allowedURL`, `linkPreviews`, `parsePreview` |
 | Mac-phone relay | `agentsRelay.ts` | binary frames only, <=4 MB frame, 1013 on backpressure |
@@ -18,7 +18,7 @@ Bun/TypeScript package (deps: `jose`, `e2b` only; Firestore, Secret Manager, Res
 | Parked cloud hand-off | `cloud.ts`, `provider.ts` | 503 unless `E2B_API_KEY`; keep the code |
 | Tests | `*.test.ts` (4 suites) | hermetic on `127.0.0.1:0`: local JWKS, fake upstream, injected `web`/`mail`/`apnsSender`/`attest`/`now` |
 | Images | `Dockerfile`, `Dockerfile.context` | explicit `COPY` file lists + `tee.launch_policy` labels |
-| Owner-only ops | `deploy-box.sh`, `invite.ts`, `README.md` | need the maintainer's cloud project; see `docs/maintainers.md` |
+| Owner-only ops | `deploy-box.sh`, `invite.ts`, `announce.ts` (release email, see `docs/maintainers.md`), `owner.ts` (their shared Firestore and Resend CLI helpers), `README.md` | need the maintainer's cloud project; see `docs/maintainers.md` |
 | Swift client | `Sources/Friday/Account.swift`, `Sources/Friday/Support.swift` | `<gatewayURL>/v1/<path>`; URL/Firebase key from UserDefaults, else Info.plist from `scripts/bundle.sh` |
 
 ## GATEWAY CONVENTIONS
