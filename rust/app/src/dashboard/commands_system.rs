@@ -54,11 +54,7 @@ pub(crate) fn build_updates_snapshot(dash: &DashboardState) -> UpdatesSnapshot {
         .is_some_and(|rel| i64::try_from(rel.build).unwrap_or(0) != skipped);
     UpdatesSnapshot {
         version,
-        channel: if cfg!(debug_assertions) {
-            "local".to_owned()
-        } else {
-            "release".to_owned()
-        },
+        channel: env!("FRIDAY_BUILD_CHANNEL").to_owned(),
         short_commit: String::new(),
         last_checked: state.last_checked.clone(),
         status_message: state.status_message.clone(),
@@ -147,6 +143,14 @@ pub(crate) fn dashboard_updates_get(dash: State<'_, Arc<DashboardState>>) -> Upd
 pub(crate) async fn dashboard_updates_check(
     dash: State<'_, Arc<DashboardState>>,
 ) -> Result<UpdatesSnapshot, String> {
+    if !DashboardState::release_channel() {
+        let mut guard = dash.updater.lock().unwrap_or_else(PoisonError::into_inner);
+        "This is a local build. Install a newer build to update it."
+            .clone_into(&mut guard.status_message);
+        guard.error_message = None;
+        drop(guard);
+        return Ok(build_updates_snapshot(&dash));
+    }
     let outcome = match DashboardState::current_build()
         .and_then(|cur| updater_install::release_updater(&dash).map(|u| (u, cur)))
     {

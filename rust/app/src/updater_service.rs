@@ -50,7 +50,7 @@ pub(crate) fn start(
             if let Err(err) = dash.plugins.apply_staged_friday_chat().await {
                 Log::write(&format!("updater: apply staged Friday Chat failed: {err}"));
             }
-            if !cfg!(debug_assertions)
+            if DashboardState::release_channel()
                 && let Ok(current) = DashboardState::current_build()
                 && let Some(staged) = load_staged_release(&pending_friday_dir(&dash.home), &current)
             {
@@ -60,22 +60,20 @@ pub(crate) fn start(
         }
     });
 
-    if cfg!(debug_assertions) {
-        return;
-    }
-
-    let check_app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(INITIAL_CHECK_DELAY).await;
-        check_and_stage(&check_app, false).await;
-        let mut interval = tokio::time::interval(CHECK_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        interval.tick().await;
-        loop {
-            interval.tick().await;
+    if DashboardState::release_channel() {
+        let check_app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(INITIAL_CHECK_DELAY).await;
             check_and_stage(&check_app, false).await;
-        }
-    });
+            let mut interval = tokio::time::interval(CHECK_INTERVAL);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                check_and_stage(&check_app, false).await;
+            }
+        });
+    }
 
     let away_app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -192,7 +190,7 @@ pub(crate) async fn check_and_stage(app: &AppHandle, user_initiated: bool) {
 }
 
 pub(crate) async fn update_for_cloud(app: &AppHandle) {
-    if cfg!(debug_assertions) {
+    if !DashboardState::release_channel() {
         deliver_nudge(app, LOCAL_UNTRUSTED_NUDGE, true);
         return;
     }
@@ -244,7 +242,8 @@ async fn install_when_away(app: &AppHandle, subagents: &Subagents, idle: Option<
     }
 
     let pending_dir = pending_friday_dir(&dash.home);
-    if let Ok(current) = DashboardState::current_build()
+    if DashboardState::release_channel()
+        && let Ok(current) = DashboardState::current_build()
         && let Some(staged) = load_staged_release(&pending_dir, &current)
     {
         Log::write(&format!(
@@ -268,7 +267,7 @@ pub(crate) fn try_apply_staged_on_restart(app: &AppHandle) -> bool {
         let _applied =
             tauri::async_runtime::block_on(async move { plugins.apply_staged_friday_chat().await });
     }
-    if cfg!(debug_assertions) {
+    if !DashboardState::release_channel() {
         return false;
     }
     let pending_dir = pending_friday_dir(&dash.home);

@@ -64,6 +64,15 @@ fn version_comparison_handles_semver_builds_prerelease_and_unsafe_chars() -> Tes
         compare_release(&cur, &SemanticVersion::parse("0.2.0-rc.1")?, 500),
         UpdateRelation::Downgrade
     );
+    let unnumbered = CurrentBuild::new("0.2.0", 0, "")?;
+    assert_eq!(
+        compare_release(&unnumbered, &SemanticVersion::parse("0.2.0")?, 771),
+        UpdateRelation::UpToDate
+    );
+    assert_eq!(
+        compare_release(&unnumbered, &SemanticVersion::parse("0.2.1")?, 1),
+        UpdateRelation::Newer
+    );
     assert!(SemanticVersion::parse("../0.2.0").is_err());
     assert!(SemanticVersion::parse(".0.2.0").is_err());
     assert!(SemanticVersion::parse("0.2.0;rm -rf /").is_err());
