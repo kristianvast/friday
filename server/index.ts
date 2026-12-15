@@ -640,7 +640,12 @@ export function gateway(config: Gateway) {
         if (!config.owners.has(email)) {
           try {
             const status = await config.invites.lookup(email);
-            if (status && !status.joined) await config.invites.joined(email);
+            if (status && !status.joined) {
+              await config.invites.joined(email);
+              if (status.invited && (await config.quota.account(caller.uid)).plan === "free") {
+                await config.quota.setPlan(caller.uid, "plus", "invite");
+              }
+            }
           } catch (error) {
             console.error(`access: ${error instanceof Error ? error.message : String(error)}`);
           }

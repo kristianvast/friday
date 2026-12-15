@@ -507,7 +507,7 @@ test("a turn keeps streaming after its reader drops; the owner reattaches from t
   expect((await get("/v1/turns/3f1c0c52-6a51-4c0e-9a57-0c7d2f4b8a11")).status).toBe(404);
 });
 
-test("Cloud users invite up to their allowance; invitees get Friday Cloud, show as joined, and owners are unlimited", async () => {
+test("Cloud users invite up to their allowance; invitees get Friday Cloud and Plus, show as joined, and owners are unlimited", async () => {
   const list = async (token: string) => post(keyed.url, "/v1/invites", token);
   const invite = (token: string, email: string) => post(keyed.url, "/v1/invites/send", token, { email });
   expect((await list(await sign("waiting-user"))).status).toBe(403);
@@ -526,6 +526,10 @@ test("Cloud users invite up to their allowance; invitees get Friday Cloud, show 
   expect(mail?.subject).toBe("inviter@example.com invited you to Friday");
   expect(await (await post(keyed.url, "/v1/access", await sign("friend1"))).json()).toEqual({ email: "friend1@example.com", access: "approved" });
   expect((await (await list(inviter)).json()).sent).toEqual([{ email: "friend1@example.com", joined: true }]);
+  expect((await quota.account("friend1")).plan).toBe("plus");
+  invites.approvals.add("listed@example.com");
+  await post(keyed.url, "/v1/access", await sign("listed"));
+  expect((await quota.account("listed")).plan).toBe("free");
   expect((await invite(inviter, "friend2@example.com")).status).toBe(200);
   const over = await invite(inviter, "friend3@example.com");
   expect(over.status).toBe(403);

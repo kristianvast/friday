@@ -4,6 +4,7 @@ import { sender, type Mail } from "./email";
 
 export const project = process.env.FIRESTORE_PROJECT_ID ?? "friday-voice-tvomt";
 export const replyTo = process.env.INVITE_REPLY_TO ?? "kristian@agrointel.no";
+export const inviter = process.env.INVITER_EMAIL ?? "kristianvastveit@gmail.com";
 export const database = `projects/${project}/databases/(default)`;
 
 export async function ownerHeaders() {

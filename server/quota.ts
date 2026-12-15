@@ -167,7 +167,7 @@ const sha256 = (value: string) => new Bun.CryptoHasher("sha256").update(value).d
 
 export type Invite = { readonly email: string; readonly github?: string };
 
-export type InviteStatus = { readonly approved: boolean; readonly joined: boolean };
+export type InviteStatus = { readonly approved: boolean; readonly joined: boolean; readonly invited?: boolean };
 
 export interface Invites {
   add(invite: Invite): Promise<void>;
@@ -183,6 +183,7 @@ export class MemoryInvites implements Invites {
   readonly approvals = new Set<string>();
   readonly joins = new Set<string>();
   readonly sentBy = new Map<string, string[]>();
+  readonly inviters = new Map<string, string>();
 
   async add(invite: Invite) {
     this.entries.set(invite.email, invite);
@@ -190,7 +191,7 @@ export class MemoryInvites implements Invites {
 
   async lookup(email: string) {
     if (!this.approvals.has(email) && !this.entries.has(email)) return null;
-    return { approved: this.approvals.has(email), joined: this.joins.has(email) };
+    return { approved: this.approvals.has(email), joined: this.joins.has(email), invited: this.inviters.has(email) };
   }
 
   async approve(email: string, _by: string) {
@@ -212,6 +213,7 @@ export class MemoryInvites implements Invites {
       this.sentBy.set(inviter, [...sent, invitee]);
     }
     this.approvals.add(invitee);
+    this.inviters.set(invitee, inviter);
     return true;
   }
 }
@@ -251,7 +253,11 @@ export class FirestoreInvites implements Invites {
   async lookup(email: string) {
     const doc = await readDoc(this.name("fridayInvites", email), "Invite read failed");
     if (doc?.fields?.email?.stringValue !== email) return null;
-    return { approved: doc.fields.approved?.booleanValue === true, joined: !!doc.fields.joinedAt };
+    return {
+      approved: doc.fields.approved?.booleanValue === true,
+      joined: !!doc.fields.joinedAt,
+      invited: doc.fields.invitedBy?.stringValue?.includes("@") === true,
+    };
   }
 
   async approve(email: string, by: string) {
