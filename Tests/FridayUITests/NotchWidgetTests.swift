@@ -107,10 +107,15 @@ final class NotchWidgetTests: XCTestCase {
         XCTAssertEqual(hudLayout.dropHeight, screen.notchHeight)
 
         state.notchWidget?.hud.active = false
-        state.notchWidget?.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "bluetooth", title: "AirPods Pro", sequence: 1)
+        state.notchWidget?.peek = NotchWidgetPeekState(active: true, id: "p1", kind: "calendar", title: "Design Sync", sequence: 1)
         model.canvasMode = .notchWidgetPeek
         let peekLayout = IslandSurfaceLayout.resolve(state: state, model: model)
         XCTAssertEqual(peekLayout.dropHeight, screen.notchHeight + 54)
+
+        state.notchWidget?.peek = NotchWidgetPeekState(active: true, id: "p2", kind: "bluetooth", title: "AirPods Pro", sequence: 2)
+        let wingsLayout = IslandSurfaceLayout.resolve(state: state, model: model)
+        XCTAssertEqual(wingsLayout.dropHeight, screen.notchHeight)
+        XCTAssertLessThan(wingsLayout.dropWidth, hudLayout.dropWidth)
 
         state.notchWidget?.peek.active = false
         state.notchWidget?.expanded = true

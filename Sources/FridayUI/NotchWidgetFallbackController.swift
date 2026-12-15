@@ -103,10 +103,14 @@ public final class NotchWidgetFallbackController {
             }
             dropW = bodyW + ear * 2
             dropH = expandedContentHeight > 0 ? max(notchH, expandedContentHeight) : notchH + (notchWidget.expandedMode == .nowPlaying ? 142 : 178)
-        } else if notchWidget.showsPeek {
+        } else if notchWidget.showsCardPeek {
             ear = 11
             dropW = max(notchW + 156, 356) + ear * 2
             dropH = notchH + 54
+        } else if notchWidget.showsPeek {
+            ear = 10
+            dropW = notchW + 150 + ear * 2
+            dropH = notchH
         } else if notchWidget.showsHUD {
             ear = 10
             dropW = notchW + 200 + ear * 2
@@ -143,8 +147,8 @@ private struct NotchWidgetFallbackRootView: View {
         if let notchWidget = model.state.notchWidget, notchWidget.enabled {
             let notchW = model.screen.notchWidth
             let notchH = model.screen.notchHeight
-            let ear: CGFloat = notchWidget.showsExpanded ? 12 : (notchWidget.showsPeek ? 11 : 10)
-            let outR: CGFloat = notchWidget.showsExpanded ? 24 : (notchWidget.showsPeek ? 18 : 14)
+            let ear: CGFloat = notchWidget.showsExpanded ? 12 : (notchWidget.showsCardPeek ? 11 : 10)
+            let outR: CGFloat = notchWidget.showsExpanded ? 24 : (notchWidget.showsCardPeek ? 18 : 14)
             let shape = DockedDropShape(edge: .notch, earRadius: ear, outerCornerRadius: outR)
             let contour = DockedDropContourShape(edge: .notch, earRadius: ear, outerCornerRadius: outR)
 

@@ -241,6 +241,17 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
         let bodyW = max(0, dropWidth - earRadius * 2)
         let wingW = max(0, (bodyW - notchWidth) * 0.5)
 
+        if peek.isDeviceWings {
+            NotchWidgetDeviceWings(
+                notchWidget: notchWidget,
+                wingWidth: wingW,
+                notchWidth: min(notchWidth, bodyW),
+                notchHeight: notchHeight,
+                earRadius: earRadius,
+                reduceMotion: reduceMotion,
+                faceView: faceView
+            )
+        } else {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear
@@ -350,12 +361,83 @@ struct NotchWidgetPeekContent<FaceContent: View>: View {
             .contentShape(Rectangle())
             .onTapGesture { onTapBody() }
         }
+        }
+    }
+}
+
+struct NotchWidgetDeviceWings<FaceContent: View>: View {
+    let notchWidget: NotchWidgetState
+    let wingWidth: CGFloat
+    let notchWidth: CGFloat
+    let notchHeight: CGFloat
+    let earRadius: CGFloat
+    let reduceMotion: Bool
+    let faceView: () -> FaceContent
+
+    @State private var shown = false
+
+    var body: some View {
+        let peek = notchWidget.peek
+
+        HStack(spacing: 0) {
+            Color.clear
+                .frame(width: wingWidth, height: notchHeight)
+                .overlay {
+                    HStack(spacing: 4) {
+                        NotchWidgetAirPodsView(
+                            videoPath: notchWidget.bluetooth3DModels ? peek.videoPath : "",
+                            fallbackSymbol: peek.icon,
+                            accentColor: .white,
+                            size: 24,
+                            reduceMotion: reduceMotion
+                        )
+                        .frame(width: 24, height: 24)
+                        .scaleEffect(shown ? 1 : 0.5)
+                        .opacity(shown ? 1 : 0)
+                        .offset(x: shown ? 0 : 16)
+                        Spacer(minLength: 0)
+                        faceView()
+                            .frame(width: 28, height: notchHeight - 4)
+                    }
+                    .padding(.leading, 8)
+                }
+                .clipped()
+
+            Color.clear.frame(width: notchWidth)
+
+            Color.clear
+                .frame(width: wingWidth, height: notchHeight)
+                .overlay(alignment: .trailing) {
+                    Group {
+                        if let pct = peek.batteryPercent {
+                            NotchWidgetBatteryRing(percent: pct, color: .white, ringPercent: shown ? pct : 0)
+                        } else {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .opacity(shown ? 1 : 0)
+                    .offset(x: shown ? 0 : -16)
+                    .padding(.trailing, 10)
+                }
+                .clipped()
+        }
+        .padding(.horizontal, earRadius)
+        .frame(height: notchHeight)
+        .task(id: peek.sequence) {
+            shown = false
+            withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.55, dampingFraction: 0.72).delay(0.1)) {
+                shown = true
+            }
+        }
     }
 }
 
 struct NotchWidgetBatteryRing: View {
     let percent: Int
     let color: Color
+    var ringPercent: Int?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -363,7 +445,7 @@ struct NotchWidgetBatteryRing: View {
                 Circle()
                     .stroke(color.opacity(0.22), lineWidth: 2.2)
                 Circle()
-                    .trim(from: 0, to: CGFloat(min(100, max(0, percent))) / 100.0)
+                    .trim(from: 0, to: CGFloat(min(100, max(0, ringPercent ?? percent))) / 100.0)
                     .stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }

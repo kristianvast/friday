@@ -232,6 +232,8 @@ public struct NotchWidgetPeekState: Equatable, Sendable {
     public var actionURL: String
     public var sequence: Int
 
+    public var isDeviceWings: Bool { kind == "bluetooth" }
+
     public init(
         active: Bool = false,
         id: String = "",
@@ -665,6 +667,10 @@ public struct NotchWidgetState: Equatable, Sendable {
 
     public var showsPeek: Bool {
         enabled && !isSuppressedByContext && peek.active
+    }
+
+    public var showsCardPeek: Bool {
+        showsPeek && !peek.isDeviceWings
     }
 
     public var showsExpanded: Bool {

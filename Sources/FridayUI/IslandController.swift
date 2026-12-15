@@ -335,11 +335,18 @@ struct IslandSurfaceLayout: Equatable {
             dropW = baseW + 200 + ear * 2
             dropH = tunedNotchH
         } else if let notchWidget = unifiedNotchWidget, model.canvasMode == .notchWidgetPeek || notchWidget.showsPeek {
-            ear = 11
-            outR = 19
-            let baseW = isHardwareNotch ? max(tunedNotchW + 164, 368) : 368
-            dropW = baseW + ear * 2
-            dropH = tunedNotchH + 54
+            if notchWidget.peek.isDeviceWings {
+                ear = 10
+                outR = 14
+                dropW = (isHardwareNotch ? tunedNotchW : 140) + 150 + ear * 2
+                dropH = tunedNotchH
+            } else {
+                ear = 11
+                outR = 19
+                let baseW = isHardwareNotch ? max(tunedNotchW + 164, 368) : 368
+                dropW = baseW + ear * 2
+                dropH = tunedNotchH + 54
+            }
         } else if model.isHovered {
             ear = 10
             if isHardwareNotch {
