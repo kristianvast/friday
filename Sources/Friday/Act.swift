@@ -233,6 +233,7 @@ final class Act {
             InkOverlay.shared.clear()
             Log.write("act: stopped by Escape twice")
             stopped()
+            if Chat.shared.engine.replying { Chat.shared.engine.stop() }
         } else {
             lastEscape = now
         }

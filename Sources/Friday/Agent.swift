@@ -304,6 +304,7 @@ final class Agent {
         Log.write("agent: stop everything")
         InkOverlay.shared.clear()
         Computer.shared.stopShells()
+        if Chat.shared.engine.replying { Chat.shared.engine.stop() }
         end(because: "stop everything")
     }
 

@@ -844,7 +844,7 @@ final class AgentBridge: ObservableObject {
                 lines.append("- [\(q.id)] \(q.question)\(opts.isEmpty ? "" : " (\(opts))")")
             }
             if !submission.text.isEmpty { lines.append("My note: \(submission.text)") }
-            lines.append("Help me decide or answer it with agent_answer_question (use agent_read_context only if needed).")
+            lines.append("If my note says what to pick, answer it with agent_answer_question; otherwise help me decide and wait for my pick (use agent_read_context only if needed).")
         } else {
             lines.append("My \(item.sourceLabel) session (\(item.sessionID)) finished:")
             lines.append(item.summary)
