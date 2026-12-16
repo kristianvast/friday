@@ -110,36 +110,51 @@ export function buildFactoryConveyorSystem({ group, floorY, envMap, disposables 
     wingGeo, lintelGeo, portalMat, portalGlowGeo, hoodGeo, slotGeo, slotMat
   );
 
-  let closedInst = null, openInst = null;
+  let gateInst = null, closedInst = null, openInst = null;
+  let lastGateStart = -1, lastGateEnd = -1;
+  const gateMatrices = [];
   const itemDummy = new THREE.Object3D();
   const zOrigin = HALL_Z_START - 1.2;
   const spanLen = HALL_LEN - 2.6;
 
   function bindModels(mkInst) {
-    const gateHook = (m) => {
-      if (m.name === "ScannerLaserMat") {
-        m.transparent = true;
-        m.opacity = 0.38;
-        m.depthWrite = false;
-      }
-    };
-    const gateInst = mkInst("ScannerGate", GATE_ZS.length, gateHook);
+    gateInst = mkInst("ScannerGate", GATE_ZS.length);
     for (let g = 0; g < GATE_ZS.length; g++) {
       itemDummy.position.set(0, floorY, GATE_ZS[g]);
       itemDummy.rotation.set(0, 0, 0);
       itemDummy.scale.setScalar(1);
       itemDummy.updateMatrix();
+      gateMatrices.push(itemDummy.matrix.clone());
       gateInst.setAt(g, itemDummy.matrix);
     }
-    gateInst.commit();
+    gateInst.commit(GATE_ZS.length);
 
     closedInst = mkInst("ConveyorMacClosed", UNITS_PER_LANE);
     openInst = mkInst("ConveyorMacOpen", UNITS_PER_LANE);
   }
 
-  function update(animClock) {
+  function update(animClock, minZ = -Infinity, maxZ = Infinity) {
     beltTex.offset.y = -(((animClock * BELT_SPEED) / HALL_LEN) * BELT_REPEAT_Y) % 1;
     if (!closedInst || !openInst) return;
+
+    if (gateInst) {
+      let gStart = GATE_ZS.length, gEnd = -1;
+      for (let g = 0; g < GATE_ZS.length; g++) {
+        if (GATE_ZS[g] <= maxZ && GATE_ZS[g] >= minZ) {
+          if (gStart === GATE_ZS.length) gStart = g;
+          gEnd = g;
+        }
+      }
+      if (gStart !== lastGateStart || gEnd !== lastGateEnd) {
+        lastGateStart = gStart;
+        lastGateEnd = gEnd;
+        let gCount = 0;
+        for (let g = gStart; g <= gEnd; g++) {
+          gateInst.setAt(gCount++, gateMatrices[g]);
+        }
+        gateInst.commit(gCount);
+      }
+    }
 
     const spacing = spanLen / UNITS_PER_LANE;
     let cIdx = 0, oIdx = 0;
@@ -148,7 +163,9 @@ export function buildFactoryConveyorSystem({ group, floorY, envMap, disposables 
       const lanePhase = lane * (spacing * 0.5);
       for (let i = 0; i < UNITS_PER_LANE; i++) {
         const travel = (i * spacing + lanePhase + animClock * BELT_SPEED) % spanLen;
-        itemDummy.position.set(lx, floorY + BELT_TOP, zOrigin - travel);
+        const iz = zOrigin - travel;
+        if (iz < minZ || iz > maxZ) continue;
+        itemDummy.position.set(lx, floorY + BELT_TOP, iz);
         itemDummy.rotation.set(0, lane === 0 ? 0.04 : -0.04, 0);
         itemDummy.scale.setScalar(1.0);
         itemDummy.updateMatrix();
@@ -156,8 +173,8 @@ export function buildFactoryConveyorSystem({ group, floorY, envMap, disposables 
         else openInst.setAt(oIdx++, itemDummy.matrix);
       }
     }
-    closedInst.commit();
-    openInst.commit();
+    closedInst.commit(cIdx);
+    openInst.commit(oIdx);
   }
 
   return { bindModels, update };

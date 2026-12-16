@@ -47,23 +47,29 @@ def make_material(spec: PbrSpec) -> bpy.types.Material:
     bsdf.inputs["Base Color"].default_value = spec.base_color
     bsdf.inputs["Metallic"].default_value = spec.metallic
     bsdf.inputs["Roughness"].default_value = spec.roughness
-    bsdf.inputs["Specular IOR Level"].default_value = spec.specular
-    bsdf.inputs["Coat Weight"].default_value = spec.coat_weight
-    bsdf.inputs["Coat Roughness"].default_value = spec.coat_roughness
-    bsdf.inputs["Anisotropic"].default_value = spec.anisotropic
+    if abs(spec.specular - 0.5) > 1e-4:
+        bsdf.inputs["Specular IOR Level"].default_value = spec.specular
+    if spec.coat_weight > 1e-4:
+        bsdf.inputs["Coat Weight"].default_value = spec.coat_weight
+        bsdf.inputs["Coat Roughness"].default_value = spec.coat_roughness
+    if spec.anisotropic > 1e-4:
+        bsdf.inputs["Anisotropic"].default_value = spec.anisotropic
     bsdf.inputs["Emission Color"].default_value = spec.emission_color
     bsdf.inputs["Emission Strength"].default_value = spec.emission_strength
     bsdf.inputs["Alpha"].default_value = spec.alpha
     if spec.alpha < 0.999:
         mat.surface_render_method = "BLENDED"
+        mat.use_backface_culling = False
+    else:
+        mat.use_backface_culling = True
     return mat
 
 
 def build_studio_palette() -> dict[str, bpy.types.Material]:
     specs = [
-        PbrSpec("AnodizedSilver", hex_rgba("#d8e0ea"), metallic=0.88, roughness=0.29, anisotropic=0.25),
+        PbrSpec("AnodizedSilver", hex_rgba("#d8e0ea"), metallic=0.88, roughness=0.29),
         PbrSpec("SpaceBlackMetal", hex_rgba("#222933"), metallic=0.82, roughness=0.33),
-        PbrSpec("BrushedTitanium", hex_rgba("#8b96a6"), metallic=0.86, roughness=0.32, anisotropic=0.35),
+        PbrSpec("BrushedTitanium", hex_rgba("#8b96a6"), metallic=0.86, roughness=0.32),
         PbrSpec("MachinedChrome", hex_rgba("#eef3f8"), metallic=0.94, roughness=0.20),
         PbrSpec("DarkAnodized", hex_rgba("#161b23"), metallic=0.58, roughness=0.38),
         PbrSpec("FactoryWallPanel", hex_rgba("#121822"), metallic=0.44, roughness=0.48),
@@ -78,8 +84,8 @@ def build_studio_palette() -> dict[str, bpy.types.Material]:
             emission_color=hex_rgba("#adfaa7"),
             emission_strength=2.4,
         ),
-        PbrSpec("TrackpadGlass", hex_rgba("#5b697b"), metallic=0.28, roughness=0.36, coat_weight=0.5, coat_roughness=0.08),
-        PbrSpec("DisplayBezel", hex_rgba("#05070a"), metallic=0.04, roughness=0.22, specular=0.22, coat_weight=0.20, coat_roughness=0.10),
+        PbrSpec("TrackpadGlass", hex_rgba("#5b697b"), metallic=0.28, roughness=0.28),
+        PbrSpec("DisplayBezel", hex_rgba("#05070a"), metallic=0.04, roughness=0.20),
         PbrSpec(
             "ScreenSurfaceMat",
             hex_rgba("#101826"),
@@ -100,9 +106,7 @@ def build_studio_palette() -> dict[str, bpy.types.Material]:
             "RobotStudioWhite",
             hex_rgba("#dce4ee"),
             metallic=0.20,
-            roughness=0.36,
-            coat_weight=0.28,
-            coat_roughness=0.14,
+            roughness=0.32,
         ),
         PbrSpec("ConduitBraided", hex_rgba("#2c3542"), metallic=0.32, roughness=0.52),
         PbrSpec("ElastomerGrip", hex_rgba("#202630"), metallic=0.04, roughness=0.70),
@@ -135,9 +139,7 @@ def build_studio_palette() -> dict[str, bpy.types.Material]:
             "PencilBodyWhite",
             hex_rgba("#fafcff"),
             metallic=0.02,
-            roughness=0.20,
-            coat_weight=0.45,
-            coat_roughness=0.08,
+            roughness=0.18,
             emission_color=hex_rgba("#ffffff"),
             emission_strength=0.22,
         ),

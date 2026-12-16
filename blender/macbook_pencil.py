@@ -69,8 +69,16 @@ def new_mesh_obj(name: str, bm: bmesh.types.BMesh, col: bpy.types.Collection) ->
     return obj
 
 
+def box_prism(name: str, w: float, d: float, h: float, col: bpy.types.Collection) -> bpy.types.Object:
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, verts=bm.verts, vec=(w, d, h))
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0.0, 0.0, h * 0.5))
+    return new_mesh_obj(name, bm, col)
+
+
 def rounded_rect_prism(
-    name: str, w: float, d: float, h: float, corner_r: float, col: bpy.types.Collection, corner_segs: int = 6
+    name: str, w: float, d: float, h: float, corner_r: float, col: bpy.types.Collection, corner_segs: int = 4
 ) -> bpy.types.Object:
     bm = bmesh.new()
     hw, hd = max(0.001, w * 0.5 - corner_r), max(0.001, d * 0.5 - corner_r)
@@ -122,7 +130,7 @@ def _build_keyboard_keys(
         ux = -kb_w * 0.5
         for units, is_opt in keys:
             kw = avail * (units / unit_sum)
-            k_obj = rounded_rect_prism("Key", kw, kh, 0.011, 0.012, col, corner_segs=2)
+            k_obj = box_prism("Key", kw, kh, 0.011, col)
             k_obj.location = (ux + kw * 0.5, ry, spec.desk_z + spec.body_h + 0.001)
             assign_material(k_obj, mats["KeycapRightOption"] if is_opt else mats["KeycapMatte"])
             out.append(k_obj)
@@ -134,25 +142,25 @@ def build_macbook_air(
     spec: WorkstationSpec, mats: dict[str, bpy.types.Material], col: bpy.types.Collection
 ) -> tuple[bpy.types.Object, bpy.types.Object]:
     dz = spec.desk_z
-    chassis = rounded_rect_prism("MacBookAir", spec.body_w, spec.body_d, spec.body_h, 0.085, col)
+    chassis = rounded_rect_prism("MacBookAir", spec.body_w, spec.body_d, spec.body_h, 0.085, col, corner_segs=4)
     chassis.location = (0.0, 0.0, dz)
     assign_material(chassis, mats["AnodizedSilver"])
-    polish_mesh(chassis, bevel_width=0.009, bevel_segments=2, smooth_angle_deg=35.0)
+    polish_mesh(chassis, bevel_width=0.009, bevel_segments=1, smooth_angle_deg=35.0)
 
-    scoop = rounded_rect_prism("ThumbScoop", 0.32, 0.026, 0.012, 0.008, col, corner_segs=3)
+    scoop = rounded_rect_prism("ThumbScoop", 0.32, 0.026, 0.012, 0.008, col, corner_segs=2)
     scoop.location = (0.0, -spec.body_d * 0.5 + 0.010, dz + spec.body_h - 0.0125)
     assign_material(scoop, mats["DarkAnodized"])
 
-    well = rounded_rect_prism("KeyboardWell", 1.66, 0.68, 0.006, 0.03, col, corner_segs=3)
+    well = rounded_rect_prism("KeyboardWell", 1.66, 0.68, 0.006, 0.03, col, corner_segs=2)
     well.location = (0.0, 0.16, dz + spec.body_h - 0.003)
     assign_material(well, mats["KeyboardWell"])
 
-    pad = rounded_rect_prism("Trackpad", spec.trackpad_w, spec.trackpad_d, 0.004, 0.024, col, corner_segs=4)
+    pad = rounded_rect_prism("Trackpad", spec.trackpad_w, spec.trackpad_d, 0.004, 0.024, col, corner_segs=2)
     pad.location = (0.0, spec.trackpad_y, dz + spec.body_h - 0.001)
     assign_material(pad, mats["TrackpadGlass"])
 
     bm_h = bmesh.new()
-    bmesh.ops.create_cone(bm_h, cap_ends=True, cap_tris=False, segments=20, radius1=0.028, radius2=0.028, depth=1.52)
+    bmesh.ops.create_cone(bm_h, cap_ends=True, cap_tris=False, segments=12, radius1=0.028, radius2=0.028, depth=1.52)
     bmesh.ops.rotate(bm_h, verts=bm_h.verts, matrix=Matrix.Rotation(math.pi * 0.5, 3, "Y"))
     hinge = new_mesh_obj("Hinge", bm_h, col)
     hinge.location = (0.0, spec.hinge_y, spec.hinge_z - 0.008)
@@ -160,22 +168,22 @@ def build_macbook_air(
     polish_mesh(hinge, smooth_angle_deg=45.0)
 
     lid_rot = Matrix.Rotation(math.pi * 0.5 - math.radians(spec.lid_tilt_deg), 4, "X")
-    lid_shell = rounded_rect_prism("DisplayShell", spec.lid_w, spec.lid_h, spec.lid_thick, 0.075, col, corner_segs=6)
+    lid_shell = rounded_rect_prism("DisplayShell", spec.lid_w, spec.lid_h, spec.lid_thick, 0.075, col, corner_segs=4)
     assign_material(lid_shell, mats["AnodizedSilver"])
-    polish_mesh(lid_shell, bevel_width=0.006, bevel_segments=2, smooth_angle_deg=35.0)
+    polish_mesh(lid_shell, bevel_width=0.006, bevel_segments=1, smooth_angle_deg=35.0)
     if isinstance(lid_shell.data, bpy.types.Mesh):
         lid_shell.data.transform(Matrix.Translation((0.0, spec.lid_h * 0.5, -spec.lid_thick)))
         lid_shell.data.transform(lid_rot)
         lid_shell.data.transform(Matrix.Translation((0.0, spec.hinge_y, spec.hinge_z)))
 
-    bezel = rounded_rect_prism("DisplayBezel", spec.lid_w - 0.022, spec.lid_h - 0.024, 0.004, 0.064, col, corner_segs=5)
+    bezel = rounded_rect_prism("DisplayBezel", spec.lid_w - 0.022, spec.lid_h - 0.024, 0.004, 0.064, col, corner_segs=3)
     assign_material(bezel, mats["DisplayBezel"])
     if isinstance(bezel.data, bpy.types.Mesh):
         bezel.data.transform(Matrix.Translation((0.0, spec.lid_h * 0.5, -0.001)))
         bezel.data.transform(lid_rot)
         bezel.data.transform(Matrix.Translation((0.0, spec.hinge_y, spec.hinge_z)))
 
-    notch = rounded_rect_prism("DisplayNotch", 0.25, 0.048, 0.004, 0.012, col, corner_segs=3)
+    notch = box_prism("DisplayNotch", 0.25, 0.048, 0.004, col)
     assign_material(notch, mats["DisplayBezel"])
     if isinstance(notch.data, bpy.types.Mesh):
         notch.data.transform(Matrix.Translation((0.0, spec.screen_v0 + spec.screen_h - 0.020, 0.0035)))
@@ -214,25 +222,25 @@ def build_apple_pencil(spec: WorkstationSpec, mats: dict[str, bpy.types.Material
     barrel_h = spec.pen_length - tip_h - nib_h - cone_h - collar_h - radius
     z0 = -spec.pen_grip_from_nib
 
-    dot = _cone_seg("ApplePencil", 0.005, 0.011, tip_h, z0 + tip_h * 0.5, mats["DarkAnodized"], col, 20)
-    nib = _cone_seg("PencilNib", 0.011, 0.023, nib_h, z0 + tip_h + nib_h * 0.5, mats["PencilNibMatte"], col, 28)
-    cone = _cone_seg("PencilCone", 0.023, radius, cone_h, z0 + tip_h + nib_h + cone_h * 0.5, mats["PencilBodyWhite"], col, 32)
+    dot = _cone_seg("ApplePencil", 0.005, 0.011, tip_h, z0 + tip_h * 0.5, mats["DarkAnodized"], col, 12)
+    nib = _cone_seg("PencilNib", 0.011, 0.023, nib_h, z0 + tip_h + nib_h * 0.5, mats["PencilNibMatte"], col, 14)
+    cone = _cone_seg("PencilCone", 0.023, radius, cone_h, z0 + tip_h + nib_h + cone_h * 0.5, mats["PencilBodyWhite"], col, 16)
 
     z_bar = z0 + tip_h + nib_h + cone_h
     bm_bar = bmesh.new()
-    bmesh.ops.create_cone(bm_bar, cap_ends=True, cap_tris=False, segments=32, radius1=radius, radius2=radius, depth=barrel_h)
+    bmesh.ops.create_cone(bm_bar, cap_ends=True, cap_tris=False, segments=16, radius1=radius, radius2=radius, depth=barrel_h)
     for v in bm_bar.verts:
         v.co.x = min(v.co.x, radius * 0.80)
     bmesh.ops.translate(bm_bar, verts=bm_bar.verts, vec=(0.0, 0.0, z_bar + barrel_h * 0.5))
     barrel = new_mesh_obj("PencilBarrel", bm_bar, col)
     assign_material(barrel, mats["PencilBodyWhite"])
-    polish_mesh(barrel, bevel_width=0.002, bevel_segments=2, smooth_angle_deg=45.0)
+    polish_mesh(barrel, bevel_width=0.002, bevel_segments=1, smooth_angle_deg=45.0)
 
     z_col = z_bar + barrel_h
-    collar = _cone_seg("PencilCollar", radius * 0.99, radius * 0.99, collar_h, z_col + collar_h * 0.5, mats["PencilCollarSilver"], col, 32)
+    collar = _cone_seg("PencilCollar", radius * 0.99, radius * 0.99, collar_h, z_col + collar_h * 0.5, mats["PencilCollarSilver"], col, 16)
 
     bm_cap = bmesh.new()
-    bmesh.ops.create_uvsphere(bm_cap, u_segments=24, v_segments=14, radius=radius * 0.98)
+    bmesh.ops.create_uvsphere(bm_cap, u_segments=14, v_segments=8, radius=radius * 0.98)
     bmesh.ops.translate(bm_cap, verts=bm_cap.verts, vec=(0.0, 0.0, z_col + collar_h))
     cap = new_mesh_obj("PencilCap", bm_cap, col)
     assign_material(cap, mats["PencilBodyWhite"])
@@ -242,29 +250,29 @@ def build_apple_pencil(spec: WorkstationSpec, mats: dict[str, bpy.types.Material
 
 def build_station_desk(spec: WorkstationSpec, mats: dict[str, bpy.types.Material], col: bpy.types.Collection) -> bpy.types.Object:
     dz = spec.desk_z
-    foot = rounded_rect_prism("StationDesk", 0.88, 0.78, 0.07, 0.10, col, corner_segs=4)
+    foot = rounded_rect_prism("StationDesk", 0.88, 0.78, 0.07, 0.10, col, corner_segs=3)
     foot.location = (0.0, 0.14, 0.0)
     assign_material(foot, mats["DarkAnodized"])
-    polish_mesh(foot, bevel_width=0.008, bevel_segments=2, smooth_angle_deg=35.0)
+    polish_mesh(foot, bevel_width=0.008, bevel_segments=1, smooth_angle_deg=35.0)
 
-    ped_core = rounded_rect_prism("DeskColumn", 0.44, 0.40, dz - 0.15, 0.07, col, corner_segs=4)
+    ped_core = rounded_rect_prism("DeskColumn", 0.44, 0.40, dz - 0.15, 0.07, col, corner_segs=3)
     ped_core.location = (0.0, 0.16, 0.07)
     assign_material(ped_core, mats["DarkAnodized"])
 
-    ped_rib = rounded_rect_prism("DeskRib", 0.16, 0.48, dz - 0.22, 0.03, col, corner_segs=3)
+    ped_rib = rounded_rect_prism("DeskRib", 0.16, 0.48, dz - 0.22, 0.03, col, corner_segs=2)
     ped_rib.location = (0.0, 0.16, 0.11)
     assign_material(ped_rib, mats["StudioDeskTrim"])
 
-    top = rounded_rect_prism("DeskSurface", 2.28, 1.64, 0.085, 0.12, col, corner_segs=6)
+    top = rounded_rect_prism("DeskSurface", 2.28, 1.64, 0.085, 0.12, col, corner_segs=4)
     top.location = (0.0, 0.02, dz - 0.085)
     assign_material(top, mats["StudioDeskSurface"])
-    polish_mesh(top, bevel_width=0.010, bevel_segments=2, smooth_angle_deg=35.0)
+    polish_mesh(top, bevel_width=0.010, bevel_segments=1, smooth_angle_deg=35.0)
 
-    trim = rounded_rect_prism("DeskTrim", 2.32, 1.68, 0.024, 0.13, col, corner_segs=6)
+    trim = rounded_rect_prism("DeskTrim", 2.32, 1.68, 0.024, 0.13, col, corner_segs=4)
     trim.location = (0.0, 0.02, dz - 0.045)
     assign_material(trim, mats["StudioDeskTrim"])
 
-    led = rounded_rect_prism("DeskMintStrip", 1.24, 0.020, 0.014, 0.005, col, corner_segs=2)
+    led = box_prism("DeskMintStrip", 1.24, 0.020, 0.014, col)
     led.location = (0.0, -0.805, dz - 0.038)
     assign_material(led, mats["FridayMintLED"])
     return join_into(foot, [ped_core, ped_rib, top, trim, led])

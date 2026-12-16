@@ -4,8 +4,8 @@ import {
   SCREEN_W,
   drawAppBody,
   drawCursorAndTouch,
-  drawDock,
-  drawNotchAndBar,
+  drawNotchEyes,
+  drawStaticBackdrop,
 } from "./corridor-ui.js";
 
 const PROFILES = [
@@ -44,6 +44,11 @@ function sampleMeta(samples, tNorm) {
 
 export function createCorridorScreens(disposables) {
   const screens = PROFILES.map((profile, idx) => {
+    const backdrop = document.createElement("canvas");
+    backdrop.width = SCREEN_W;
+    backdrop.height = SCREEN_H;
+    drawStaticBackdrop(backdrop.getContext("2d"), profile, idx);
+
     const canvas = document.createElement("canvas");
     canvas.width = SCREEN_W;
     canvas.height = SCREEN_H;
@@ -51,36 +56,40 @@ export function createCorridorScreens(disposables) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.flipY = false;
-    texture.anisotropy = 4;
+    texture.anisotropy = 2;
     const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
     disposables.push(texture, material);
-    return { profile, idx, ctx, texture, material };
+    return { profile, idx, backdrop, ctx, texture, material };
   });
 
-  let lastPaint = -1;
+  let staggerCursor = 0;
+  let lastReducedPaint = -1;
+
+  function paintOne(s, timeSeconds, dur, metaClips) {
+    const { ctx, profile } = s;
+    const tNorm = (timeSeconds / dur + profile.phase) % 1;
+    const sample = sampleMeta(metaClips ? metaClips[profile.clip] : null, tNorm);
+
+    ctx.drawImage(s.backdrop, 0, 0);
+    drawAppBody(ctx, profile, s.idx, tNorm, sample, true);
+    const cur = drawCursorAndTouch(ctx, sample);
+    drawNotchEyes(ctx, (cur.px / SCREEN_W) * 2 - 1, (cur.py / SCREEN_H) * 2 - 1, cur.touching);
+    s.texture.needsUpdate = true;
+  }
 
   function update(timeSeconds, loopSeconds, metaClips, forcePaint = false) {
-    if (!forcePaint && lastPaint >= 0 && Math.abs(timeSeconds - lastPaint) < 1 / 30) return;
-    lastPaint = timeSeconds;
     const dur = loopSeconds || 6.0;
+    if (forcePaint) {
+      if (lastReducedPaint === timeSeconds && metaClips) return;
+      lastReducedPaint = timeSeconds;
+      for (let i = 0; i < screens.length; i++) paintOne(screens[i], timeSeconds, dur, metaClips);
+      return;
+    }
 
-    for (let i = 0; i < screens.length; i++) {
-      const s = screens[i];
-      const { ctx, profile } = s;
-      const tNorm = (timeSeconds / dur + profile.phase) % 1;
-      const sample = sampleMeta(metaClips ? metaClips[profile.clip] : null, tNorm);
-
-      const grad = ctx.createLinearGradient(0, 0, SCREEN_W, SCREEN_H);
-      grad.addColorStop(0, profile.bgA);
-      grad.addColorStop(1, profile.bgB);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-
-      drawAppBody(ctx, profile, i, tNorm, sample);
-      drawDock(ctx);
-      const cur = drawCursorAndTouch(ctx, sample);
-      drawNotchAndBar(ctx, profile.app, (cur.px / SCREEN_W) * 2 - 1, (cur.py / SCREEN_H) * 2 - 1, cur.touching);
-      s.texture.needsUpdate = true;
+    const perFrame = 2;
+    for (let k = 0; k < perFrame; k++) {
+      paintOne(screens[staggerCursor], timeSeconds, dur, metaClips);
+      staggerCursor = (staggerCursor + 1) % screens.length;
     }
   }
 

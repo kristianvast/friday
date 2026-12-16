@@ -1264,8 +1264,11 @@ function buildOpenGalleryScene(disposables) {
       const texIdx = ((slotIndex % count) + count) % count;
       const { holder, mat } = slots[sIdx];
 
-      mat.map = textures[texIdx] || null;
-      mat.needsUpdate = true;
+      const nextMap = textures[texIdx] || null;
+      if (mat.map !== nextMap) {
+        mat.map = nextMap;
+        mat.needsUpdate = true;
+      }
 
       const absO = Math.abs(offset);
       const easeIn = smoothstep(0, 1, openBlend);
@@ -1590,6 +1593,7 @@ export function mountScene(canvas, options = {}) {
   let openGallery = null;
   let pageRig = null;
   let screenTextures = [];
+  const screenVideos = [];
 
   function requestRender() {
     dirty = true;
@@ -1598,13 +1602,59 @@ export function mountScene(canvas, options = {}) {
     }
   }
 
+  function syncVideos() {
+    if (!screenVideos.length) return;
+    const activeOpen = openBlend > 0.05 ? clamp(lastOpenScreen, 0, screenTextures.length - 1) : -1;
+    const workVisible = activeOpen < 0 && work && work.group.visible;
+    for (let i = 0; i < screenVideos.length; i++) {
+      const sv = screenVideos[i];
+      const shouldPlay =
+        !isDocHidden &&
+        isVisible &&
+        (activeOpen >= 0 ? sv.screenIndex === activeOpen : workVisible && Boolean(work.entries[sv.screenIndex]?.holder.visible));
+      if (shouldPlay) {
+        if (sv.video.paused) sv.video.play().catch(() => {});
+      } else if (!sv.video.paused) {
+        sv.video.pause();
+      }
+    }
+  }
+
+  function warmWithVisibility(setup, camZ = 0) {
+    if (!homeScene || disposed) return;
+    const prevIntro = intro.group.visible;
+    const prevWork = work.group.visible;
+    const prevCorridor = corridor.group.visible;
+    const prevCanyon = canyon.group.visible;
+    const prevCard = canyon.cardGroup.visible;
+    const prevBorder = canyon.borderMesh.visible;
+    const prevCamZ = camera.position.z;
+    const prevRT = renderer.getRenderTarget();
+    setup();
+    camera.position.set(0, 0, camZ);
+    camera.lookAt(0, 0, camZ - 30);
+    camera.updateMatrixWorld();
+    rt.viewport.set(0, 0, 4, 4);
+    renderer.setRenderTarget(rt);
+    renderer.render(homeScene, camera);
+    rt.viewport.set(0, 0, rt.width, rt.height);
+    renderer.setRenderTarget(prevRT);
+    camera.position.z = prevCamZ;
+    intro.group.visible = prevIntro;
+    work.group.visible = prevWork;
+    corridor.group.visible = prevCorridor;
+    canyon.group.visible = prevCanyon;
+    canyon.cardGroup.visible = prevCard;
+    canyon.borderMesh.visible = prevBorder;
+  }
+
   if (mode === "home") {
-    screenTextures = screens.map((s) => {
+    screenTextures = screens.map((s, sIdx) => {
       const imgs = Array.isArray(s.images) && s.images.length ? s.images : [""];
       return imgs.map((url, idx) => {
         if (idx === 0 && s.video && !reducedMotion) {
-          const video = Object.assign(document.createElement("video"), { src: s.video, poster: url, muted: true, loop: true, playsInline: true, autoplay: true, preload: "auto" });
-          video.play().catch(() => {});
+          const video = Object.assign(document.createElement("video"), { src: s.video, poster: url, muted: true, loop: true, playsInline: true, preload: "metadata" });
+          screenVideos.push({ video, screenIndex: sIdx });
           const tex = new THREE.VideoTexture(video);
           tex.colorSpace = THREE.SRGBColorSpace;
           disposables.push(tex, { dispose() { video.pause(); video.removeAttribute("src"); video.load(); } });
@@ -1643,7 +1693,23 @@ export function mountScene(canvas, options = {}) {
 
     intro = buildIntroRoom(disposables);
     work = buildWorkSection(screens, screenTextures, disposables);
-    corridor = buildCorridorSection(renderer, disposables, requestRender);
+    corridor = buildCorridorSection(renderer, disposables, () => {
+      warmWithVisibility(() => {
+        intro.group.visible = false;
+        work.group.visible = false;
+        corridor.group.visible = true;
+        canyon.group.visible = false;
+      }, -78);
+      warmWithVisibility(() => {
+        intro.group.visible = false;
+        work.group.visible = false;
+        corridor.group.visible = true;
+        canyon.group.visible = true;
+        canyon.cardGroup.visible = true;
+        canyon.borderMesh.visible = true;
+      }, -235);
+      requestRender();
+    });
     const lastTexture = texLoader.load(new URL("./media/last.jpg", import.meta.url).href, () => requestRender());
     lastTexture.colorSpace = THREE.SRGBColorSpace;
     lastTexture.anisotropy = 4;
@@ -1652,6 +1718,21 @@ export function mountScene(canvas, options = {}) {
     openGallery = buildOpenGalleryScene(disposables);
 
     homeScene.add(intro.group, work.group, corridor.group, canyon.group);
+
+    warmWithVisibility(() => {
+      intro.group.visible = true;
+      work.group.visible = true;
+      corridor.group.visible = false;
+      canyon.group.visible = true;
+      canyon.cardGroup.visible = true;
+      canyon.borderMesh.visible = true;
+    }, -235);
+    const prevRT = renderer.getRenderTarget();
+    rt.viewport.set(0, 0, 4, 4);
+    renderer.setRenderTarget(rt);
+    renderer.render(openGallery.scene, camera);
+    rt.viewport.set(0, 0, rt.width, rt.height);
+    renderer.setRenderTarget(prevRT);
   } else {
     pageRig = buildPageScene(disposables);
   }
@@ -2149,6 +2230,7 @@ export function mountScene(canvas, options = {}) {
       post.postMat.uniforms.uLightScene.value = 0;
       post.postMat.uniforms.uTransitionBoost.value = (1 - openBlend) * 0.6;
       renderer.render(openGallery.scene, camera);
+      syncVideos();
     } else {
       updateHome(dt);
       if (openBlend > 0.01) {
@@ -2158,6 +2240,7 @@ export function mountScene(canvas, options = {}) {
         );
       }
       renderer.render(homeScene, camera);
+      syncVideos();
     }
 
     renderer.setRenderTarget(null);
@@ -2206,6 +2289,7 @@ export function mountScene(canvas, options = {}) {
     isDocHidden = document.hidden;
     if (isDocHidden) {
       stopLoop();
+      syncVideos();
     } else {
       dirty = true;
       startLoop();

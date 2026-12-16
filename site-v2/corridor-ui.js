@@ -3,6 +3,85 @@ export const SCREEN_H = 406;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
+export function drawNotchEyes(ctx, lookX, lookY, activeMint) {
+  const nw = 108, nx = (SCREEN_W - nw) * 0.5;
+  const exOff = clamp(lookX, -1, 1) * 2.4;
+  const eyOff = clamp(lookY, -1, 1) * 1.8;
+  for (const s of [-1, 1]) {
+    const ex = SCREEN_W * 0.5 + s * 11 + exOff, ey = 13 + eyOff;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 4.2, 5.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#000000";
+    ctx.beginPath();
+    ctx.arc(ex + exOff * 0.45, ey + eyOff * 0.45, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = activeMint ? "#adfaa7" : "#4da3ff";
+  ctx.beginPath();
+  ctx.arc(nx + nw - 13, 13, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function drawStaticBackdrop(ctx, profile, profileIdx) {
+  const grad = ctx.createLinearGradient(0, 0, SCREEN_W, SCREEN_H);
+  grad.addColorStop(0, profile.bgA);
+  grad.addColorStop(1, profile.bgB);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+  const wx = 42, wy = 38, ww = SCREEN_W - 84, wh = 318, sideW = 132;
+  drawWindowShell(ctx, profile.light, wx, wy, ww, wh);
+
+  const ink = profile.light ? "#16202e" : "#e6eef8";
+  const sub = profile.light ? "#64748b" : "#8a9bb2";
+  ctx.fillStyle = profile.light ? "rgba(222, 229, 238, 0.55)" : "rgba(12, 16, 24, 0.65)";
+  ctx.fillRect(wx + 1, wy + 28, sideW, wh - 29);
+
+  for (let r = 0; r < 5; r++) {
+    if (r === (profileIdx % 3)) {
+      ctx.fillStyle = profile.light ? "rgba(46, 139, 255, 0.16)" : "rgba(77, 163, 255, 0.22)";
+      ctx.beginPath();
+      ctx.roundRect(wx + 10, wy + 40 + r * 36, sideW - 20, 28, 6);
+      ctx.fill();
+    }
+    ctx.fillStyle = r === (profileIdx % 3) ? ink : sub;
+    ctx.fillRect(wx + 18, wy + 50 + r * 36, sideW - 42 - (r % 2) * 18, 7);
+  }
+
+  drawDock(ctx);
+
+  ctx.fillStyle = "rgba(12, 16, 24, 0.56)";
+  ctx.fillRect(0, 0, SCREEN_W, 22);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.beginPath();
+  ctx.ellipse(16, 11, 2.3, 3.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(22.5, 11, 2.3, 3.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = "700 11px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.fillText(profile.app, 33, 11);
+  ctx.font = "500 10.5px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+  ctx.fillText("File   Edit   View   Window", 94, 11);
+  ctx.fillText("14:32", SCREEN_W - 42, 11);
+
+  const nw = 108, nh = 26, nx = (SCREEN_W - nw) * 0.5;
+  ctx.fillStyle = "#000000";
+  ctx.beginPath();
+  ctx.moveTo(nx - 8, 0);
+  ctx.quadraticCurveTo(nx, 0, nx, 8);
+  ctx.lineTo(nx, nh - 8);
+  ctx.quadraticCurveTo(nx, nh, nx + 9, nh);
+  ctx.lineTo(nx + nw - 9, nh);
+  ctx.quadraticCurveTo(nx + nw, nh, nx + nw, nh - 8);
+  ctx.lineTo(nx + nw, 8);
+  ctx.quadraticCurveTo(nx + nw, 0, nx + nw + 8, 0);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function drawNotchAndBar(ctx, appName, lookX, lookY, activeMint) {
   ctx.fillStyle = "rgba(12, 16, 24, 0.56)";
   ctx.fillRect(0, 0, SCREEN_W, 22);
@@ -33,23 +112,7 @@ export function drawNotchAndBar(ctx, appName, lookX, lookY, activeMint) {
   ctx.closePath();
   ctx.fill();
 
-  const exOff = clamp(lookX, -1, 1) * 2.4;
-  const eyOff = clamp(lookY, -1, 1) * 1.8;
-  for (const s of [-1, 1]) {
-    const ex = SCREEN_W * 0.5 + s * 11 + exOff, ey = 13 + eyOff;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, 4.2, 5.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#000000";
-    ctx.beginPath();
-    ctx.arc(ex + exOff * 0.45, ey + eyOff * 0.45, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = activeMint ? "#adfaa7" : "#4da3ff";
-  ctx.beginPath();
-  ctx.arc(nx + nw - 13, 13, 2.8, 0, Math.PI * 2);
-  ctx.fill();
+  drawNotchEyes(ctx, lookX, lookY, activeMint);
 }
 
 export function drawDock(ctx) {
@@ -90,24 +153,26 @@ function drawWindowShell(ctx, light, wx, wy, ww, wh) {
   }
 }
 
-export function drawAppBody(ctx, profile, profileIdx, tNorm, sample) {
+export function drawAppBody(ctx, profile, profileIdx, tNorm, sample, skipShell = false) {
   const wx = 42, wy = 38, ww = SCREEN_W - 84, wh = 318, sideW = 132;
-  drawWindowShell(ctx, profile.light, wx, wy, ww, wh);
-
   const ink = profile.light ? "#16202e" : "#e6eef8";
   const sub = profile.light ? "#64748b" : "#8a9bb2";
-  ctx.fillStyle = profile.light ? "rgba(222, 229, 238, 0.55)" : "rgba(12, 16, 24, 0.65)";
-  ctx.fillRect(wx + 1, wy + 28, sideW, wh - 29);
 
-  for (let r = 0; r < 5; r++) {
-    if (r === (profileIdx % 3)) {
-      ctx.fillStyle = profile.light ? "rgba(46, 139, 255, 0.16)" : "rgba(77, 163, 255, 0.22)";
-      ctx.beginPath();
-      ctx.roundRect(wx + 10, wy + 40 + r * 36, sideW - 20, 28, 6);
-      ctx.fill();
+  if (!skipShell) {
+    drawWindowShell(ctx, profile.light, wx, wy, ww, wh);
+    ctx.fillStyle = profile.light ? "rgba(222, 229, 238, 0.55)" : "rgba(12, 16, 24, 0.65)";
+    ctx.fillRect(wx + 1, wy + 28, sideW, wh - 29);
+
+    for (let r = 0; r < 5; r++) {
+      if (r === (profileIdx % 3)) {
+        ctx.fillStyle = profile.light ? "rgba(46, 139, 255, 0.16)" : "rgba(77, 163, 255, 0.22)";
+        ctx.beginPath();
+        ctx.roundRect(wx + 10, wy + 40 + r * 36, sideW - 20, 28, 6);
+        ctx.fill();
+      }
+      ctx.fillStyle = r === (profileIdx % 3) ? ink : sub;
+      ctx.fillRect(wx + 18, wy + 50 + r * 36, sideW - 42 - (r % 2) * 18, 7);
     }
-    ctx.fillStyle = r === (profileIdx % 3) ? ink : sub;
-    ctx.fillRect(wx + 18, wy + 50 + r * 36, sideW - 42 - (r % 2) * 18, 7);
   }
 
   const cx0 = wx + sideW + 20, cw = ww - sideW - 38;
