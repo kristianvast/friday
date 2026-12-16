@@ -215,6 +215,15 @@ final class Plugins: ObservableObject {
         return await Self.offMain { Self.call(plugin.entry, ["op": "turn", "arguments": arguments, "folder": folder]) }
     }
 
+    private nonisolated static let talkQueue = DispatchQueue(label: "friday.plugins.talk")
+
+    /// Right Option goes to the extension holding PluginHost.talkLease instead of Friday's voice; false when none holds it.
+    func talk(_ event: String) -> Bool {
+        guard let lease = PluginHost.talkLease, let plugin = snapshot.get().first(where: { $0.lease == lease }) else { return false }
+        Self.talkQueue.async { _ = Self.call(plugin.entry, ["op": "talk", "event": event]) }
+        return true
+    }
+
     nonisolated func notifyEvent(_ name: String, payload: JSON = [:]) {
         let targets = snapshot.get()
         guard !targets.isEmpty else { return }

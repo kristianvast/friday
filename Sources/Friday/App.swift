@@ -100,11 +100,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             return Computer.isTrusted
                         },
                         active: { [weak self] in self?.agent.isActive ?? false },
-                        stop: { [weak self] in self?.agent.stopEverything() },
-                        pressed: { [weak self] in self?.agent.talkKeyDown() },
-                        released: { [weak self] held in self?.agent.talkKeyUp(held: held) },
-                        cancelled: { [weak self] in self?.agent.talkKeyCancelled() },
-                        toggled: { [weak self] in self?.agent.toggle() },
+                        stop: { [weak self] in if !Plugins.shared.talk("stop") { self?.agent.stopEverything() } },
+                        pressed: { [weak self] in if !Plugins.shared.talk("down") { self?.agent.talkKeyDown() } },
+                        released: { [weak self] held in if !Plugins.shared.talk("up") { self?.agent.talkKeyUp(held: held) } },
+                        cancelled: { [weak self] in if !Plugins.shared.talk("cancel") { self?.agent.talkKeyCancelled() } },
+                        toggled: { [weak self] in if !Plugins.shared.talk("tap") { self?.agent.toggle() } },
                         doubleTapControl: { [weak self] in
                             guard let self else { return }
                             if Onboarding.shared.isNeeded {

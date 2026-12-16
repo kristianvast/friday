@@ -24,8 +24,10 @@ enum PluginHost {
     @MainActor private static var googleNotchWidgetEvents: [NotchWidgetCalendarEvent] = []
     @MainActor private static var googleNotchWidgetRefresh: Task<Void, Never>?
     @MainActor private static var phaseBefore: AgentPhase?
+    @MainActor static var talkLease: String?
     @MainActor static func clearStatus(owner: String) {
         if statusLease == owner { statusLease = nil; AppState.shared.nudge = "" }
+        if talkLease == owner { talkLease = nil }
     }
     @MainActor static func clearNotchWidget(owner: String) {
         if notchWidgetLease == owner { notchWidgetLease = nil; AppState.shared.notchWidget = nil; stopGoogleNotchWidgetRefresh() }
@@ -85,7 +87,7 @@ enum PluginHost {
         "provider": ["model"], "generate": ["model"], "cancel": ["model"],
         "say": ["voice"], "status": ["voice", "model", "provider"], "model": ["provider"],
         "tasks": ["tasks"], "read": ["tasks"], "reply": ["tasks"], "answer": ["tasks"], "handoff": ["tasks"],
-        "account": ["account"], "notch": ["notch"],
+        "account": ["account"], "notch": ["notch"], "talk": ["talk"], "ask": ["talk"],
     ]
 
     static let callbacks: [Callback] = [
@@ -180,16 +182,32 @@ enum PluginHost {
                     if providerLeases.contains(lease) { statusLease = text.isEmpty ? nil : lease; state.nudge = text }
                     return
                 }
-                if text.isEmpty {
+                let caption = input["caption"] as? String
+                if let caption { state.caption = String(caption.suffix(120)) }
+                if text.isEmpty, (caption ?? "").isEmpty {
                     state.actionText = ""
                     if let before = phaseBefore { state.phase = before; phaseBefore = nil }
                 } else {
                     if phaseBefore == nil { phaseBefore = state.phase }
-                    state.phase = .acting
+                    state.phase = text.isEmpty ? .listening : .acting
                     state.actionText = String(text.prefix(70))
                 }
             }
             return [:]
+        case "talk":
+            let lease = (input["lease"] as? String) ?? ""
+            let claim = (input["claim"] as? Bool) ?? false
+            await MainActor.run {
+                if claim { talkLease = lease } else if talkLease == lease { talkLease = nil }
+            }
+            return [:]
+        case "ask":
+            let options = ((input["options"] as? [String]) ?? ["Yes", "No"]).map { PromptOption(label: $0) }
+            let answer = await AgentBridge.shared.askQuestion(questions: [PromptQuestion(
+                id: "ask", header: (input["header"] as? String) ?? "Confirm", question: text, options: options
+            )], open: true)
+            let picked = ((answer["answers"] as? JSON)?["ask"] as? JSON)?["selected"] as? [String]
+            return ["selected": picked?.first ?? ""]
         case "tasks", "read", "reply", "answer":
             return await Subagents.shared.serve(input)
         case "handoff":
