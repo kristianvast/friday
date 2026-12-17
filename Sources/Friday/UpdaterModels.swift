@@ -96,6 +96,9 @@ struct ReleaseManifest: Codable, Equatable, Sendable {
     let size: Int64
     let minMacOS: String
     let notes: [String]
+    /// AUDIT F1: base64 Ed25519 signature over "\(url)\n\(sha256)\n\(build)" (RFC 8032);
+    /// verified in fetchManifest against Config.releasePublicKey when one is configured.
+    let signature: String
 
     func isNewer(than current: BuildInfo) -> Bool {
         if build > current.build { return true }

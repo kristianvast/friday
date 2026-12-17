@@ -58,6 +58,13 @@ enum Config {
         infoString("FridayTeamID") ?? defaultTeamID
     }
 
+    /// AUDIT F1: Ed25519 public key (32 raw bytes, hex) that release manifests are signed with.
+    /// Info.plist in production; FRIDAY_RELEASE_PUBKEY env for selftests. Nil -> verification is skipped
+    /// (same nil-skip precedent as expectedTeamID in the live selftest).
+    static var releasePublicKey: String? {
+        infoString("FridayReleasePublicKey") ?? ProcessInfo.processInfo.environment["FRIDAY_RELEASE_PUBKEY"]
+    }
+
     static var customGatewayURL: String {
         get { UserDefaults.standard.string(forKey: "gatewayURL") ?? "" }
         set {
