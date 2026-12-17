@@ -32,6 +32,7 @@ final class Selftest {
         case "provider": passed = await Provider.selftest()
         case "omo-subscriptions": passed = await Provider.subscriptionSelftest(arguments.dropFirst().first)
         case "cloud-coding": passed = await CloudCoding.selftest()
+        case "audit": passed = await Audit.selftest()
         case "skills": passed = await Skills.selftest()
         case "plugins": passed = await Plugins.selftest()
         case "plugins-store": passed = await Plugins.storeSelftest()
