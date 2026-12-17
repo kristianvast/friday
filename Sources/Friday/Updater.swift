@@ -616,7 +616,43 @@ final class Updater: ObservableObject {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw FridayError("Manifest server returned HTTP \(code).")
         }
-        return try JSONDecoder().decode(ReleaseManifest.self, from: data)
+        let manifest = try JSONDecoder().decode(ReleaseManifest.self, from: data)
+        try Self.verifyManifestSignature(manifest)
+        return manifest
+    }
+
+    /// AUDIT F1: the manifest's own sha256 only anchors integrity to the manifest, so a forged
+    /// manifest with its own hash and URL passes. Verify an Ed25519 signature over the exact
+    /// signed message against Config.releasePublicKey. No key configured -> skip (logged).
+    static func verifyManifestSignature(_ manifest: ReleaseManifest) throws {
+        guard let keyHex = Config.releasePublicKey?.trimmingCharacters(in: .whitespacesAndNewlines), !keyHex.isEmpty else {
+            Log.write("updater: no release public key configured, manifest signature unverified")
+            return
+        }
+        guard let keyData = Self.hexData(keyHex), keyData.count == 32,
+              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData) else {
+            throw FridayError("FridayReleasePublicKey is not a valid 32-byte Ed25519 public key.")
+        }
+        guard let signature = Data(base64Encoded: manifest.signature) else {
+            throw FridayError("Release manifest has no valid Ed25519 signature.")
+        }
+        let message = Data("\(manifest.url)\n\(manifest.sha256)\n\(manifest.build)".utf8)
+        guard publicKey.isValidSignature(signature, for: message) else {
+            throw FridayError("Release manifest signature does not verify.")
+        }
+    }
+
+    private static func hexData(_ hex: String) -> Data? {
+        guard hex.count % 2 == 0 else { return nil }
+        var data = Data(capacity: hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            data.append(byte)
+            index = next
+        }
+        return data
     }
 
     static func sha256File(at url: URL) throws -> String {
@@ -1045,8 +1081,8 @@ final class Updater: ObservableObject {
         }
 
         let current = BuildInfo(version: "0.2.0", build: 100, channel: .release, commit: "aaaa111", branch: "main", dirtyAtBuild: false, sourceRepo: nil)
-        let newer = ReleaseManifest(version: "0.2.0", build: 101, commit: "bbbb222", shortCommit: "bbbb222", publishedAt: "2026-11-30T00:00:00Z", url: "https://friday.vastveit.dev/download/Friday.dmg", sha256: "abc", size: 10, minMacOS: "14.0", notes: ["Fix thing"])
-        let same = ReleaseManifest(version: "0.2.0", build: 100, commit: "aaaa111", shortCommit: "aaaa111", publishedAt: "2026-11-30T00:00:00Z", url: "https://friday.vastveit.dev/download/Friday.dmg", sha256: "abc", size: 10, minMacOS: "14.0", notes: [])
+        let newer = ReleaseManifest(version: "0.2.0", build: 101, commit: "bbbb222", shortCommit: "bbbb222", publishedAt: "2026-11-30T00:00:00Z", url: "https://friday.vastveit.dev/download/Friday.dmg", sha256: "abc", size: 10, minMacOS: "14.0", notes: ["Fix thing"], signature: "")
+        let same = ReleaseManifest(version: "0.2.0", build: 100, commit: "aaaa111", shortCommit: "aaaa111", publishedAt: "2026-11-30T00:00:00Z", url: "https://friday.vastveit.dev/download/Friday.dmg", sha256: "abc", size: 10, minMacOS: "14.0", notes: [], signature: "")
         guard newer.isNewer(than: current), !same.isNewer(than: current) else {
             print("updater selftest: version comparison failed")
             return false

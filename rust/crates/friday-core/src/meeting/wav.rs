@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -17,6 +17,12 @@ impl WavWriter {
             path: path.to_path_buf(),
             source,
         })?;
+        // AUDIT F5: meeting recordings are private audio; owner-only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+        }
         file.write_all(&wav_header(0))
             .map_err(|source| CoreError::Io {
                 path: path.to_path_buf(),

@@ -1,0 +1,2 @@
+subjectAltName=DNS:wiki.corp.example.com,DNS:vault.corp.example.com,DNS:evil.example.com,IP:127.0.0.1
+extendedKeyUsage=serverAuth

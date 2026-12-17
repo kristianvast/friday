@@ -106,6 +106,12 @@ where
         path: part_path.clone(),
         source,
     })?;
+    // AUDIT F5: the staged download is replaced by the app bundle; owner-only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
     let actual_sha256 = stream_and_hash(
         &mut response,
         &mut file,

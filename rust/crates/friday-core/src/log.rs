@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -26,6 +26,12 @@ impl Logger {
             .append(true)
             .open(&path)
             .ok();
+        // AUDIT F5: the log carries screen text and prompts; owner-only.
+        #[cfg(unix)]
+        if file.is_some() {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        }
         Self {
             path,
             file: Mutex::new(file),

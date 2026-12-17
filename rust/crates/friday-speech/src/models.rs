@@ -85,7 +85,16 @@ impl Asset {
         );
         let response = http.get(&url).call().map_err(Box::new)?;
         let mut body = response.into_body().into_reader().take(self.size + 1);
-        io::copy(&mut body, &mut fs::File::create(&archive)?)?;
+        {
+            // AUDIT F5: staged model archive; owner-only while it downloads.
+            let mut archive_file = fs::File::create(&archive)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let _ = archive_file.set_permissions(fs::Permissions::from_mode(0o600));
+            }
+            io::copy(&mut body, &mut archive_file)?;
+        }
         self.verify(&archive)?;
         let source = if self.folder.is_empty() {
             archive

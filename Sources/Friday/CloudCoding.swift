@@ -149,7 +149,7 @@ enum CloudCoding {
             headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
         let length = Int(headers["content-length"] ?? "0") ?? 0
-        guard length <= 64 << 20 else { return nil }
+        guard length >= 0, length <= 64 << 20 else { return nil } // AUDIT F4: negative length trapped body.prefix(length)
         var body = Data(data[split.upperBound...])
         while body.count < length {
             guard let chunk = await receive(connection) else { return nil }

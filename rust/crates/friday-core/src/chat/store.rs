@@ -163,5 +163,11 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), ChatError> {
     tmp.push(".tmp");
     let tmp_path = PathBuf::from(tmp);
     fs::write(&tmp_path, content).map_err(|e| ChatError::Storage(e.to_string()))?;
+    // AUDIT F5: chat history is private conversation data; owner-only before rename.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+    }
     fs::rename(&tmp_path, path).map_err(|e| ChatError::Storage(e.to_string()))
 }

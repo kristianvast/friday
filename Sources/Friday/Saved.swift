@@ -17,7 +17,11 @@ enum Saved {
             return await link(url, note: note)
         }
         let file = trimmed.hasPrefix("file://") ? URL(string: trimmed) : URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
-        guard let file, let data = try? Data(contentsOf: file) else { return ["error": "Nothing to save at \(trimmed)"] }
+        guard let file else { return ["error": "Nothing to save at \(trimmed)"] }
+        do { _ = try Files.resolve(file.path) } catch { // AUDIT F3: local saves honour the Files policy (home root + blocklist)
+            return ["error": (error as? FridayError)?.message ?? "Nothing to save at \(trimmed)"]
+        }
+        guard let data = try? Data(contentsOf: file) else { return ["error": "Nothing to save at \(trimmed)"] }
         let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return await keep(Original(data: data, mime: mime, name: file.lastPathComponent), source: file.path, note: note)
     }
