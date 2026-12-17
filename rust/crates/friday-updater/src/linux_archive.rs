@@ -57,6 +57,12 @@ pub fn unpack_tarball_safely(
             path: out_path.clone(),
             source,
         })?;
+        // AUDIT F5: extracted files become executables; owner-only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = out.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
         let mut buf = [0_u8; 16 * 1024];
         loop {
             let n = entry

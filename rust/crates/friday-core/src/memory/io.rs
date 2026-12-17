@@ -107,5 +107,11 @@ pub fn write_atomic(path: &Path, content: &str) -> Result<(), std::io::Error> {
     tmp.push(".tmp");
     let tmp_path = PathBuf::from(tmp);
     fs::write(&tmp_path, content)?;
+    // AUDIT F5: memory holds conversation state and canary tokens; owner-only before rename.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))?;
+    }
     fs::rename(&tmp_path, path)
 }

@@ -31,6 +31,13 @@ impl FridayHome {
             path: base.clone(),
             source,
         })?;
+        // AUDIT F5: the home root guards every file beneath it; keep it owner-only
+        // (subdirectories stay 0755, but traversal stops at 0700 here).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = fs::set_permissions(&base, fs::Permissions::from_mode(0o700));
+        }
         Ok(Self(base))
     }
 
