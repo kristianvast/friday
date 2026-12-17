@@ -15,6 +15,42 @@ const capacity = 2000;
 const agent = "Mozilla/5.0 (compatible; FridayPreview/1.0; +https://friday.vastveit.dev)";
 const privateName = /(^|\.)(localhost|local|internal|localdomain|home|lan)$/;
 
+// AUDIT F6: allowedURL only checks hostnames syntactically, so a public name that resolves to a
+// private address (wiki.corp.example.com -> 127.0.0.1) sails through into the internal network.
+// publicFetch resolves before every hop and refuses anything non-public, fail-closed on lookup
+// errors. It wraps the REAL fetch only, so the hermetic tests that inject `web` are unaffected.
+const privateAddress = (address: string): boolean => {
+  const host = address.toLowerCase();
+  if (host.includes(":")) {
+    if (host === "::" || host === "::1") return true;
+    if (host.startsWith("::ffff:")) return privateAddress(host.slice(7)); // v4-mapped
+    if (host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb")) return true; // fe80::/10 link-local
+    if (host.startsWith("fc") || host.startsWith("fd")) return true; // fc00::/7 ULA
+    if (host.startsWith("ff")) return true; // ff00::/8 multicast
+    if (host.startsWith("64:ff9b:")) return true; // NAT64
+    return false;
+  }
+  const parts = host.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  return a === 0 || a === 10 || a === 127
+    || (a === 100 && b >= 64 && b <= 127) // CGNAT 100.64/10
+    || (a === 169 && b === 254) // link-local
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+    || a >= 224; // multicast + reserved
+};
+
+const publicAddress = async (url: URL): Promise<boolean> => {
+  try {
+    const { lookup } = await import("node:dns/promises");
+    const found = await lookup(url.hostname, { all: true, verbatim: true });
+    return found.length > 0 && found.every((entry) => !privateAddress(entry.address));
+  } catch {
+    return false; // fail closed: unresolvable or lookup error
+  }
+};
+
 export function allowedURL(raw: string): URL | null {
   if (raw.length > 2048 || !URL.canParse(raw)) return null;
   const url = new URL(raw);
@@ -125,6 +161,18 @@ async function resolve(fetcher: Fetcher, start: URL): Promise<Preview | null> {
       return { url: url.href };
     }
   }
+}
+
+// AUDIT F6: per-hop DNS guard applied to the real network fetcher. Each redirect hop re-enters
+// through here, so a redirect into a private range is caught too. Residual TOCTOU: fetch re-resolves
+// independently after this check, so a fast DNS-rebind between check and connect is not covered.
+export function publicFetch(inner: Fetcher = fetch): Fetcher {
+  return async (url, init) => {
+    if (!(await publicAddress(new URL(url)))) {
+      throw new Error(`preview: ${new URL(url).hostname} resolved to a non-public address`);
+    }
+    return inner(url, init);
+  };
 }
 
 export function linkPreviews(fetcher: Fetcher) {

@@ -7,7 +7,7 @@ import type { Billing } from "./billing";
 import type { Invites, Meter, PlanKey, Pot, Quota } from "./quota";
 import { inviteMail, sendMail, signInLink, signInMail } from "./email";
 import type { Mail } from "./email";
-import { allowedURL, linkPreviews } from "./preview";
+import { allowedURL, linkPreviews, publicFetch } from "./preview";
 import type { Fetcher } from "./preview";
 import { signInPage } from "./signin";
 import type { FirebaseConfig } from "./signin";
@@ -214,7 +214,7 @@ export function gateway(config: Gateway) {
   const billing = config.billing;
   const accountPage = `${site}/account`;
   const upstream = config.upstream ?? fetch;
-  const previews = linkPreviews(config.web ?? fetch);
+  const previews = linkPreviews(config.web ?? publicFetch());
   const devices = config.devices ?? new MemoryDevices();
   const pushSenders: PushSenders = {
     ios: config.apnsSender ?? (config.apns ? createApnsSender(config.apns) : undefined),
