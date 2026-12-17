@@ -316,7 +316,8 @@ final class Capture: @unchecked Sendable {
         #"\bxox[a-zA-Z0-9]*-[A-Za-z0-9-]{10,}\b"#,
         #"\bAIza[A-Za-z0-9_-]{35}\b"#,
         #"\bya29\.[A-Za-z0-9_.-]{10,}"#,
-        #"\b[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]){11,30}\b"#
+        #"\b[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]){11,30}\b"#,
+        #"\b[0-9a-fA-F]{64}\b"# // AUDIT F2: bare 64-hex secrets (cloud-coding key, generic digests)
     ].map { try! NSRegularExpression(pattern: $0) }
     private static let cards = try! NSRegularExpression(pattern: #"(?<![0-9])(?:[0-9][ -]?){12,18}[0-9](?![0-9])"#)
 

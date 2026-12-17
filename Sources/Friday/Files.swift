@@ -2,11 +2,11 @@ import Foundation
 
 enum Files {
     private static let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
-    private static let blocked = [".ssh", ".gnupg", ".aws", ".private", ".orbit-signing", ".netrc", ".config/gcloud", "Library"]
+    private static let blocked = [".ssh", ".gnupg", ".aws", ".private", ".orbit-signing", ".netrc", ".config/gcloud", "Library", ".omo", ".friday"] // AUDIT F2: agent homes + cloud-coding key
     private static let skipped: Set<String> = [".git", "node_modules", ".build", "DerivedData", ".venv", "__pycache__", ".next"]
     private static let readLimit = 15_000
 
-    private static func resolve(_ raw: String) throws -> URL {
+    static func resolve(_ raw: String) throws -> URL { // AUDIT F3: shared with Saved so remember(url=) honours the same policy
         let given = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let expanded = ((given.isEmpty ? "~" : given) as NSString).expandingTildeInPath
         let url = URL(fileURLWithPath: expanded.hasPrefix("/") ? expanded : home + "/" + expanded).standardizedFileURL.resolvingSymlinksInPath()
@@ -84,7 +84,7 @@ enum Files {
                 let relative = String(row.dropFirst(url.path.count + 1))
                 return relative.split(separator: "/").contains { skipped.contains(String($0)) } ? nil : relative
             }.rows
-            let excluded = (skipped.map { "--exclude-dir=\($0)" }) + ["--exclude-dir=Library", "--exclude-dir=.ssh", "--exclude-dir=.gnupg", "--exclude=.env", "--exclude=.env.*"]
+            let excluded = (skipped.map { "--exclude-dir=\($0)" }) + ["--exclude-dir=Library", "--exclude-dir=.ssh", "--exclude-dir=.gnupg", "--exclude-dir=.omo", "--exclude-dir=.friday", "--exclude=.env", "--exclude=.env.*"]
             let text = try lines("/usr/bin/grep", ["-rnIiF", "-m", "5"] + excluded + ["--", query, url.path], limit: 100, seconds: names.isEmpty ? 15 : 3) { row in
                 guard row.hasPrefix(url.path), !isPrivate(String(row.prefix { $0 != ":" })) else { return nil }
                 return Capture.maskSecrets(String(row.dropFirst(url.path.count).drop { $0 == "/" }.prefix(300)))
