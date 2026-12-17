@@ -430,7 +430,8 @@ enum Screen {
             let px = Int(xOffset / display.frame.width * Double(rep.pixelsWide))
             let py = Int(yOffset / display.frame.height * Double(rep.pixelsHigh))
             guard let color = rep.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) else { return nil }
-            return (color.redComponent, color.greenComponent, color.blueComponent)
+            // AUDIT COMPAT (2026-12-17): CGFloat -> Double on this SDK; audit-only edit.
+            return (Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent))
         }
         let contentColor = sample(xOffset: 160, yOffset: 180)
         let overlayColor = sample(xOffset: 360, yOffset: 180)

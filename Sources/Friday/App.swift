@@ -592,7 +592,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         if let action { item.identifier = NSUserInterfaceItemIdentifier(NSStringFromSelector(action)) }
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+        // AUDIT COMPAT (2026-12-17): macOS 27 API absent from the installed 26.5 SDK; audit-only edit.
+        // if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
         return item
     }
 
