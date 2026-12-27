@@ -24,20 +24,23 @@ import type { Attest } from "./tee";
 export const googleJWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com";
 const gemini = "https://generativelanguage.googleapis.com";
 const geminiLive = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-const liveModel = "gemini-4-live";
-const imageModel = "gemini-3.1-flash-image";
-const generateModels = new Set(["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", imageModel]);
-const codingModels = new Set(["gemini-4-neon", "gemini-4-hydrogen"]);
+const liveModel = "gemini-live-1";
+// Hydrogen, 3.8 Flash and 3.1 Flash Image stay for installed apps that still ask for them.
+const generateModels = new Set(["gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite", "gemini-nano-banana-3",
+  "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.1-flash-image"]);
+const codingModels = new Set(["gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"]);
 
-type Rates = { readonly input: Readonly<Record<string, number>>; readonly output: Readonly<Record<string, number>>; readonly cached?: number };
+type Rates = { readonly input: Readonly<Record<string, number>>; readonly output: Readonly<Record<string, number>>; readonly cached?: Readonly<Record<string, number>> };
 // USD per 1M tokens, which is microdollars per token (ai.google.dev/gemini-api/docs/pricing, paid tier).
 const prices: Readonly<Record<string, Rates>> = {
-  [liveModel]: { input: { TEXT: 0.75, AUDIO: 3, IMAGE: 1, VIDEO: 1 }, output: { TEXT: 4.5, AUDIO: 12 }, cached: 0.2 },
-  "gemini-4-neon": { input: { TEXT: 3 }, output: { TEXT: 15 }, cached: 0.15 },
-  "gemini-4-hydrogen": { input: { TEXT: 1.5 }, output: { TEXT: 7.5 }, cached: 0.075 },
-  "gemini-3.8-flash": { input: { TEXT: 0.75 }, output: { TEXT: 3.75 }, cached: 0.075 },
-  "gemini-3.5-flash-lite": { input: { TEXT: 0.3 }, output: { TEXT: 2.5 }, cached: 0.03 },
-  [imageModel]: { input: { TEXT: 0.5, IMAGE: 0.5 }, output: { TEXT: 3, IMAGE: 60 } },
+  [liveModel]: { input: { TEXT: 0.75, AUDIO: 3, IMAGE: 1, VIDEO: 1 }, output: { TEXT: 4.5, AUDIO: 12 }, cached: { TEXT: 0.0375, AUDIO: 0.15, IMAGE: 0.05, VIDEO: 0.05 } },
+  "gemini-4-neon": { input: { TEXT: 3 }, output: { TEXT: 15 }, cached: { TEXT: 0.15 } },
+  "gemini-helium": { input: { TEXT: 1.5 }, output: { TEXT: 7.5 }, cached: { TEXT: 0.075 } },
+  "gemini-4-hydrogen": { input: { TEXT: 1.5 }, output: { TEXT: 7.5 }, cached: { TEXT: 0.075 } },
+  "gemini-3.8-flash": { input: { TEXT: 0.75 }, output: { TEXT: 3.75 }, cached: { TEXT: 0.075 } },
+  "gemini-3.5-flash-lite": { input: { TEXT: 0.3 }, output: { TEXT: 2.5 }, cached: { TEXT: 0.03 } },
+  "gemini-nano-banana-3": { input: { TEXT: 1.5 }, output: { TEXT: 7.5, IMAGE: 30 } },
+  "gemini-3.1-flash-image": { input: { TEXT: 0.5, IMAGE: 0.5 }, output: { TEXT: 3, IMAGE: 60 } },
 };
 
 export function cost(model: string, usage: unknown) {
@@ -58,7 +61,7 @@ export function cost(model: string, usage: unknown) {
   };
   const cached = Math.min(tokens(usage.cachedContentTokenCount), tokens(usage.promptTokenCount));
   const cacheSaving = rates.cached === undefined ? 0 :
-    priced(cached, usage.cacheTokensDetails, rates.input) - cached * rates.cached;
+    priced(cached, usage.cacheTokensDetails, rates.input) - priced(cached, usage.cacheTokensDetails, rates.cached);
   return Math.ceil(
     priced(usage.promptTokenCount, usage.promptTokensDetails, rates.input) - cacheSaving +
     priced(usage.toolUsePromptTokenCount, usage.toolUsePromptTokensDetails, rates.input) +

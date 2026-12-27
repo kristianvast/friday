@@ -35,10 +35,10 @@ const upstream = Bun.serve({
       return Response.json({ error: { message: "Wrong upstream method or auth" } }, { status: 400 });
     }
     const body = await request.json();
-    if ((path === "/v1beta/models/gemini-3.8-flash:generateContent" || path === "/v1beta/models/gemini-4-neon:generateContent") && body.contents?.[0] === "test prompt") {
+    if ((path === "/v1beta/models/gemini-3.8-flash:generateContent" || path === "/v1beta/models/gemini-4-neon:generateContent" || path === "/v1beta/models/gemini-helium:generateContent") && body.contents?.[0] === "test prompt") {
       return Response.json({ candidates: [{ content: { parts: [{ text: "answer" }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100 } });
     }
-    if (path === "/v1beta/models/gemini-3.1-flash-image:generateContent" && body.contents?.[0] === "draw a pelican") {
+    if (path === "/v1beta/models/gemini-nano-banana-3:generateContent" && body.contents?.[0] === "draw a pelican") {
       return Response.json({
         candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "iVBORw0K" } }] } }],
         usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1130,
@@ -106,7 +106,7 @@ const config = {
 };
 const invites = new MemoryInvites();
 for (const name of [
-  "alice", "bob", "generate-user", "stream-user", "turn-user", "image-user", "preview-user", "push-user", "neon-user", "coding-user",
+  "alice", "bob", "generate-user", "stream-user", "turn-user", "image-user", "preview-user", "push-user", "neon-user", "helium-user", "coding-user",
   "plan-user", "free-budget-user", "pro-budget-user", "live-pro-user", "discovery-user", "other-discovery-user",
 ]) invites.approvals.add(`${name}@example.com`);
 const sent: ({ to: string; replyTo?: string } & Mail)[] = [];
@@ -375,7 +375,7 @@ test("Live is relayed with the model pinned, charged from real usage and cut off
   };
   socket.onopen = () => socket.send(JSON.stringify({ setup: { model: "models/other", generationConfig: { responseModalities: ["AUDIO"] } } }));
   expect((await closed).code).toBe(1008);
-  expect(liveSetups).toEqual([{ model: "models/gemini-4-live", generationConfig: { responseModalities: ["AUDIO"] } }]);
+  expect(liveSetups).toEqual([{ model: "models/gemini-live-1", generationConfig: { responseModalities: ["AUDIO"] } }]);
   expect(received).toEqual([{ setupComplete: {} }, { serverContent: { turnComplete: true }, usageMetadata: liveUsage }]);
   expect(await quota.spent("bob")).toBe(1590);
   expect((await liveRequest(keyed.url, bob)).status).toBe(429);
@@ -384,7 +384,7 @@ test("Live is relayed with the model pinned, charged from real usage and cut off
 test("generation allowlists models, forwards the body, charges real usage and stops at the daily budget", async () => {
   const token = await sign("generate-user");
   const body = { contents: ["test prompt"] };
-  expect((await post(keyed.url, generate, token, { model: "gemini-4-live", body })).status).toBe(400);
+  expect((await post(keyed.url, generate, token, { model: "gemini-live-1", body })).status).toBe(400);
   const allowed = { model: "gemini-3.8-flash", body };
   const response = await post(keyed.url, generate, token, allowed);
   expect(response.status).toBe(200);
@@ -396,10 +396,10 @@ test("generation allowlists models, forwards the body, charges real usage and st
 
 test("the image model is allowlisted and its image output is charged at the image rate", async () => {
   const token = await sign("image-user");
-  const response = await post(keyed.url, generate, token, { model: "gemini-3.1-flash-image", body: { contents: ["draw a pelican"] } });
+  const response = await post(keyed.url, generate, token, { model: "gemini-nano-banana-3", body: { contents: ["draw a pelican"] } });
   expect(response.status).toBe(200);
   expect((await response.json()).candidates[0].content.parts[0].inlineData.mimeType).toBe("image/png");
-  expect(await quota.spent("image-user")).toBe(100 * 0.5 + 1120 * 60 + 10 * 3);
+  expect(await quota.spent("image-user")).toBe(100 * 1.5 + 1120 * 30 + 10 * 7.5);
 });
 
 test("link previews follow https redirects, refuse private hosts, cap redirects, cache per url and are capped per user", async () => {
@@ -454,10 +454,21 @@ test("Gemini 4 Neon is allowed and charged at its own rate", async () => {
   expect(await quota.spent("neon-user")).toBe(1000 * 3 + 100 * 15);
 });
 
+test("Gemini Helium is allowed on the daily and coding budgets and charged at its own rate", async () => {
+  const token = await sign("helium-user");
+  const call = { model: "gemini-helium", body: { contents: ["test prompt"] } };
+  expect((await post(keyed.url, generate, token, call)).status).toBe(200);
+  expect(await quota.spent("helium-user")).toBe(1000 * 1.5 + 100 * 7.5);
+  expect((await post(keyed.url, generate, token, { ...call, pot: "coding" })).status).toBe(200);
+  expect(await quota.spent("helium-user", "coding")).toBe(1000 * 1.5 + 100 * 7.5);
+});
+
 test("cached prompt tokens are charged at the model's cached rate", () => {
   const usage = { promptTokenCount: 1000, cachedContentTokenCount: 800, cacheTokensDetails: [{ modality: "TEXT", tokenCount: 800 }], candidatesTokenCount: 10 };
   expect(cost("gemini-4-neon", usage)).toBe(Math.ceil(200 * 3 + 800 * 0.15 + 10 * 15));
-  expect(cost("gemini-4-live", { promptTokenCount: 100, cachedContentTokenCount: 500 })).toBe(Math.ceil(100 * 0.2));
+  const voice = [{ modality: "TEXT", tokenCount: 4000 }, { modality: "AUDIO", tokenCount: 1000 }, { modality: "IMAGE", tokenCount: 1000 }];
+  expect(cost("gemini-live-1", { promptTokenCount: 6000, promptTokensDetails: voice, cachedContentTokenCount: 6000, cacheTokensDetails: voice }))
+    .toBe(4000 * 0.0375 + 1000 * 0.15 + 1000 * 0.05);
   expect(cost("gemini-3.1-flash-image", { promptTokenCount: 100, cachedContentTokenCount: 100 })).toBe(100 * 0.5);
 });
 
@@ -484,7 +495,7 @@ test("coding calls on Neon and Hydrogen spend the weekly coding budget, not the 
 test("a turn keeps streaming after its reader drops; the owner reattaches from the last event id and is charged once", async () => {
   const token = await sign("turn-user");
   const get = (path: string, as = token) => fetch(new URL(path, keyed.url), { headers: { Authorization: `Bearer ${as}` } });
-  expect((await post(keyed.url, "/v1/turns", token, { model: "gemini-4-live", body: {} })).status).toBe(400);
+  expect((await post(keyed.url, "/v1/turns", token, { model: "gemini-live-1", body: {} })).status).toBe(400);
   const started = await post(keyed.url, "/v1/turns", token, { model: "gemini-4-hydrogen", body: { contents: ["slow prompt"] } });
   expect(started.status).toBe(200);
   expect(started.headers.get("content-type")).toBe("text/event-stream");
@@ -868,7 +879,7 @@ test("texting Friday: a signed-in user gets a one-time code, only the relay clai
   const body = { contents: ["test prompt"] };
   const call = { uid: "text-user", email: "text-user@example.com", model: "gemini-3.8-flash", body };
   expect((await post(texting.url, "/v1/imessage/generate", token, call)).status).toBe(401);
-  expect((await post(texting.url, "/v1/imessage/generate", "relay-secret", { ...call, model: "gemini-4-live" })).status).toBe(400);
+  expect((await post(texting.url, "/v1/imessage/generate", "relay-secret", { ...call, model: "gemini-live-1" })).status).toBe(400);
   expect((await post(texting.url, "/v1/imessage/generate", "relay-secret", { ...call, email: "stranger@example.com" })).status).toBe(403);
   const reply = await post(texting.url, "/v1/imessage/generate", "relay-secret", call);
   expect((await reply.json()).candidates).toEqual([{ content: { parts: [{ text: "answer" }] } }]);
