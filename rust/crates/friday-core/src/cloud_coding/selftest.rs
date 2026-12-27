@@ -111,13 +111,13 @@ async fn check_http_forwarding(
     let (status, body) = post(
         &client,
         port,
-        "gemini-4-hydrogen:generateContent",
+        "gemini-helium:generateContent",
         secret,
         &prompt,
     )
     .await;
     check(
-        "answers Hydrogen in one reply",
+        "answers Helium in one reply",
         status == 200 && extract_text(&body).to_ascii_uppercase().contains("OK"),
     );
 
@@ -147,7 +147,7 @@ async fn check_http_forwarding(
             .first()
             .is_some_and(|c| c.model.as_deref() == Some("gemini-4-neon") && c.stream == Some(true))
         && calls.get(1).is_some_and(|c| {
-            c.model.as_deref() == Some("gemini-4-hydrogen") && c.stream == Some(false)
+            c.model.as_deref() == Some("gemini-helium") && c.stream == Some(false)
         });
     check("forwards with pot coding and Friday token", forwarded_ok);
 }

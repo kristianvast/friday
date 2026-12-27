@@ -94,7 +94,7 @@ func engine(_ turns: ScriptedTurns, model: String? = nil, mode: ChatMode = .thin
     #expect(reply.mode == .thinking)
 
     let call = try #require(turns.calls.first)
-    #expect(call.model == "gemini-4-hydrogen")
+    #expect(call.model == "gemini-helium")
     let thinking = (call.body["generationConfig"] as? [String: Any])?["thinkingConfig"] as? [String: Any]
     #expect(thinking?["thinkingLevel"] as? String == "high")
     #expect(thinking?["includeThoughts"] as? Bool == true)
@@ -211,7 +211,7 @@ func engine(_ turns: ScriptedTurns, model: String? = nil, mode: ChatMode = .thin
     #expect(reply.images == ["aW1hZ2U="])
     #expect(reply.actions == ["Creating image"])
     #expect(reply.text == "Here is your fox.")
-    #expect(turns.calls.map(\.model) == ["gemini-3.5-flash-lite", "gemini-3.1-flash-image", "gemini-3.5-flash-lite"])
+    #expect(turns.calls.map(\.model) == ["gemini-3.5-flash-lite", "gemini-nano-banana-3", "gemini-3.5-flash-lite"])
 }
 
 @MainActor
@@ -559,7 +559,7 @@ final class ScreenTools: ChatTools {
 
     #expect(engine.chat.messages.last?.text == "Here is the plan.")
     #expect(engine.chat.messages.last?.actions == ["Thinking harder"])
-    #expect(turns.calls.map(\.model) == ["gemini-3.5-flash-lite", "gemini-4-hydrogen"])
+    #expect(turns.calls.map(\.model) == ["gemini-3.5-flash-lite", "gemini-helium"])
     let levels = turns.calls.map { (($0.body["generationConfig"] as? [String: Any])?["thinkingConfig"] as? [String: Any])?["thinkingLevel"] as? String }
     #expect(levels == ["minimal", "high"])
     let declared = ((turns.calls[0].body["tools"] as? [[String: Any]])?.last?["functionDeclarations"] as? [[String: Any]])?.compactMap { $0["name"] as? String }

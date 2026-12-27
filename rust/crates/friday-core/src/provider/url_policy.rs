@@ -1,10 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use friday_setup::config::{DRAW_MODEL, MEMORY_MODEL, WRITER_MODEL};
+use friday_setup::config::{MEMORY_MODEL, WRITER_MODEL};
 use rustls::{ClientConfig, RootCertStore};
 use serde_json::{Map, Value};
 use url::Url;
+
+use crate::chat::types::FAST_MODEL;
 
 use crate::services::valid_service_url;
 
@@ -43,7 +45,7 @@ pub fn validate_loopback_endpoint(raw: &str) -> Option<Url> {
 }
 
 pub fn is_fast_model(logical: &str) -> bool {
-    logical == MEMORY_MODEL || logical == WRITER_MODEL || logical == DRAW_MODEL
+    logical == MEMORY_MODEL || logical == WRITER_MODEL || logical == FAST_MODEL
 }
 
 pub fn resolve_model(logical: &str, snapshot: &ProviderSnapshot) -> String {
@@ -56,7 +58,7 @@ pub fn resolve_model(logical: &str, snapshot: &ProviderSnapshot) -> String {
                     snapshot.fast_model.clone()
                 };
             }
-            if logical == "gemini-3.1-flash-image" {
+            if logical == "gemini-nano-banana-3" {
                 return logical.to_owned();
             }
             if snapshot.chat_model.is_empty() {
@@ -96,7 +98,7 @@ pub fn resolve_model(logical: &str, snapshot: &ProviderSnapshot) -> String {
 }
 
 pub fn needs_gemini_only(logical: &str, body: &Value) -> bool {
-    if logical == "gemini-3.1-flash-image" {
+    if logical == "gemini-nano-banana-3" {
         return true;
     }
     body.get("tools")

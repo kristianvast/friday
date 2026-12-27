@@ -141,7 +141,7 @@ pub(super) fn check(condition: bool, label: &'static str) -> Result<(), MockErro
 async fn gateway(listener: &TcpListener) -> Result<(), MockError> {
     let mut socket = accept(listener).await?;
     read_json(&mut socket, json!({"setup":{
-        "model":"models/gemini-4-live",
+        "model":"models/gemini-live-1",
         "generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{
             "voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Aoede"}},"languageCode":"en-US"
         }},

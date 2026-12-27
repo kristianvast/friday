@@ -5,7 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 pub const FAST_MODEL: &str = "gemini-3.8-flash";
-pub const THINKING_MODEL: &str = "gemini-4-hydrogen";
+pub const THINKING_MODEL: &str = "gemini-helium";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

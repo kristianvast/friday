@@ -40,6 +40,12 @@ pub const MODELS: &[CodingModel] = &[
         output_cost: 15.0,
     },
     CodingModel {
+        id: "gemini-helium",
+        name: "Gemini Helium (Friday Cloud)",
+        input_cost: 1.5,
+        output_cost: 7.5,
+    },
+    CodingModel {
         id: "gemini-4-hydrogen",
         name: "Gemini 4 Hydrogen (Friday Cloud)",
         input_cost: 1.5,

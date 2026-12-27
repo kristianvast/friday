@@ -6,6 +6,7 @@ enum CloudCoding {
     static let provider = "friday-cloud"
     private static let models: [(id: String, name: String, input: Double, output: Double)] = [
         ("gemini-4-neon", "Gemini 4 Neon (Friday Cloud)", 3, 15),
+        ("gemini-helium", "Gemini Helium (Friday Cloud)", 1.5, 7.5),
         ("gemini-4-hydrogen", "Gemini 4 Hydrogen (Friday Cloud)", 1.5, 7.5),
     ]
     private static let queue = DispatchQueue(label: "friday.cloud-coding")
@@ -206,8 +207,8 @@ enum CloudCoding {
         check("other models are refused", await post("gemini-3.8-flash:generateContent", key: secret, body: prompt).0 == 404)
         let streamed = await post("gemini-4-neon:streamGenerateContent?alt=sse", key: secret, body: prompt)
         check("streams Neon from Friday Cloud", streamed.0 == 200 && streamed.1.hasPrefix("data:") && streamed.1.uppercased().contains("OK"))
-        let whole = await post("gemini-4-hydrogen:generateContent", key: secret, body: prompt)
-        check("answers Hydrogen in one reply", whole.0 == 200 && Vertex.text(of: Vertex.content(of: decodeJSON(Data(whole.1.utf8)) ?? [:])).uppercased().contains("OK"))
+        let whole = await post("gemini-helium:generateContent", key: secret, body: prompt)
+        check("answers Helium in one reply", whole.0 == 200 && Vertex.text(of: Vertex.content(of: decodeJSON(Data(whole.1.utf8)) ?? [:])).uppercased().contains("OK"))
 
         let agent = URL(fileURLWithPath: scratch).appendingPathComponent(".omo/agent")
         let models = agent.appendingPathComponent("models.json")

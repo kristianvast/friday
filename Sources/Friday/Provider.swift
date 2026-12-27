@@ -411,14 +411,14 @@ final class Provider: ObservableObject {
     }
 
     nonisolated static func isFastModel(_ logical: String) -> Bool {
-        logical == Config.memoryModel || logical == Config.writerModel || logical == Config.drawModel
+        logical == Config.memoryModel || logical == Config.writerModel
     }
 
     nonisolated static func resolveModel(_ logical: String, snapshot: Snapshot) -> String {
         switch snapshot.backend {
         case .cloud, .gemini:
             if isFastModel(logical) { return snapshot.fastModel.isEmpty ? logical : snapshot.fastModel }
-            if logical == "gemini-3.1-flash-image" { return logical }
+            if logical == "gemini-nano-banana-3" { return logical }
             return snapshot.chatModel.isEmpty ? logical : snapshot.chatModel
         case .openai, .openrouter, .anthropic, .omoChatGPT, .omoClaude:
             if snapshot.backend == .openai, logical == openAIDriveModel { return logical }
@@ -433,7 +433,7 @@ final class Provider: ObservableObject {
     }
 
     nonisolated static func needsGeminiOnly(_ logical: String, body: JSON) -> Bool {
-        if logical == "gemini-3.1-flash-image" { return true }
+        if logical == "gemini-nano-banana-3" { return true }
         if let tools = body["tools"] as? [JSON], tools.contains(where: { $0["computerUse"] != nil }) { return true }
         return false
     }

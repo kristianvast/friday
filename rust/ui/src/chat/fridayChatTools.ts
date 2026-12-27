@@ -1,6 +1,6 @@
 // Source: ../friday-chat/packages/shared/src/fridayChatTools.ts @ e6fe2fd4a5c14c3fc3725e2619ee7da86ce0b28e
 
-export const FRIDAY_IMAGE_MODEL = "gemini-3.1-flash-image";
+export const FRIDAY_IMAGE_MODEL = "gemini-nano-banana-3";
 
 export const FRIDAY_FORMATS_PROMPT =
   'When it helps the answer, you may use a diagram in a ```mermaid block, math as $$...$$ or \\( ... \\), or a chart as a ```chart block holding JSON like {"type":"bar|line|pie","title":"...","x":["..."],"series":[{"name":"...","values":[1,2]}]}. You can search the web, and create_image makes a picture.';

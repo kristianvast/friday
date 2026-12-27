@@ -7,9 +7,9 @@ import FridayUI
 // MARK: - Models and services
 
 extension Config {
-    static let liveModel = "gemini-4-live"
-    static let workerModel = "gemini-4-hydrogen"
-    static let drawModel = "gemini-3.8-flash"
+    static let liveModel = "gemini-live-1"
+    static let workerModel = "gemini-helium"
+    static let drawModel = "gemini-helium"
     static let memoryModel = "gemini-3.5-flash-lite"
     static let subagentModel = "gemini-4-neon"
     static let omoChatGPTModel = "gpt-6-luna"

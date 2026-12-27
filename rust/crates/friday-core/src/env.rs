@@ -1,8 +1,8 @@
 use std::env;
 
-pub const LIVE_MODEL: &str = "gemini-4-live";
-pub const WORKER_MODEL: &str = "gemini-4-hydrogen";
-pub const DRAW_MODEL: &str = "gemini-3.8-flash";
+pub const LIVE_MODEL: &str = "gemini-live-1";
+pub const WORKER_MODEL: &str = "gemini-helium";
+pub const DRAW_MODEL: &str = "gemini-helium";
 pub const MEMORY_MODEL: &str = "gemini-3.5-flash-lite";
 pub const SUBAGENT_MODEL: &str = "gemini-4-neon";
 pub const OMO_CHATGPT_MODEL: &str = "gpt-6-luna";

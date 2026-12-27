@@ -79,9 +79,9 @@ public final class ChatEngine: ObservableObject {
     }
     public var onQuestionPresented: ((PendingChatQuestion) -> Void)?
 
-    static let imageModel = "gemini-3.1-flash-image"
+    static let imageModel = "gemini-nano-banana-3"
     nonisolated static let quickModel = "gemini-3.5-flash-lite"
-    nonisolated static let deepModel = "gemini-4-hydrogen"
+    nonisolated static let deepModel = "gemini-helium"
     static let thinkingHarder = "Thinking harder"
     static let routing = "You answer first and fast. When a request needs careful multi-step reasoning, math, code, planning or a long analysis, call think_harder before anything else and write nothing; a stronger model then answers. Answer everything else yourself right away."
     static let thinkHarder: [String: Any] = [

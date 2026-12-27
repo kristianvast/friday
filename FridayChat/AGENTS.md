@@ -5,7 +5,7 @@ Standalone Swift package (macOS 14) holding the Mac app's chat, plus the face, t
 ## WHERE TO LOOK
 | Task | File | Notes |
 |------|------|-------|
-| Send, tool loop, streaming | `Sources/FridayChat/ChatEngine.swift` | `@MainActor`; up to 8 tool rounds; Auto (`ChatMode.fast`) answers on `gemini-3.5-flash-lite` with minimal thinking and hands the turn to `gemini-4-hydrogen` (high) when it calls `think_harder`; Thinking is Hydrogen high throughout; text/thought deltas flushed every 40 ms; `ask_question` waits on a continuation; `create_image`; regenerate/edit keep versions |
+| Send, tool loop, streaming | `Sources/FridayChat/ChatEngine.swift` | `@MainActor`; up to 8 tool rounds; Auto (`ChatMode.fast`) answers on `gemini-3.5-flash-lite` with minimal thinking and hands the turn to `gemini-helium` (high) when it calls `think_harder`; Thinking is Helium high throughout; text/thought deltas flushed every 40 ms; `ask_question` waits on a continuation; `create_image`; regenerate/edit keep versions |
 | Gateway turns | `Sources/FridayChat/TurnStream.swift` `TurnStream` | `POST /v1/turns`, SSE; on a transient drop reattaches with `GET /v1/turns/<id>?after=<last id>` (5 tries) |
 | Context service | `Sources/FridayChat/ContextClient.swift` `ContextClient` | `/v1/context/chats`, `/v1/context/tool`, `/v1/context/task`, `/v1/context/events`, push registration |
 | Phone model's tools | `Sources/FridayChat/ContextTools.swift` `ContextTools` | bridges context tools plus `friday_mac_task`, `friday_agent_reply`; `cloudHandoff = false` |

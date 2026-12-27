@@ -18,7 +18,7 @@ export function createUuid(): string {
 export type ChatMode = "fast" | "thinking";
 
 export function chatModelForMode(mode: ChatMode): string {
-  return mode === "fast" ? "gemini-3.8-flash" : "gemini-4-hydrogen";
+  return mode === "fast" ? "gemini-3.8-flash" : "gemini-helium";
 }
 
 export interface ChatSource {
